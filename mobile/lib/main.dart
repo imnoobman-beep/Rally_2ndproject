@@ -1,5 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 
+import 'screens/match_tab.dart';
+
 const forest = Color(0xff123e2c);
 const lime = Color(0xffd5f347);
 const cream = Color(0xfffff9ec);
@@ -158,18 +160,7 @@ class _RallyScreenState extends State<RallyScreen> {
         ];
       case 1:
         return [
-          section('예정된 경기'),
-          tile(
-            '토요 복식 연습',
-            '토요일 오후 7시 · 랠리체육관',
-            Icons.event,
-            () => detail('토요 복식 연습', '복식 · 랠리체육관 A코트 · 예시 일정'),
-          ),
-          OutlinedButton.icon(
-            onPressed: () => detail('경기 등록', '경기 일정 저장은 Spring 연동 단계에서 제공됩니다.'),
-            icon: const Icon(Icons.add),
-            label: const Text('경기 등록'),
-          ),
+          const MatchTab(forestColor: forest, limeColor: lime, sandColor: sand),
         ];
       case 2:
         return [
