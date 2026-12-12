@@ -4,9 +4,10 @@ import '../services/group_client.dart';
 import '../services/recruitment_api.dart';
 
 class RecruitmentForm extends StatefulWidget {
-  const RecruitmentForm({super.key, required this.api});
+  const RecruitmentForm({super.key, required this.api, this.clubId});
 
   final RecruitmentApi api;
+  final int? clubId;
 
   @override
   State<RecruitmentForm> createState() => _RecruitmentFormState();
@@ -79,6 +80,7 @@ class _RecruitmentFormState extends State<RecruitmentForm> {
         location: _location.text.trim(),
         capacity: int.parse(_capacity.text.trim()),
         description: _description.text.trim(),
+        clubId: widget.clubId,
       );
       if (mounted) Navigator.of(context).pop(created);
     } on GroupRequestException catch (error) {

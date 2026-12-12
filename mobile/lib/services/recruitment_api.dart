@@ -182,6 +182,7 @@ class RecruitmentApi {
     required String location,
     required int capacity,
     required String description,
+    int? clubId,
   }) => transport.request(
     'POST',
     [_resource],
@@ -194,6 +195,7 @@ class RecruitmentApi {
       'location': location,
       'capacity': capacity,
       'description': description,
+      if (clubId != null) 'clubId': clubId,
     },
   );
 

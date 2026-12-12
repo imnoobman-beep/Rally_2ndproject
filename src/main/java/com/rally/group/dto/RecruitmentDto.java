@@ -30,6 +30,7 @@ public final class RecruitmentDto {
         public String startsAt;
         public String location;
         public Integer capacity;
+        public Long clubId;
         public String description;
     }
 }

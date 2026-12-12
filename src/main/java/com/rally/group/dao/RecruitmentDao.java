@@ -37,6 +37,11 @@ public class RecruitmentDao {
         return jdbc.query(SELECT + " ORDER BY starts_at_utc ASC, id DESC", ROW_MAPPER);
     }
 
+    public List<RecruitmentDto> findForClub(long clubId) {
+        return jdbc.query(SELECT + " WHERE id IN (SELECT recruitment_id FROM group_club_recruitment WHERE club_id = ?)"
+                + " ORDER BY starts_at_utc ASC, id DESC", ROW_MAPPER, clubId);
+    }
+
     public Optional<RecruitmentDto> findById(long id) {
         return jdbc.query(SELECT + " WHERE id = ?", ROW_MAPPER, id).stream().findFirst();
     }

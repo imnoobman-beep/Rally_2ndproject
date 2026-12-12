@@ -1,6 +1,8 @@
 package com.rally.group.command;
 
 import com.rally.group.dao.RecruitmentDao;
+import com.rally.group.dao.ClubDao;
+import org.springframework.http.HttpStatus;
 import com.rally.group.dao.RecruitmentApplicationDao;
 import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.transaction.support.TransactionTemplate;
@@ -22,12 +24,14 @@ public class RecruitmentCommand {
 
     private final RecruitmentApplicationDao applications;
     private final TransactionTemplate transactions;
+    private final ClubDao clubs;
 
-    public RecruitmentCommand(RecruitmentDao dao, RecruitmentApplicationDao applications,
+    public RecruitmentCommand(RecruitmentDao dao, RecruitmentApplicationDao applications, ClubDao clubs,
             @Qualifier("groupTransactions") TransactionTemplate transactions) {
         this.applications = applications;
         this.transactions = transactions;
         this.dao = dao;
+        this.clubs = clubs;
     }
 
     public List<RecruitmentDto> list() {
@@ -57,8 +61,12 @@ public class RecruitmentCommand {
         }
         LocalDateTime startsAtUtc = LocalDateTime.ofInstant(startsAt, ZoneOffset.UTC);
         long id = transactions.execute(transaction -> {
+            if (request.clubId != null && !clubs.isOwner(request.clubId, actor)) {
+                throw new GroupActionException(HttpStatus.FORBIDDEN, "동호회 운영자만 동호회 모집 글을 올릴 수 있습니다.");
+            }
             long postId = dao.insert(title, request.type, startsAtUtc, location, request.capacity, description);
             if (actor != null) applications.addOwner(postId, actor);
+            if (request.clubId != null) clubs.linkRecruitment(request.clubId, postId);
             return postId;
         });
         return new RecruitmentDto(id, title, request.type, startsAt.toString(),
