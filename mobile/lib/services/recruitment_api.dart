@@ -1,7 +1,6 @@
-import 'dart:async';
-import 'dart:convert';
-
 import 'package:http/http.dart' as http;
+
+import 'group_client.dart';
 
 enum RecruitmentType {
   partner('PARTNER', '복식 파트너'),
@@ -64,38 +63,117 @@ class Recruitment {
   final String description;
 }
 
-class RecruitmentApi {
-  const RecruitmentApi({this.client, String? baseUrl})
-    : _baseUrl = baseUrl ?? _configuredBaseUrl;
+enum ApplicationStatus {
+  pending('PENDING', '승인 대기'),
+  approved('APPROVED', '참가 확정'),
+  rejected('REJECTED', '신청 거절'),
+  cancelled('CANCELLED', '신청 취소');
 
-  static const _configuredBaseUrl = String.fromEnvironment(
-    'RALLY_API_BASE_URL',
-    defaultValue: 'http://localhost:8585/rally-mvc/api',
-  );
+  const ApplicationStatus(this.code, this.label);
+  final String code;
+  final String label;
 
-  final http.Client? client;
-  final String _baseUrl;
+  static ApplicationStatus parse(String code) {
+    for (final status in values) {
+      if (status.code == code) return status;
+    }
+    throw const FormatException('Unknown application status');
+  }
+}
 
-  Uri _uri([int? id]) {
-    final base = Uri.parse(_baseUrl);
-    return base.replace(
-      pathSegments: [
-        ...base.pathSegments.where((segment) => segment.isNotEmpty),
-        'groups',
-        'recruitments',
-        if (id != null) '$id',
-      ],
-    );
+class RecruitmentActivity {
+  const RecruitmentActivity({
+    required this.post,
+    required this.owner,
+    required this.open,
+    required this.remaining,
+    required this.myStatus,
+    required this.canApply,
+    required this.canCancel,
+    required this.applicants,
+  });
+
+  factory RecruitmentActivity.fromJson(Object? value) {
+    if (value case {
+      'post': final post,
+      'owner': final bool owner,
+      'open': final bool open,
+      'remaining': final int remaining,
+      'myStatus': final String? status,
+      'canApply': final bool canApply,
+      'canCancel': final bool canCancel,
+      'applicants': final applicants,
+    }) {
+      return RecruitmentActivity(
+        post: Recruitment.fromJson(post),
+        owner: owner,
+        open: open,
+        remaining: remaining,
+        myStatus: status == null ? null : ApplicationStatus.parse(status),
+        canApply: canApply,
+        canCancel: canCancel,
+        applicants: GroupClient.listOf(
+          applicants,
+          RecruitmentApplicant.fromJson,
+        ),
+      );
+    }
+    throw const FormatException('Invalid recruitment activity');
   }
 
-  Future<List<Recruitment>> list() =>
-      _read((client?.get ?? http.get)(_uri()), 200, (data) {
-        if (data is! List) throw const FormatException('Expected a list');
-        return data.map(Recruitment.fromJson).toList();
-      });
+  final Recruitment post;
+  final bool owner;
+  final bool open;
+  final int remaining;
+  final ApplicationStatus? myStatus;
+  final bool canApply;
+  final bool canCancel;
+  final List<RecruitmentApplicant> applicants;
+}
 
-  Future<Recruitment> find(int id) =>
-      _read((client?.get ?? http.get)(_uri(id)), 200, Recruitment.fromJson);
+class RecruitmentApplicant {
+  const RecruitmentApplicant(this.id, this.name, this.status);
+
+  factory RecruitmentApplicant.fromJson(Object? value) {
+    if (value case {
+      'id': final int id,
+      'name': final String name,
+      'status': final String status,
+    }) {
+      return RecruitmentApplicant(id, name, ApplicationStatus.parse(status));
+    }
+    throw const FormatException('Invalid recruitment applicant');
+  }
+
+  final int id;
+  final String name;
+  final ApplicationStatus status;
+}
+
+class RecruitmentApi {
+  const RecruitmentApi({this.client, this.baseUrl, this.demoActor});
+
+  final http.Client? client;
+  final String? baseUrl;
+  final String? demoActor;
+  GroupClient get transport =>
+      GroupClient(client: client, baseUrl: baseUrl, demoActor: demoActor);
+  static const _resource = 'recruitments';
+
+  Future<List<Recruitment>> list() => transport.request('GET', [
+    _resource,
+  ], (data) => GroupClient.listOf(data, Recruitment.fromJson));
+
+  Future<RecruitmentActivity> activity(int id) => transport.request('GET', [
+    _resource,
+    '$id',
+    'activity',
+  ], RecruitmentActivity.fromJson);
+
+  Future<List<RecruitmentActivity>> mine() => transport.request('GET', [
+    _resource,
+    'mine',
+  ], (value) => GroupClient.listOf(value, RecruitmentActivity.fromJson));
 
   Future<Recruitment> create({
     required String title,
@@ -104,63 +182,42 @@ class RecruitmentApi {
     required String location,
     required int capacity,
     required String description,
-  }) => _read(
-    (client?.post ?? http.post)(
-      _uri(),
-      headers: {'Content-Type': 'application/json; charset=UTF-8'},
-      body: jsonEncode({
-        'title': title,
-        'type': type.code,
-        'startsAt': startsAt.toUtc().toIso8601String(),
-        'location': location,
-        'capacity': capacity,
-        'description': description,
-      }),
-    ),
-    201,
+  }) => transport.request(
+    'POST',
+    [_resource],
     Recruitment.fromJson,
+    expectedStatus: 201,
+    body: {
+      'title': title,
+      'type': type.code,
+      'startsAt': startsAt.toUtc().toIso8601String(),
+      'location': location,
+      'capacity': capacity,
+      'description': description,
+    },
   );
 
-  Future<T> _read<T>(
-    Future<http.Response> request,
-    int expectedStatus,
-    T Function(Object?) parse,
-  ) async {
-    try {
-      final response = await request.timeout(const Duration(seconds: 10));
-      if (response.statusCode != expectedStatus) {
-        throw RecruitmentException(_errorMessage(response));
-      }
-      return parse(jsonDecode(utf8.decode(response.bodyBytes)));
-    } on TimeoutException {
-      throw const RecruitmentException('서버 응답이 늦습니다. 잠시 후 다시 시도해 주세요.');
-    } on http.ClientException {
-      throw const RecruitmentException('서버에 연결할 수 없습니다. 연결을 확인해 주세요.');
-    } on FormatException {
-      throw const RecruitmentException('서버 응답을 읽을 수 없습니다.');
-    }
-  }
+  Future<RecruitmentActivity> apply(int id) => transport.request('POST', [
+    _resource,
+    '$id',
+    'applications',
+  ], RecruitmentActivity.fromJson);
 
-  String _errorMessage(http.Response response) {
-    if (response.statusCode == 400) {
-      try {
-        final data = jsonDecode(utf8.decode(response.bodyBytes));
-        if (data case {'message': final String message}) return message;
-      } on FormatException {
-        return '모집 글 입력 내용을 확인해 주세요.';
-      }
-      return '모집 글 입력 내용을 확인해 주세요.';
-    }
-    if (response.statusCode == 404) return '모집 정보를 찾을 수 없습니다.';
-    return '모집 요청을 처리하지 못했습니다. 잠시 후 다시 시도해 주세요.';
-  }
-}
+  Future<RecruitmentActivity> cancel(int id) => transport.request('DELETE', [
+    _resource,
+    '$id',
+    'applications',
+    'mine',
+  ], RecruitmentActivity.fromJson);
 
-class RecruitmentException implements Exception {
-  const RecruitmentException(this.message);
-
-  final String message;
-
-  @override
-  String toString() => message;
+  Future<RecruitmentActivity> decide(
+    int id,
+    int applicantId,
+    ApplicationStatus status,
+  ) => transport.request(
+    'PUT',
+    [_resource, '$id', 'applications', '$applicantId'],
+    RecruitmentActivity.fromJson,
+    body: {'status': status.code},
+  );
 }

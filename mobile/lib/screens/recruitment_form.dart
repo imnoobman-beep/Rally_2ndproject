@@ -1,5 +1,6 @@
 import 'package:material_ui/material_ui.dart';
 
+import '../services/group_client.dart';
 import '../services/recruitment_api.dart';
 
 class RecruitmentForm extends StatefulWidget {
@@ -80,7 +81,7 @@ class _RecruitmentFormState extends State<RecruitmentForm> {
         description: _description.text.trim(),
       );
       if (mounted) Navigator.of(context).pop(created);
-    } on RecruitmentException catch (error) {
+    } on GroupRequestException catch (error) {
       if (!mounted) return;
       setState(() {
         _saving = false;

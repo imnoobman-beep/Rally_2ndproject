@@ -1,6 +1,9 @@
 import 'package:material_ui/material_ui.dart';
 
+import '../services/group_client.dart';
 import '../services/recruitment_api.dart';
+import 'group_my_activity.dart';
+import 'recruitment_activity.dart';
 import 'recruitment_form.dart';
 
 class GroupTab extends StatefulWidget {
@@ -46,56 +49,13 @@ class _GroupTabState extends State<GroupTab> {
         .showSnackBar(const SnackBar(content: Text('모집 글을 등록했습니다.')));
   }
 
-  void _showDetails(int id) {
-    Future<Recruitment>? details;
-    showModalBottomSheet<void>(
-      context: context,
-      useSafeArea: true,
-      isScrollControlled: true,
-      showDragHandle: true,
-      builder: (context) => StatefulBuilder(
-        builder: (context, update) => SafeArea(
-          child: SingleChildScrollView(
-            padding: const EdgeInsets.fromLTRB(24, 0, 24, 28),
-            child: FutureBuilder<Recruitment>(
-              future: details ??= widget.api.find(id),
-              builder: (context, snapshot) {
-                if (snapshot.connectionState != ConnectionState.done) {
-                  return const Center(child: CircularProgressIndicator());
-                }
-                if (snapshot.hasError) {
-                  return _loadError(snapshot.error, () {
-                    final retry = widget.api.find(id);
-                    update(() {
-                      details = retry;
-                    });
-                  });
-                }
-                final post = snapshot.requireData;
-                return Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    Text(post.type.label),
-                    Text(
-                      post.title,
-                      style: Theme.of(context).textTheme.headlineSmall,
-                    ),
-                    const SizedBox(height: 12),
-                    Text(_dateLabel(context, post.startsAt)),
-                    Text(post.location),
-                    Text('모집 인원 ${post.capacity}명'),
-                    if (post.description.isNotEmpty) ...[
-                      const SizedBox(height: 12),
-                      Text(post.description),
-                    ],
-                  ],
-                );
-              },
-            ),
-          ),
-        ),
+  Future<void> _showDetails(int id) async {
+    await Navigator.of(context).push<void>(
+      MaterialPageRoute(
+        builder: (_) => RecruitmentActivityScreen(api: widget.api, id: id),
       ),
     );
+    if (mounted) _reload();
   }
 
   Widget _placePreview(String title, String subtitle, IconData icon) => Card(
@@ -133,7 +93,7 @@ class _GroupTabState extends State<GroupTab> {
     child: Column(
       children: [
         Text(
-          error is RecruitmentException ? error.message : '모집 정보를 불러오지 못했습니다.',
+          error is GroupRequestException ? error.message : '모집 정보를 불러오지 못했습니다.',
         ),
         TextButton(onPressed: retry, child: const Text('다시 시도')),
       ],
@@ -175,6 +135,16 @@ class _GroupTabState extends State<GroupTab> {
         ],
       ),
       const SizedBox(height: 12),
+      Align(
+        alignment: Alignment.centerLeft,
+        child: TextButton.icon(
+          icon: const Icon(Icons.person_outline),
+          label: const Text('내 활동'),
+          onPressed: () => Navigator.of(context).push<void>(
+            MaterialPageRoute(builder: (_) => GroupMyActivity(api: widget.api)),
+          ),
+        ),
+      ),
       FutureBuilder<List<Recruitment>>(
         future: _posts,
         builder: (context, snapshot) {

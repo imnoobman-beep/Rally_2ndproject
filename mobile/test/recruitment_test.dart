@@ -47,8 +47,24 @@ void main() {
     var listCalls = 0;
     final api = RecruitmentApi(
       client: MockClient((request) async {
-        if (request.url.path.endsWith('/recruitments/1')) {
-          return http.Response.bytes(utf8.encode(jsonEncode(post)), 200);
+        if (request.url.path.endsWith('/recruitments/1/activity') ||
+            request.url.path.endsWith('/recruitments/1/applications')) {
+          final applied = request.method == 'POST';
+          return http.Response.bytes(
+            utf8.encode(
+              jsonEncode({
+                'post': post,
+                'owner': false,
+                'open': true,
+                'remaining': 1,
+                'myStatus': applied ? 'PENDING' : null,
+                'canApply': !applied,
+                'canCancel': applied,
+                'applicants': [],
+              }),
+            ),
+            200,
+          );
         }
         expect(request.url.path, endsWith('/recruitments'));
         if (++listCalls == 1) return http.Response('', 503);
@@ -77,5 +93,8 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.text('복식 한 자리 모집합니다.'), findsOneWidget);
+    await tester.tap(find.text('참가 신청'));
+    await tester.pumpAndSettle();
+    expect(find.text('승인 대기'), findsOneWidget);
   });
 }
