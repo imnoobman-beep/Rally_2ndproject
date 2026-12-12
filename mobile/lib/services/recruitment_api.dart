@@ -195,7 +195,7 @@ class RecruitmentApi {
       'location': location,
       'capacity': capacity,
       'description': description,
-      if (clubId != null) 'clubId': clubId,
+      'clubId': ?clubId,
     },
   );
 

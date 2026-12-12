@@ -1,6 +1,8 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../services/club_api.dart';
+import '../services/club_community_api.dart';
+import 'club_community_panel.dart';
 import '../services/group_client.dart';
 import '../services/recruitment_api.dart';
 import 'recruitment_activity.dart';
@@ -96,6 +98,12 @@ class _ClubDetailScreenState extends State<ClubDetailScreen> {
                     ),
                   ),
                 ),
+              ClubCommunityPanel(
+                api: ClubCommunityApi(
+                  widget.recruitmentApi.transport,
+                  widget.id,
+                ),
+              ),
             ],
           );
         },

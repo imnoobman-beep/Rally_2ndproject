@@ -71,4 +71,16 @@ class ClubApi {
 
   Future<ClubDetail> detail(int id) =>
       transport.request('GET', [_resource, '$id'], ClubDetail.fromJson);
+  Future<List<Club>> mine() => transport.request('GET', [
+    _resource,
+    'mine',
+  ], (data) => GroupClient.listOf(data, Club.fromJson));
+
+  Future<Club> create(Map<String, Object?> values) => transport.request(
+    'POST',
+    [_resource],
+    Club.fromJson,
+    body: values,
+    expectedStatus: 201,
+  );
 }

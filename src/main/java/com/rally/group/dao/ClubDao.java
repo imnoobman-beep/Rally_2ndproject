@@ -1,7 +1,11 @@
 package com.rally.group.dao;
 
 import com.rally.group.dto.ClubDto;
+import java.sql.PreparedStatement;
+import java.sql.Statement;
 import java.util.List;
+import java.util.Objects;
+import org.springframework.jdbc.support.GeneratedKeyHolder;
 import java.util.Optional;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.core.RowMapper;
@@ -34,6 +38,34 @@ public class ClubDao {
         return actor != null && Boolean.TRUE.equals(jdbc.query(
                 "SELECT owner FROM group_club WHERE id = ?", (row, index) -> row.getString("owner"), id)
                 .stream().findFirst().map(actor::equals).orElse(false));
+    }
+
+    public List<ClubDto> mine(String actor) {
+        return jdbc.query(SELECT + " WHERE owner = ? OR id IN "
+                        + "(SELECT club_id FROM group_club_member WHERE actor = ? AND status = 'MEMBER') ORDER BY name, id",
+                MAP, actor, actor);
+    }
+
+    public boolean lock(long id) {
+        return !jdbc.query("SELECT id FROM group_club WHERE id = ? FOR UPDATE",
+                (row, index) -> row.getLong(1), id).isEmpty();
+    }
+
+    public ClubDto create(String actor, String name, String region, String venue, String schedule, String description) {
+        String sql = "INSERT INTO group_club (owner, name, region, venue, schedule_label, description) "
+                + "VALUES (?, ?, ?, ?, ?, ?)";
+        GeneratedKeyHolder keys = new GeneratedKeyHolder();
+        jdbc.update(connection -> {
+            PreparedStatement statement = connection.prepareStatement(sql, Statement.RETURN_GENERATED_KEYS);
+            statement.setString(1, actor);
+            statement.setString(2, name);
+            statement.setString(3, region);
+            statement.setString(4, venue);
+            statement.setString(5, schedule);
+            statement.setString(6, description);
+            return statement;
+        }, keys);
+        return new ClubDto(Objects.requireNonNull(keys.getKey()).longValue(), name, region, venue, schedule, description);
     }
 
     public void linkRecruitment(long clubId, long postId) {
