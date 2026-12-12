@@ -6,7 +6,7 @@ void main() {
     await tester.pumpWidget(const MyApp());
     expect(find.text('내 경기, 다시보기'), findsOneWidget);
     for (final entry in {
-      '경기': '예정된 경기',
+      '경기': '새 경기 등록',
       '영상분석': '경기 영상 분석',
       '모임': '파트너 모집',
       '마이페이지': '내 기록',
