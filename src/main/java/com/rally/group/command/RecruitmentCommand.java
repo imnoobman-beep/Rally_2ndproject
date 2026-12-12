@@ -1,6 +1,9 @@
 package com.rally.group.command;
 
 import com.rally.group.dao.RecruitmentDao;
+import com.rally.group.dao.RecruitmentApplicationDao;
+import org.springframework.beans.factory.annotation.Qualifier;
+import org.springframework.transaction.support.TransactionTemplate;
 import com.rally.group.dto.RecruitmentDto;
 import com.rally.group.dto.RecruitmentDto.CreateRequest;
 import java.time.Instant;
@@ -17,7 +20,13 @@ import org.springframework.stereotype.Service;
 public class RecruitmentCommand {
     private final RecruitmentDao dao;
 
-    public RecruitmentCommand(RecruitmentDao dao) {
+    private final RecruitmentApplicationDao applications;
+    private final TransactionTemplate transactions;
+
+    public RecruitmentCommand(RecruitmentDao dao, RecruitmentApplicationDao applications,
+            @Qualifier("groupTransactions") TransactionTemplate transactions) {
+        this.applications = applications;
+        this.transactions = transactions;
         this.dao = dao;
     }
 
@@ -29,7 +38,7 @@ public class RecruitmentCommand {
         return dao.findById(id);
     }
 
-    public RecruitmentDto create(CreateRequest request) {
+    public RecruitmentDto create(CreateRequest request, String actor) {
         String title = requiredText(request.title, 120, "제목");
         String location = requiredText(request.location, 120, "장소");
         if (request.type == null) {
@@ -47,7 +56,11 @@ public class RecruitmentCommand {
             throw new IllegalArgumentException("유효한 미래 모임 일시를 입력해 주세요.");
         }
         LocalDateTime startsAtUtc = LocalDateTime.ofInstant(startsAt, ZoneOffset.UTC);
-        long id = dao.insert(title, request.type, startsAtUtc, location, request.capacity, description);
+        long id = transactions.execute(transaction -> {
+            long postId = dao.insert(title, request.type, startsAtUtc, location, request.capacity, description);
+            if (actor != null) applications.addOwner(postId, actor);
+            return postId;
+        });
         return new RecruitmentDto(id, title, request.type, startsAt.toString(),
                 location, request.capacity, description);
     }

@@ -41,6 +41,10 @@ public class RecruitmentDao {
         return jdbc.query(SELECT + " WHERE id = ?", ROW_MAPPER, id).stream().findFirst();
     }
 
+    public Optional<RecruitmentDto> lockById(long id) {
+        return jdbc.query(SELECT + " WHERE id = ? FOR UPDATE", ROW_MAPPER, id).stream().findFirst();
+    }
+
     public long insert(String title, RecruitmentDto.Type type, LocalDateTime startsAtUtc,
             String location, int capacity, String description) {
         String sql = "INSERT INTO group_recruitment "

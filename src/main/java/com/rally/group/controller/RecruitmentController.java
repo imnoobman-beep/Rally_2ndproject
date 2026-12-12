@@ -1,6 +1,8 @@
 package com.rally.group.controller;
 
 import com.rally.group.command.RecruitmentCommand;
+import com.rally.group.security.GroupActor;
+import javax.servlet.http.HttpServletRequest;
 import com.rally.group.dto.RecruitmentDto;
 import com.rally.group.dto.RecruitmentDto.CreateRequest;
 import java.util.List;
@@ -22,7 +24,10 @@ import org.springframework.web.bind.annotation.RestController;
 public class RecruitmentController {
     private final RecruitmentCommand command;
 
-    public RecruitmentController(RecruitmentCommand command) {
+    private final GroupActor actors;
+
+    public RecruitmentController(RecruitmentCommand command, GroupActor actors) {
+        this.actors = actors;
         this.command = command;
     }
 
@@ -38,8 +43,8 @@ public class RecruitmentController {
 
     @PostMapping
     @ResponseStatus(HttpStatus.CREATED)
-    public RecruitmentDto create(@RequestBody CreateRequest request) {
-        return command.create(request);
+    public RecruitmentDto create(@RequestBody CreateRequest request, HttpServletRequest servletRequest) {
+        return command.create(request, actors.optional(servletRequest));
     }
 
     @ExceptionHandler(IllegalArgumentException.class)
