@@ -1,0 +1,174 @@
+import csv
+import json
+import subprocess
+import sys
+import time
+
+from pathlib import Path
+from analysis_config import get_config
+# 기존 셔틀콕 분석 결과 검증
+def valid_csv(path, total):
+
+    # 파일 존재 확인
+    if not path.is_file():
+        return False
+
+    count = 0
+
+    try:
+
+        with path.open(encoding="utf-8-sig", newline="") as f:
+
+            for row in csv.DictReader(f):
+
+                # 프레임 번호 연속성 확인
+                if int(row["Frame"]) != count:
+                    return False
+
+                # 셔틀콕 인식 여부 확인
+                if row["Visibility"] not in ("0", "1"):
+                    return False
+
+                # 좌표가 숫자인지 확인
+                int(row["X"])
+                int(row["Y"])
+
+                count += 1
+
+    except (ValueError, KeyError, TypeError, csv.Error):
+
+        return False
+
+    # 전체 프레임 수 비교
+    return 0 < count <= total and total - count <= 7
+# 전체 분석 실행
+def main():
+
+    # 공통 설정
+    config = get_config()
+
+    # 기본 경로
+    base = config["base_dir"]
+
+    # 결과 저장 경로
+    result = config["result_dir"]
+
+    # 원본 영상 경로
+    video = Path(config["video_path"])
+
+    # 셔틀콕 분석 CSV 경로
+    ball = result / f"{video.stem}_ball.csv"
+        # 분석 실행 순서
+    steps = [
+        ("코트 인식", "court_auto.py"),
+        ("선수 분석", "video_analysis.py"),
+        ("좌표 보정", "tracking_filter.py"),
+        ("경기 통계", "tracking_statistics.py"),
+        ("셔틀콕 추적", "tracknet/predict.py"),
+        ("통합 영상", "shuttle_analysis.py"),
+        ("랠리 분석", "hit_analysis.py")
+    ]
+        # 전체 분석 반복 실행
+    for i, (name, script) in enumerate(steps, 1):
+
+        print(
+            f"[{i}/{len(steps)}] {name} 시작",
+            flush=True
+        )
+
+        # Python 실행 명령어
+        cmd = [
+            sys.executable,
+            "-u",
+            str(base / script)
+        ]
+                # 셔틀콕 분석
+        if script == "tracknet/predict.py":
+
+            # 실제 전체 프레임 수 조회
+            with (result / "tracking.json").open(
+                encoding="utf-8"
+            ) as f:
+
+                total = json.load(f)["totalFrames"]
+
+            # 기존 분석 결과 재사용
+            if valid_csv(ball, total):
+
+                print(
+                    "기존 TrackNet CSV 재사용",
+                    flush=True
+                )
+
+            else:
+
+                # TrackNet 실행 옵션
+                cmd += [
+                    "--video_file", video.as_posix(),
+                    "--tracknet_file", "tracknet/ckpts/TrackNet_best.pt",
+                    "--inpaintnet_file", "tracknet/ckpts/InpaintNet_best.pt",
+                    "--batch_size", "1",
+                    "--large_video",
+                    "--max_sample_num", "100",
+                    "--save_dir", str(result)
+                ]
+
+                # 셔틀콕 분석 실행
+                subprocess.run(
+                    cmd,
+                    cwd=base,
+                    check=True
+                )
+
+                # 생성된 CSV 검증
+                if not valid_csv(ball, total):
+                    raise RuntimeError("TrackNet CSV 검증 실패")
+                        # 일반 Python 분석 파일 실행
+        else:
+
+            cmd += [
+                "--video_path",
+                str(video)
+            ]
+
+            subprocess.run(
+                cmd,
+                cwd=base,
+                check=True
+            )
+
+        # 진행률 출력
+        progress = i * 100 // len(steps)
+
+        print(
+            f"{name} 완료 ({progress}%)",
+            flush=True
+        )
+
+    print("===========================")
+    print("전체 분석 완료")
+    print("결과 저장 경로 :", result)
+    # 프로그램 시작
+if __name__ == "__main__":
+
+    # 분석 시작 시간
+    start = time.perf_counter()
+
+    try:
+
+        main()
+
+    except (
+        OSError,
+        RuntimeError,
+        subprocess.CalledProcessError
+    ) as e:
+
+        sys.exit(f"분석 실패 : {e}")
+
+    finally:
+
+        elapsed = time.perf_counter() - start
+
+        print("===========================")
+        print(f"전체 소요 시간 : {elapsed:.1f}초")
