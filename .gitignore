@@ -4,3 +4,14 @@ target/
 .project
 .idea/
 *.iml
+# Python
+ai-server/.venv/
+__pycache__/
+*.pyc
+
+# AI models
+*.pt
+*.onnx
+
+# Analysis results
+ai-server/runs/
