@@ -2,6 +2,8 @@ import 'package:material_ui/material_ui.dart';
 
 import '../services/group_client.dart';
 import '../services/recruitment_api.dart';
+import 'group_widgets.dart';
+import 'recruitment_form.dart';
 
 class RecruitmentActivityScreen extends StatefulWidget {
   const RecruitmentActivityScreen({
@@ -9,7 +11,6 @@ class RecruitmentActivityScreen extends StatefulWidget {
     required this.api,
     required this.id,
   });
-
   final RecruitmentApi api;
   final int id;
 
@@ -23,13 +24,10 @@ class _RecruitmentActivityScreenState extends State<RecruitmentActivityScreen> {
   bool _saving = false;
   String? _error;
 
-  void _reload() {
-    final activity = widget.api.activity(widget.id);
-    setState(() {
-      _activity = activity;
-      _error = null;
-    });
-  }
+  void _reload() => setState(() {
+    _activity = widget.api.activity(widget.id);
+    _error = null;
+  });
 
   Future<void> _change(Future<RecruitmentActivity> Function() action) async {
     if (_saving) return;
@@ -39,15 +37,50 @@ class _RecruitmentActivityScreenState extends State<RecruitmentActivityScreen> {
     });
     try {
       final updated = await action();
-      if (!mounted) return;
-      setState(() {
-        _activity = Future.value(updated);
-      });
+      if (mounted) {
+        setState(() {
+          _activity = Future.value(updated);
+        });
+      }
     } on GroupRequestException catch (error) {
-      if (!mounted) return;
-      setState(() => _error = error.message);
+      if (mounted) setState(() => _error = error.message);
     } finally {
       if (mounted) setState(() => _saving = false);
+    }
+  }
+
+  Future<void> _edit(RecruitmentActivity activity) async {
+    final saved = await Navigator.of(context).push<Recruitment>(
+      MaterialPageRoute(
+        builder: (_) => RecruitmentForm(
+          api: widget.api,
+          post: activity.post,
+          textOnly: activity.applicants.isNotEmpty,
+        ),
+      ),
+    );
+    if (mounted && saved != null) _reload();
+  }
+
+  Future<void> _state(String status, String label, String detail) async {
+    final confirmed = await confirmGroupAction(
+      context,
+      '$label할까요?',
+      label,
+      detail: detail,
+    );
+    if (!mounted || !confirmed) return;
+    await _change(() async {
+      if (status == 'DELETED') {
+        await widget.api.delete(widget.id);
+      } else {
+        await widget.api.changeState(widget.id, status);
+      }
+      // Fetch the server's current permissions and applicant states with the post.
+      return widget.api.activity(widget.id);
+    });
+    if (mounted && status == 'DELETED' && _error == null) {
+      Navigator.pop(context);
     }
   }
 
@@ -64,108 +97,162 @@ class _RecruitmentActivityScreenState extends State<RecruitmentActivityScreen> {
       ],
     ),
     body: SafeArea(
-      child: FutureBuilder<RecruitmentActivity>(
-        future: _activity,
-        builder: (context, snapshot) {
-          if (snapshot.connectionState != ConnectionState.done) {
-            return const Center(child: CircularProgressIndicator());
-          }
-          if (snapshot.hasError) {
-            return Center(
-              child: TextButton(
-                onPressed: _reload,
-                child: Text(
-                  '${(snapshot.error as GroupRequestException).message} 다시 시도',
-                ),
-              ),
-            );
-          }
-          final activity = snapshot.requireData;
-          final post = activity.post;
-          final locale = MaterialLocalizations.of(context);
-          return ListView(
-            padding: const EdgeInsets.all(20),
+      child: GroupLoad(future: _activity, retry: _reload, builder: _details),
+    ),
+  );
+
+  Widget _details(RecruitmentActivity activity) {
+    final post = activity.post;
+    final member = post.type == RecruitmentType.member;
+    final active = post.lifecycle == 'ACTIVE';
+    final open = post.state == RecruitmentState.open;
+    final closed = post.state == RecruitmentState.closed;
+    final full = post.state == RecruitmentState.full;
+    final cancelled =
+        post.state == RecruitmentState.cancelled ||
+        post.state == RecruitmentState.deleted;
+    final hasStarted = !post.startsAt.isAfter(DateTime.now());
+    return ListView(
+      padding: const EdgeInsets.all(20),
+      children: [
+        Text('${post.type.label} · ${post.state.label}'),
+        Text(post.title, style: Theme.of(context).textTheme.headlineSmall),
+        const SizedBox(height: 12),
+        if (!member) Text('활동 ${groupDate(context, post.startsAt)}'),
+        Text('신청 마감 ${groupDate(context, post.deadline)}'),
+        Text(post.location),
+        if ((post.clubName ?? post.author) case final author?)
+          Text('작성 · $author'),
+        Text(
+          '${post.approved}/${post.capacity}명 확정${member ? '' : ' · ${groupFee(post.fee)}'}',
+        ),
+        if (post.format.isNotEmpty)
+          Text('경기 방식 · ${recruitmentFormats[post.format] ?? post.format}'),
+        if (post.courtStatus.isNotEmpty)
+          Text(
+            '코트 · ${recruitmentCourts[post.courtStatus] ?? post.courtStatus}',
+          ),
+        if (post.minimum case final minimum?) Text('최소 $minimum명'),
+        if (post.description.isNotEmpty) ...[
+          const SizedBox(height: 14),
+          Text(post.description),
+        ],
+        if (activity.myStatus case final status?) ...[
+          const SizedBox(height: 14),
+          Text(
+            member && status == ApplicationStatus.approved
+                ? '가입 승인'
+                : status.label,
+          ),
+        ],
+        if (_error case final error?)
+          Text(
+            error,
+            style: TextStyle(color: Theme.of(context).colorScheme.error),
+          ),
+        if (activity.canApply)
+          FilledButton(
+            onPressed: _saving
+                ? null
+                : () => _change(() => widget.api.apply(post.id)),
+            child: Text(member ? '가입 신청' : '참가 신청'),
+          ),
+        if (activity.canCancel)
+          OutlinedButton(
+            onPressed: _saving
+                ? null
+                : () => _change(() => widget.api.cancel(post.id)),
+            child: const Text('신청 취소'),
+          ),
+        if (activity.owner && post.state != RecruitmentState.deleted) ...[
+          const SizedBox(height: 16),
+          Wrap(
+            spacing: 8,
             children: [
-              Text(post.type.label),
-              Text(
-                post.title,
-                style: Theme.of(context).textTheme.headlineSmall,
-              ),
-              const SizedBox(height: 12),
-              Text(
-                '${locale.formatCompactDate(post.startsAt)} · '
-                '${locale.formatTimeOfDay(TimeOfDay.fromDateTime(post.startsAt))}',
-              ),
-              Text(post.location),
-              Text(activity.open ? '${activity.remaining}자리 남음' : '모집 마감'),
-              if (post.description.isNotEmpty) Text(post.description),
-              if (activity.myStatus case final status?) Text(status.label),
-              if (_error case final error?)
-                Text(
-                  error,
-                  style: TextStyle(color: Theme.of(context).colorScheme.error),
+              if (active && !cancelled && post.deadline.isAfter(DateTime.now()))
+                OutlinedButton(
+                  onPressed: _saving ? null : () => _edit(activity),
+                  child: const Text('수정'),
                 ),
-              if (activity.canApply)
-                FilledButton(
-                  onPressed: _saving
-                      ? null
-                      : () => _change(() => widget.api.apply(post.id)),
-                  child: const Text('참가 신청'),
-                ),
-              if (activity.canCancel)
+              if (active && (open || full))
                 OutlinedButton(
                   onPressed: _saving
                       ? null
-                      : () => _change(() => widget.api.cancel(post.id)),
-                  child: const Text('신청 취소'),
+                      : () => _state(
+                          'CLOSED',
+                          '모집 마감',
+                          '새 신청이 닫힙니다. 기한과 정원 내에서 기존 신청은 처리할 수 있습니다.',
+                        ),
+                  child: const Text('모집 마감'),
                 ),
-              if (activity.owner) ...[
-                const SizedBox(height: 20),
-                Text('신청자 관리', style: Theme.of(context).textTheme.titleMedium),
-                if (activity.applicants.isEmpty) const Text('신청자가 없습니다.'),
-                for (final applicant in activity.applicants)
-                  ListTile(
-                    contentPadding: EdgeInsets.zero,
-                    title: Text(applicant.name),
-                    subtitle: Text(applicant.status.label),
-                    trailing:
-                        applicant.status == ApplicationStatus.pending &&
-                            post.startsAt.isAfter(DateTime.now())
-                        ? Wrap(
-                            children: [
-                              TextButton(
-                                onPressed: _saving || !activity.open
-                                    ? null
-                                    : () => _change(
-                                        () => widget.api.decide(
-                                          post.id,
-                                          applicant.id,
-                                          ApplicationStatus.approved,
-                                        ),
-                                      ),
-                                child: const Text('승인'),
-                              ),
-                              TextButton(
-                                onPressed: _saving
-                                    ? null
-                                    : () => _change(
-                                        () => widget.api.decide(
-                                          post.id,
-                                          applicant.id,
-                                          ApplicationStatus.rejected,
-                                        ),
-                                      ),
-                                child: const Text('거절'),
-                              ),
-                            ],
-                          )
-                        : null,
-                  ),
-              ],
+              if (!cancelled && !hasStarted)
+                OutlinedButton(
+                  onPressed: _saving
+                      ? null
+                      : () => _state(
+                          'CANCELLED',
+                          '모집 취소',
+                          member
+                              ? '진행 중인 가입 신청이 취소됩니다.'
+                              : '진행 중인 신청과 확정된 참가가 취소됩니다.',
+                        ),
+                  child: const Text('모집 취소'),
+                ),
+              if (post.eventId == null || cancelled || hasStarted)
+                TextButton(
+                  onPressed: _saving
+                      ? null
+                      : () => _state('DELETED', '모집 삭제', '모집 목록에서 글이 숨겨집니다.'),
+                  child: const Text('삭제'),
+                ),
             ],
-          );
-        },
-      ),
-    ),
-  );
+          ),
+          const SizedBox(height: 12),
+          Text('신청자 관리', style: Theme.of(context).textTheme.titleMedium),
+          if (activity.applicants.isEmpty) const Text('신청자가 없습니다.'),
+          for (final applicant in activity.applicants)
+            ListTile(
+              contentPadding: EdgeInsets.zero,
+              title: Text(applicant.name),
+              subtitle: Text(
+                member && applicant.status == ApplicationStatus.approved
+                    ? '가입 승인'
+                    : applicant.status.label,
+              ),
+              trailing:
+                  applicant.status != ApplicationStatus.pending || cancelled
+                  ? null
+                  : Wrap(
+                      children: [
+                        TextButton(
+                          onPressed: _saving || !(open || closed)
+                              ? null
+                              : () => _change(
+                                  () => widget.api.decide(
+                                    post.id,
+                                    applicant.id,
+                                    ApplicationStatus.approved,
+                                  ),
+                                ),
+                          child: const Text('승인'),
+                        ),
+                        TextButton(
+                          onPressed: _saving
+                              ? null
+                              : () => _change(
+                                  () => widget.api.decide(
+                                    post.id,
+                                    applicant.id,
+                                    ApplicationStatus.rejected,
+                                  ),
+                                ),
+                          child: const Text('거절'),
+                        ),
+                      ],
+                    ),
+            ),
+        ],
+      ],
+    );
+  }
 }

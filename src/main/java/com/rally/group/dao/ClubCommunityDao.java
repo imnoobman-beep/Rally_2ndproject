@@ -2,15 +2,31 @@ package com.rally.group.dao;
 
 import com.rally.group.dto.ClubCommunity.*;
 import com.rally.group.security.GroupActor;
+import java.sql.PreparedStatement;
+import java.sql.Statement;
+import java.time.Instant;
 import java.time.LocalDateTime;
 import java.time.ZoneOffset;
 import java.util.List;
+import java.util.Objects;
 import java.util.Optional;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.jdbc.core.RowMapper;
+import org.springframework.jdbc.support.GeneratedKeyHolder;
 import org.springframework.stereotype.Repository;
 
 @Repository
 public class ClubCommunityDao {
+    private static final String EVENTS = "SELECT e.id, e.club_id, e.title, e.starts_at_utc, e.venue, "
+            + "c.name AS club_name, COALESCE(r.event_type, 'REGULAR') AS event_type, "
+            + "COALESCE(r.deadline_utc, e.starts_at_utc) AS deadline, r.capacity, COALESCE(r.fee, 0) AS fee, "
+            + "COALESCE(r.cancelled, FALSE) AS cancelled, g.recruitment_id AS guest_post, "
+            + "(SELECT COUNT(*) FROM group_event_participant p WHERE p.event_id = e.id) AS attendees, "
+            + "EXISTS (SELECT 1 FROM group_event_participant p WHERE p.event_id = e.id AND p.actor = ?) AS attending, "
+            + "EXISTS (SELECT 1 FROM group_event_participant p WHERE p.event_id = e.id AND p.actor = ? AND p.guest) AS guest "
+            + "FROM group_club_event e JOIN group_club c ON c.id = e.club_id "
+            + "LEFT JOIN group_club_event_rules r ON r.event_id = e.id "
+            + "LEFT JOIN group_recruitment_rules g ON g.event_id = e.id AND g.lifecycle NOT IN ('CANCELLED', 'DELETED')";
     private final JdbcTemplate jdbc;
 
     public ClubCommunityDao(JdbcTemplate jdbc) {
@@ -19,12 +35,27 @@ public class ClubCommunityDao {
 
     public Membership membership(long clubId, String actor) {
         return jdbc.query("SELECT status FROM group_club_member WHERE club_id = ? AND actor = ?",
-                (row, index) -> Membership.valueOf(row.getString("status")), clubId, actor)
+                (row, index) -> Membership.valueOf(row.getString(1)), clubId, actor)
                 .stream().findFirst().orElse(Membership.NONE);
     }
 
-    public void join(long clubId, String actor) {
-        jdbc.update("INSERT INTO group_club_member (club_id, actor, status) VALUES (?, ?, 'PENDING')", clubId, actor);
+    public void join(long clubId, String actor, Long postId) {
+        jdbc.update("INSERT INTO group_membership_past_application (recruitment_id, member_id, status) "
+                        + "SELECT archived.recruitment_id, archived.member_id, archived.status FROM "
+                        + "(SELECT s.recruitment_id, s.member_id, m.status FROM group_club_member m "
+                        + "JOIN group_membership_source s ON s.member_id = m.id "
+                        + "WHERE m.club_id = ? AND m.actor = ? AND NOT (s.recruitment_id <=> ?)) AS archived "
+                        + "ON DUPLICATE KEY UPDATE status = archived.status", clubId, actor, postId);
+        jdbc.update("INSERT INTO group_club_member (club_id, actor, status) VALUES (?, ?, 'PENDING') "
+                + "ON DUPLICATE KEY UPDATE status = 'PENDING'", clubId, actor);
+        long id = jdbc.queryForObject("SELECT id FROM group_club_member WHERE club_id = ? AND actor = ?",
+                Long.class, clubId, actor);
+        if (postId == null) {
+            jdbc.update("DELETE FROM group_membership_source WHERE member_id = ?", id);
+        } else {
+            jdbc.update("INSERT INTO group_membership_source (member_id, recruitment_id) VALUES (?, ?) AS new_source "
+                    + "ON DUPLICATE KEY UPDATE recruitment_id = new_source.recruitment_id", id, postId);
+        }
     }
 
     public List<MemberRequest> pending(long clubId) {
@@ -32,16 +63,32 @@ public class ClubCommunityDao {
                 (row, index) -> new MemberRequest(row.getLong("id"), GroupActor.label(row.getString("actor"))), clubId);
     }
 
+    public List<String> members(long clubId) {
+        return jdbc.query("SELECT owner AS actor FROM group_club WHERE id = ? "
+                        + "UNION ALL SELECT actor FROM group_club_member WHERE club_id = ? AND status = 'MEMBER'",
+                (row, index) -> GroupActor.label(row.getString(1)), clubId, clubId);
+    }
+
+    public Optional<Long> source(long memberId) {
+        return jdbc.query("SELECT recruitment_id FROM group_membership_source WHERE member_id = ?",
+                (row, index) -> row.getLong(1), memberId).stream().findFirst();
+    }
+
     public boolean decide(long clubId, long memberId, Membership status) {
         return jdbc.update("UPDATE group_club_member SET status = ? WHERE club_id = ? AND id = ? AND status = 'PENDING'",
                 status.name(), clubId, memberId) == 1;
     }
 
+    public void cancelLinkedRequests(long postId) {
+        jdbc.update("UPDATE group_club_member m JOIN group_membership_source s ON s.member_id = m.id "
+                + "SET m.status = 'CANCELLED' WHERE s.recruitment_id = ? AND m.status = 'PENDING'", postId);
+    }
+
     public void leave(long clubId, String actor) {
         jdbc.update("DELETE FROM group_club_attendance WHERE actor = ? "
-                + "AND event_id IN (SELECT id FROM group_club_event WHERE club_id = ? AND starts_at_utc > ?)",
-                actor, clubId, LocalDateTime.now(ZoneOffset.UTC));
-        jdbc.update("DELETE FROM group_club_member WHERE club_id = ? AND actor = ?", clubId, actor);
+                + "AND event_id IN (SELECT id FROM group_club_event WHERE club_id = ? AND starts_at_utc > UTC_TIMESTAMP(3))",
+                actor, clubId);
+        jdbc.update("UPDATE group_club_member SET status = 'CANCELLED' WHERE club_id = ? AND actor = ?", clubId, actor);
     }
 
     public void addNotice(long clubId, String title, String body) {
@@ -53,33 +100,69 @@ public class ClubCommunityDao {
                 (row, index) -> new Notice(row.getLong("id"), row.getString("title"), row.getString("body")), clubId);
     }
 
-    public void addEvent(long clubId, String title, LocalDateTime startsAt, String venue) {
-        jdbc.update("INSERT INTO group_club_event (club_id, title, starts_at_utc, venue) VALUES (?, ?, ?, ?)",
-                clubId, title, startsAt, venue);
+    public void addEvent(long clubId, String title, LocalDateTime startsAt, String venue, EventType type,
+            LocalDateTime deadline, int capacity, int fee) {
+        GeneratedKeyHolder keys = new GeneratedKeyHolder();
+        jdbc.update(connection -> {
+            PreparedStatement statement = connection.prepareStatement(
+                    "INSERT INTO group_club_event (club_id, title, starts_at_utc, venue) VALUES (?, ?, ?, ?)",
+                    Statement.RETURN_GENERATED_KEYS);
+            statement.setLong(1, clubId);
+            statement.setString(2, title);
+            statement.setObject(3, startsAt);
+            statement.setString(4, venue);
+            return statement;
+        }, keys);
+        jdbc.update("INSERT INTO group_club_event_rules (event_id, event_type, deadline_utc, capacity, fee) VALUES (?, ?, ?, ?, ?)",
+                Objects.requireNonNull(keys.getKey()).longValue(), type.name(), deadline, capacity, fee);
+    }
+
+    private RowMapper<Event> eventMapper(boolean roster) {
+        return (row, index) -> {
+            long id = row.getLong("id");
+            return new Event(id, row.getString("title"),
+                    row.getObject("starts_at_utc", LocalDateTime.class).toInstant(ZoneOffset.UTC).toString(),
+                    row.getObject("deadline", LocalDateTime.class).toInstant(ZoneOffset.UTC).toString(),
+                    row.getString("venue"), EventType.valueOf(row.getString("event_type")),
+                    row.getObject("capacity", Integer.class), row.getInt("attendees"), row.getInt("fee"),
+                    row.getBoolean("attending"), row.getBoolean("guest"), row.getBoolean("cancelled"),
+                    row.getObject("guest_post", Long.class), roster ? roster(id) : List.of());
+        };
+    }
+
+    private List<String> roster(long eventId) {
+        return jdbc.query("SELECT actor, guest FROM group_event_participant WHERE event_id = ? ORDER BY guest, actor",
+                (row, index) -> GroupActor.label(row.getString("actor")) + (row.getBoolean("guest") ? " (게스트)" : ""),
+                eventId);
     }
 
     public List<Event> events(long clubId, String actor) {
-        return jdbc.query("SELECT e.id, e.title, e.starts_at_utc, e.venue, "
-                        + "(SELECT COUNT(*) FROM group_club_attendance a WHERE a.event_id = e.id) AS attendees, "
-                        + "EXISTS (SELECT 1 FROM group_club_attendance a WHERE a.event_id = e.id AND a.actor = ?) AS attending "
-                        + "FROM group_club_event e WHERE e.club_id = ? ORDER BY e.starts_at_utc, e.id",
-                (row, index) -> new Event(row.getLong("id"), row.getString("title"),
-                        row.getObject("starts_at_utc", LocalDateTime.class).toInstant(ZoneOffset.UTC).toString(),
-                        row.getString("venue"), row.getInt("attendees"), row.getBoolean("attending")), actor, clubId);
+        return jdbc.query(EVENTS + " WHERE e.club_id = ? ORDER BY e.starts_at_utc, e.id", eventMapper(true),
+                actor, actor, clubId);
     }
 
-    public Optional<LocalDateTime> eventStart(long clubId, long eventId) {
-        return jdbc.query("SELECT starts_at_utc FROM group_club_event WHERE club_id = ? AND id = ?",
-                (row, index) -> row.getObject("starts_at_utc", LocalDateTime.class), clubId, eventId).stream().findFirst();
+    public Optional<Event> event(long clubId, long eventId, String actor) {
+        return jdbc.query(EVENTS + " WHERE e.club_id = ? AND e.id = ?", eventMapper(false), actor, actor, clubId, eventId)
+                .stream().findFirst();
+    }
+
+    public List<MyEvent> myEvents(String actor) {
+        return jdbc.query(EVENTS + " WHERE EXISTS (SELECT 1 FROM group_event_participant p "
+                        + "WHERE p.event_id = e.id AND p.actor = ?) ORDER BY e.starts_at_utc DESC, e.id DESC",
+                (row, index) -> new MyEvent(row.getLong("club_id"), row.getString("club_name"),
+                        eventMapper(false).mapRow(row, index)), actor, actor, actor);
+    }
+
+    public void cancelEvent(Event event) {
+        jdbc.update("INSERT INTO group_club_event_rules (event_id, event_type, deadline_utc, capacity, fee, cancelled) "
+                        + "VALUES (?, ?, ?, ?, ?, TRUE) ON DUPLICATE KEY UPDATE cancelled = TRUE",
+                event.id, event.type.name(), LocalDateTime.ofInstant(Instant.parse(event.deadline), ZoneOffset.UTC),
+                event.capacity == null ? Math.max(999, event.attendees) : event.capacity, event.fee);
     }
 
     public void setAttendance(long eventId, String actor, boolean attending) {
         if (attending) {
-            int exists = jdbc.queryForObject("SELECT COUNT(*) FROM group_club_attendance WHERE event_id = ? AND actor = ?",
-                    Integer.class, eventId, actor);
-            if (exists == 0) {
-                jdbc.update("INSERT INTO group_club_attendance (event_id, actor) VALUES (?, ?)", eventId, actor);
-            }
+            jdbc.update("INSERT INTO group_club_attendance (event_id, actor) VALUES (?, ?)", eventId, actor);
         } else {
             jdbc.update("DELETE FROM group_club_attendance WHERE event_id = ? AND actor = ?", eventId, actor);
         }

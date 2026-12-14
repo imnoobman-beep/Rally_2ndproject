@@ -73,6 +73,8 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('이번 주 공지'), findsOneWidget);
 
+    await tester.tap(find.text('일정'));
+    await tester.pumpAndSettle();
     await tester.tap(find.text('참석'));
     await tester.pumpAndSettle();
     expect(find.text('참석 취소'), findsOneWidget);

@@ -1,32 +1,42 @@
-# 모임 탭 로컬 실행
+# RALLY 모임 탭 로컬 실행
 
-기존 `rally` MySQL 데이터베이스를 선택하고 아래 SQL을 순서대로 실행합니다. 각 파일을 다시 실행해도 기존 행은 유지됩니다.
+## 데이터베이스와 서버
+
+MySQL Workbench에서 `rally`를 선택하고 아래 SQL 파일을 순서대로 실행합니다. 이미 모임 테이블이 있는 환경에서는 누락된 파일만 실행하면 됩니다. 마지막 파일은 1차 모임 탭의 추가 테이블과 뷰를 만들며 기존 데이터를 보존합니다.
 
 1. `group-recruitment.sql`
 2. `group-applications.sql`
 3. `group-clubs.sql`
 4. `group-club-community.sql`
+5. `group-phase-one.sql`
 
-기존 경기 데이터가 있는 환경에선 테이블을 재생성하는 `rally.sql`을 다시 실행하지 마세요.
+모임 외 기존 데이터나 기능이 있는 환경에서는 `rally.sql`을 다시 실행할 필요가 없습니다. 데이터베이스 계정에는 신청 및 관리 기능에 필요한 조회, 추가, 수정, 삭제 권한이 필요합니다.
 
-## Chrome에서 조회 확인
+Tomcat을 다시 배포한 뒤 `http://localhost:8080/rally-mvc/api/groups/clubs`와 `http://localhost:8080/rally-mvc/api/groups/recruitments`를 확인합니다. 데이터가 없으면 `[]`가 표시됩니다.
 
-1. STS에서 RALLY가 배포된 Tomcat을 `8080`으로 시작합니다. 코드 변경을 가져온 뒤에는 Tomcat에 프로젝트를 다시 게시(Publish)하고 재시작합니다.
-2. Chrome에서 `http://localhost:8080/rally-mvc/api/groups/recruitments`를 열어 목록을 확인합니다. 등록된 글이 없으면 `[]`가 반환됩니다.
-3. `mobile` 폴더에서 `flutter run -d chrome`을 실행하고 모임 탭에서 파트너 모집과 동호회 목록을 확인합니다.
+## 두 사용자로 확인하기
 
-## 두 사용자로 확인
+로컬 Tomcat 실행 환경에 `RALLY_GROUP_DEMO_ENABLED=true`를 설정합니다. `mobile`에서 두 터미널로 실행합니다.
 
-서버를 시작할 때 로컬 개발 환경에만 환경 변수 `RALLY_GROUP_DEMO_ENABLED=true`를 설정합니다. 운영에서는 기본값인 비활성화를 유지합니다. 이 설정은 실제 로그인 연동 전의 로컬 시연용입니다.
+```powershell
+flutter run -d chrome --dart-define=RALLY_GROUP_DEMO_ACTOR=host
+flutter run -d chrome --dart-define=RALLY_GROUP_DEMO_ACTOR=guest
+```
 
-`mobile` 폴더에서 앱을 각각 실행합니다.
+Tomcat 주소가 다르면 두 명령에 같은 `--dart-define=RALLY_API_BASE_URL=http://localhost:8080/rally-mvc/api`를 추가하고 포트와 경로를 맞춥니다.
 
-- 주최자 — `flutter run --dart-define=RALLY_GROUP_DEMO_ACTOR=host`
-- 참가자 — `flutter run --dart-define=RALLY_GROUP_DEMO_ACTOR=guest`
+1. 운영자 화면의 **MY 동호회**에서 동호회를 개설합니다. 일반 사용자 화면의 **동호회 찾기**에서 가입을 신청하고 운영자 화면의 **회원**에서 승인합니다.
+2. 운영자가 정원과 신청 기한이 있는 일정을 등록합니다. 회원 화면의 **일정**에서 참석을 신청·취소하고 참가자를 확인합니다.
+3. 외부 게스트 흐름을 확인하려면 일반 사용자가 기존 회원인 경우 먼저 탈퇴합니다. 운영자가 **일정 → 게스트 모집**을 등록하고 일반 사용자가 **모집**에서 신청합니다. 운영자가 승인하면 일정 참가자와 정원에 반영됩니다.
+4. **모임 → MY 동호회 → 내 모임 활동**에서 각 계정의 소속, 가입 신청, 참가 일정, 작성 글과 모집 신청을 확인합니다.
 
-백엔드 주소를 따로 지정하려면 `--dart-define=RALLY_API_BASE_URL=http://localhost:8080/rally-mvc/api`의 주소 부분을 실행 기기에서 접근할 수 있는 주소로 바꿉니다.
+동호회원 모집으로 접수한 가입 신청도 동호회 **회원**과 모집 상세에서 같은 신청으로 보입니다. 게스트 모집과 회원 참가가 일정 전체 정원을 공유합니다. 수동 마감 후 기존 신청은 모집 기한과 정원 안에서 승인할 수 있습니다. 모집에 신청 내역이 생기면 제목과 설명을 수정할 수 있습니다.
 
-- 모집 글 등록 → 참가 신청 → 작성자가 승인 → 참가자 내 활동에서 확정 확인
-- 동호회 만들기 → 이름·지역 검색 → 가입 신청·승인 → 공지·일정 확인 → 참석·취소
+## 팀 협의 항목
 
-기존 모집 글은 계속 조회할 수 있습니다. 작성자가 기록되어 있지 않은 글에는 참가 신청을 열지 않습니다.
+- 공통 로그인과 공개 프로필 연동, 동호회 공개 범위 및 운영진 역할 분담
+- 대표 이미지 업로드와 저장소, 체육관 위치 데이터와 거리순
+- 공통 급수·구력과 회원 구성 필터, 문의·알림 채널
+- 회비 장부와 정산, 경기 기록·영상 분석 연계
+
+로컬 개발용 사용자 기능은 기본값으로 비활성화되어 있습니다.

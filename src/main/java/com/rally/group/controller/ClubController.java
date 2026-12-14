@@ -20,8 +20,13 @@ public class ClubController {
 
     @GetMapping
     public List<ClubDto> search(@RequestParam(name = "name", defaultValue = "") String name,
-            @RequestParam(name = "region", defaultValue = "") String region) {
-        return command.search(name, region);
+            @RequestParam(name = "region", defaultValue = "") String region,
+            @RequestParam(name = "day", defaultValue = "0") int day,
+            @RequestParam(name = "period", defaultValue = "") String period,
+            @RequestParam(name = "maxFee", required = false) Integer maxFee,
+            @RequestParam(name = "recruiting", defaultValue = "false") boolean recruiting,
+            @RequestParam(name = "sort", defaultValue = "") String sort, HttpServletRequest request) {
+        return command.search(actors.optional(request), name, region, day, period, maxFee, recruiting, sort);
     }
 
     @GetMapping("/{id}")

@@ -3,9 +3,10 @@ import 'package:http/http.dart' as http;
 import 'group_client.dart';
 
 enum RecruitmentType {
-  partner('PARTNER', '복식 파트너'),
+  member('MEMBER', '동호회원'),
+  partner('PARTNER', '파트너'),
   guest('GUEST', '게스트'),
-  pickup('PICKUP', '번개');
+  pickup('PICKUP', '번개모임');
 
   const RecruitmentType(this.code, this.label);
 
@@ -20,6 +21,27 @@ enum RecruitmentType {
   }
 }
 
+enum RecruitmentState {
+  open('모집 중'),
+  full('정원 충족'),
+  closed('모집 마감'),
+  expired('기간 만료'),
+  cancelled('모집 취소'),
+  deleted('삭제된 모집'),
+  unavailable('신청 불가');
+
+  const RecruitmentState(this.label);
+  final String label;
+}
+
+const recruitmentFormats = {
+  '': '미지정',
+  'SINGLES': '단식',
+  'DOUBLES': '복식',
+  'MIXED_DOUBLES': '혼합 복식',
+};
+const recruitmentCourts = {'': '미지정', 'BOOKED': '확보', 'UNCONFIRMED': '미확정'};
+
 class Recruitment {
   const Recruitment({
     required this.id,
@@ -29,7 +51,19 @@ class Recruitment {
     required this.location,
     required this.capacity,
     required this.description,
-  });
+    DateTime? deadline,
+    this.approved = 0,
+    this.fee = 0,
+    this.clubId,
+    this.eventId,
+    this.author,
+    this.clubName,
+    this.state = RecruitmentState.open,
+    this.lifecycle = 'ACTIVE',
+    this.format = '',
+    this.courtStatus = '',
+    this.minimum,
+  }) : deadline = deadline ?? startsAt;
 
   factory Recruitment.fromJson(Object? value) {
     if (value case {
@@ -41,6 +75,7 @@ class Recruitment {
       'capacity': final int capacity,
       'description': final String description,
     }) {
+      final fields = value as Map;
       return Recruitment(
         id: id,
         title: title,
@@ -49,6 +84,22 @@ class Recruitment {
         location: location,
         capacity: capacity,
         description: description,
+        deadline: DateTime.tryParse(fields['deadline'] as String? ?? '')
+            ?.toLocal(),
+        approved: fields['approved'] as int? ?? 0,
+        fee: fields['fee'] as int? ?? 0,
+        clubId: fields['clubId'] as int?,
+        eventId: fields['eventId'] as int?,
+        author: fields['author'] as String?,
+        clubName: fields['clubName'] as String?,
+        state: RecruitmentState.values.firstWhere(
+          (state) => state.name.toUpperCase() == fields['state'],
+          orElse: () => RecruitmentState.open,
+        ),
+        lifecycle: fields['lifecycle'] as String? ?? 'ACTIVE',
+        format: fields['format'] as String? ?? '',
+        courtStatus: fields['courtStatus'] as String? ?? '',
+        minimum: fields['minimum'] as int?,
       );
     }
     throw const FormatException('Invalid recruitment response');
@@ -61,6 +112,12 @@ class Recruitment {
   final String location;
   final int capacity;
   final String description;
+  final DateTime deadline;
+  final int approved, fee;
+  final int? clubId, eventId, minimum;
+  final String? author, clubName;
+  final RecruitmentState state;
+  final String lifecycle, format, courtStatus;
 }
 
 enum ApplicationStatus {
@@ -183,11 +240,18 @@ class RecruitmentApi {
     required int capacity,
     required String description,
     int? clubId,
+    int? eventId,
+    DateTime? deadline,
+    int fee = 0,
+    String format = '',
+    String courtStatus = '',
+    int? minimum,
+    int? id,
   }) => transport.request(
-    'POST',
-    [_resource],
+    id == null ? 'POST' : 'PUT',
+    [_resource, if (id != null) '$id'],
     Recruitment.fromJson,
-    expectedStatus: 201,
+    expectedStatus: id == null ? 201 : 200,
     body: {
       'title': title,
       'type': type.code,
@@ -196,8 +260,25 @@ class RecruitmentApi {
       'capacity': capacity,
       'description': description,
       'clubId': ?clubId,
+      'eventId': ?eventId,
+      'deadline': ?deadline?.toUtc().toIso8601String(),
+      'fee': fee,
+      'format': format,
+      'courtStatus': courtStatus,
+      'minimum': ?minimum,
     },
   );
+
+  Future<Recruitment> changeState(int id, String lifecycle) =>
+      transport.request(
+        'PUT',
+        [_resource, '$id', 'state'],
+        Recruitment.fromJson,
+        body: {'lifecycle': lifecycle},
+      );
+
+  Future<Recruitment> delete(int id) =>
+      transport.request('DELETE', [_resource, '$id'], Recruitment.fromJson);
 
   Future<RecruitmentActivity> apply(int id) => transport.request('POST', [
     _resource,

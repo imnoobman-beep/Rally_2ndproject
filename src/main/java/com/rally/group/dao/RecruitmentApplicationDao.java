@@ -26,34 +26,37 @@ public class RecruitmentApplicationDao {
     }
 
     public Optional<Status> status(long postId, String actor) {
-        return jdbc.query("SELECT status FROM group_application WHERE recruitment_id = ? AND actor = ?",
+        return jdbc.query("SELECT status FROM group_post_applicant WHERE recruitment_id = ? AND actor = ?",
                 (row, index) -> Status.valueOf(row.getString("status")), postId, actor).stream().findFirst();
     }
 
-    public int approvedCount(long postId) {
-        return jdbc.queryForObject("SELECT COUNT(*) FROM group_application WHERE recruitment_id = ? AND status = ?",
-                Integer.class, postId, Status.APPROVED.name());
+    public boolean hasApplicants(long postId) {
+        return jdbc.queryForObject("SELECT EXISTS (SELECT 1 FROM group_post_applicant WHERE recruitment_id = ?)",
+                Boolean.class, postId);
+    }
+
+    public Optional<String> pendingActor(long postId, long applicantId) {
+        return jdbc.query("SELECT actor FROM group_post_applicant WHERE recruitment_id = ? AND id = ? AND status = 'PENDING'",
+                (row, index) -> row.getString(1), postId, applicantId).stream().findFirst();
     }
 
     public List<Applicant> applicants(long postId) {
-        return jdbc.query("SELECT id, actor, status FROM group_application WHERE recruitment_id = ? ORDER BY id",
+        return jdbc.query("SELECT id, actor, status FROM group_post_applicant WHERE recruitment_id = ? ORDER BY id",
                 (row, index) -> new Applicant(row.getLong("id"), GroupActor.label(row.getString("actor")),
                         Status.valueOf(row.getString("status"))), postId);
     }
 
     public List<Long> activityIds(String actor) {
-        return jdbc.query("SELECT recruitment_id FROM group_recruitment_owner WHERE actor = ? "
-                        + "UNION SELECT recruitment_id FROM group_application WHERE actor = ? ORDER BY recruitment_id DESC",
+        return jdbc.query("SELECT o.recruitment_id FROM group_recruitment_owner o "
+                        + "LEFT JOIN group_recruitment_rules r ON r.recruitment_id = o.recruitment_id "
+                        + "WHERE o.actor = ? AND COALESCE(r.lifecycle, 'ACTIVE') <> 'DELETED' "
+                        + "UNION SELECT recruitment_id FROM group_post_applicant WHERE actor = ? ORDER BY recruitment_id DESC",
                 (row, index) -> row.getLong(1), actor, actor);
     }
 
-    public void apply(long postId, String actor, Status previous) {
-        if (previous == Status.CANCELLED) {
-            changeOwn(postId, actor, Status.PENDING);
-        } else {
-            jdbc.update("INSERT INTO group_application (recruitment_id, actor, status) VALUES (?, ?, ?)",
-                    postId, actor, Status.PENDING.name());
-        }
+    public void apply(long postId, String actor) {
+        jdbc.update("INSERT INTO group_application (recruitment_id, actor, status) VALUES (?, ?, 'PENDING') "
+                + "ON DUPLICATE KEY UPDATE status = 'PENDING'", postId, actor);
     }
 
     public void changeOwn(long postId, String actor, Status status) {
@@ -61,8 +64,14 @@ public class RecruitmentApplicationDao {
                 status.name(), postId, actor);
     }
 
+    public void cancelApplications(long postId, boolean includeApproved) {
+        jdbc.update("UPDATE group_application SET status = 'CANCELLED' WHERE recruitment_id = ? "
+                        + "AND (status = 'PENDING' OR (? AND status = 'APPROVED'))",
+                postId, includeApproved);
+    }
+
     public boolean decide(long postId, long applicantId, Status decision) {
-        return jdbc.update("UPDATE group_application SET status = ? WHERE recruitment_id = ? AND id = ? AND status = ?",
-                decision.name(), postId, applicantId, Status.PENDING.name()) == 1;
+        return jdbc.update("UPDATE group_application SET status = ? WHERE recruitment_id = ? AND id = ? AND status = 'PENDING'",
+                decision.name(), postId, applicantId) == 1;
     }
 }

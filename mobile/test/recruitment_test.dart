@@ -47,6 +47,9 @@ void main() {
     var listCalls = 0;
     final api = RecruitmentApi(
       client: MockClient((request) async {
+        if (request.url.path.endsWith('/clubs/mine')) {
+          return http.Response('[]', 200);
+        }
         if (request.url.path.endsWith('/recruitments/1/activity') ||
             request.url.path.endsWith('/recruitments/1/applications')) {
           final applied = request.method == 'POST';
@@ -83,6 +86,8 @@ void main() {
         ),
       ),
     );
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('모집'));
     await tester.pumpAndSettle();
     expect(find.text('다시 시도'), findsOneWidget);
     expect(find.text('아직 등록된 모집 글이 없습니다.'), findsNothing);

@@ -1,13 +1,26 @@
 import 'package:material_ui/material_ui.dart';
 
+import '../services/club_api.dart';
 import '../services/club_community_api.dart';
 import '../services/group_client.dart';
+import '../services/recruitment_api.dart';
 import 'club_editor.dart';
+import 'group_widgets.dart';
+import 'recruitment_activity.dart';
+import 'recruitment_form.dart';
 
 class ClubCommunityPanel extends StatefulWidget {
-  const ClubCommunityPanel({super.key, required this.api});
-
+  const ClubCommunityPanel({
+    super.key,
+    required this.api,
+    this.club,
+    this.recruitmentApi,
+    this.showSchedule = false,
+  });
   final ClubCommunityApi api;
+  final Club? club;
+  final RecruitmentApi? recruitmentApi;
+  final bool showSchedule;
 
   @override
   State<ClubCommunityPanel> createState() => _ClubCommunityPanelState();
@@ -15,16 +28,14 @@ class ClubCommunityPanel extends StatefulWidget {
 
 class _ClubCommunityPanelState extends State<ClubCommunityPanel> {
   late Future<ClubCommunity> _data = widget.api.view();
+  late int _section = widget.showSchedule ? 1 : 0;
   bool _busy = false;
   String? _error;
 
-  void _reload() {
-    final data = widget.api.view();
-    setState(() {
-      _data = data;
-      _error = null;
-    });
-  }
+  void _reload() => setState(() {
+    _data = widget.api.view();
+    _error = null;
+  });
 
   Future<void> _update(Future<ClubCommunity> Function() action) async {
     if (_busy) return;
@@ -51,6 +62,7 @@ class _ClubCommunityPanelState extends State<ClubCommunityPanel> {
       MaterialPageRoute(
         builder: (_) => ClubEditor(
           entry: entry,
+          club: widget.club,
           save: (values) async {
             if (entry == ClubEntry.notice) {
               await widget.api.addNotice(values);
@@ -65,30 +77,21 @@ class _ClubCommunityPanelState extends State<ClubCommunityPanel> {
   }
 
   Future<void> _leave() async {
-    final confirmed = await showDialog<bool>(
-      context: context,
-      builder: (context) => AlertDialog(
-        title: const Text('동호회에서 탈퇴할까요?'),
-        content: const Text('예정된 모임의 참석 신청도 취소됩니다.'),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(context, false),
-            child: const Text('계속 활동'),
-          ),
-          TextButton(
-            onPressed: () => Navigator.pop(context, true),
-            child: const Text('탈퇴'),
-          ),
-        ],
-      ),
+    final confirmed = await confirmGroupAction(
+      context,
+      '동호회에서 탈퇴할까요?',
+      '탈퇴',
+      detail: '예정된 모임의 참석 신청도 취소됩니다.',
     );
-    if (mounted && confirmed == true) await _update(widget.api.leave);
+    if (mounted && confirmed) await _update(widget.api.leave);
   }
 
   Widget? _membershipAction(ClubCommunity data) {
     if (!data.signedIn) return const Text('가입하려면 로그인 또는 개발용 사용자 설정이 필요합니다.');
     return switch (data.membership) {
-      ClubMembership.none => FilledButton(
+      ClubMembership.none ||
+      ClubMembership.cancelled ||
+      ClubMembership.rejected => FilledButton(
         onPressed: _busy ? null : () => _update(widget.api.join),
         child: const Text('가입 신청'),
       ),
@@ -105,33 +108,16 @@ class _ClubCommunityPanelState extends State<ClubCommunityPanel> {
   }
 
   @override
-  Widget build(BuildContext context) => FutureBuilder<ClubCommunity>(
+  Widget build(BuildContext context) => GroupLoad(
     future: _data,
-    builder: (context, snapshot) {
-      if (snapshot.connectionState != ConnectionState.done) {
-        return const Padding(
-          padding: EdgeInsets.all(12),
-          child: Center(child: CircularProgressIndicator()),
-        );
-      }
-      if (snapshot.hasError) {
-        final error = snapshot.error;
-        return TextButton(
-          onPressed: _reload,
-          child: Text(
-            error is GroupRequestException ? error.message : '동호회 활동을 다시 불러오기',
-          ),
-        );
-      }
-      final data = snapshot.requireData;
+    retry: _reload,
+    builder: (data) {
       final owner = data.membership == ClubMembership.owner;
       final member = owner || data.membership == ClubMembership.member;
       final memberAction = _membershipAction(data);
-      final locale = MaterialLocalizations.of(context);
       return Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          const SizedBox(height: 16),
           Row(
             children: [
               Expanded(
@@ -147,85 +133,198 @@ class _ClubCommunityPanelState extends State<ClubCommunityPanel> {
               ),
             ],
           ),
-          ?memberAction,
+          if (memberAction != null)
+            Align(alignment: Alignment.centerLeft, child: memberAction),
           if (_error case final error?)
             Text(
               error,
               style: TextStyle(color: Theme.of(context).colorScheme.error),
             ),
-          if (owner) ...[
-            const SizedBox(height: 12),
-            Text('가입 신청', style: Theme.of(context).textTheme.titleMedium),
-            if (data.requests.isEmpty) const Text('대기 중인 신청이 없습니다.'),
-            for (final request in data.requests)
-              ListTile(
-                title: Text(request.name),
-                trailing: Wrap(
-                  children: [
-                    TextButton(
-                      onPressed: _busy
-                          ? null
-                          : () => _update(
-                              () => widget.api.decide(request.id, true),
-                            ),
-                      child: const Text('승인'),
-                    ),
-                    TextButton(
-                      onPressed: _busy
-                          ? null
-                          : () => _update(
-                              () => widget.api.decide(request.id, false),
-                            ),
-                      child: const Text('거절'),
-                    ),
-                  ],
-                ),
-              ),
-          ],
           if (member) ...[
-            const SizedBox(height: 16),
-            Text('동호회 공지', style: Theme.of(context).textTheme.titleMedium),
-            if (owner)
-              OutlinedButton(
-                onPressed: _busy ? null : () => _edit(ClubEntry.notice),
-                child: const Text('공지 쓰기'),
-              ),
-            if (data.notices.isEmpty) const Text('아직 공지가 없습니다.'),
-            for (final notice in data.notices)
-              ListTile(
-                contentPadding: EdgeInsets.zero,
-                title: Text(notice.title),
-                subtitle: Text(notice.body),
-              ),
-            const SizedBox(height: 16),
-            Text('정기 모임 일정', style: Theme.of(context).textTheme.titleMedium),
-            if (owner)
-              OutlinedButton(
-                onPressed: _busy ? null : () => _edit(ClubEntry.event),
-                child: const Text('일정 등록'),
-              ),
-            if (data.events.isEmpty) const Text('등록된 일정이 없습니다.'),
-            for (final event in data.events)
-              ListTile(
-                contentPadding: EdgeInsets.zero,
-                title: Text(event.title),
-                subtitle: Text(
-                  '${locale.formatCompactDate(event.startsAt)} · '
-                  '${locale.formatTimeOfDay(TimeOfDay.fromDateTime(event.startsAt))}\n'
-                  '${event.venue} · ${event.attendees}명 참석',
-                ),
-                trailing: TextButton(
-                  onPressed: _busy || !event.startsAt.isAfter(DateTime.now())
-                      ? null
-                      : () => _update(
-                          () => widget.api.attend(event.id, !event.attending),
-                        ),
-                  child: Text(event.attending ? '참석 취소' : '참석'),
-                ),
-              ),
+            Wrap(
+              spacing: 8,
+              children: [
+                for (final (index, label) in ['홈', '일정', '회원'].indexed)
+                  ChoiceChip(
+                    label: Text(label),
+                    selected: _section == index,
+                    onSelected: (_) => setState(() => _section = index),
+                  ),
+              ],
+            ),
+            const SizedBox(height: 8),
+            if (_section == 0) ..._home(data, owner),
+            if (_section == 1) ..._events(data, owner),
+            if (_section == 2) ..._members(data, owner),
           ],
         ],
       );
     },
   );
+
+  List<Widget> _home(ClubCommunity data, bool owner) => [
+    if (owner)
+      Align(
+        alignment: Alignment.centerLeft,
+        child: OutlinedButton(
+          onPressed: _busy ? null : () => _edit(ClubEntry.notice),
+          child: const Text('공지 쓰기'),
+        ),
+      ),
+    if (data.notices.isEmpty)
+      const GroupEmpty('아직 공지가 없습니다.', icon: Icons.campaign_outlined),
+    for (final notice in data.notices)
+      ListTile(
+        contentPadding: EdgeInsets.zero,
+        title: Text(notice.title),
+        subtitle: Text(notice.body),
+      ),
+  ];
+
+  List<Widget> _members(ClubCommunity data, bool owner) => [
+    if (owner) ...[
+      Text('가입 신청', style: Theme.of(context).textTheme.titleMedium),
+      if (data.requests.isEmpty) const Text('대기 중인 신청이 없습니다.'),
+      for (final request in data.requests)
+        ListTile(
+          contentPadding: EdgeInsets.zero,
+          title: Text(request.name),
+          trailing: Wrap(
+            children: [
+              TextButton(
+                onPressed: _busy
+                    ? null
+                    : () => _update(() => widget.api.decide(request.id, true)),
+                child: const Text('승인'),
+              ),
+              TextButton(
+                onPressed: _busy
+                    ? null
+                    : () => _update(() => widget.api.decide(request.id, false)),
+                child: const Text('거절'),
+              ),
+            ],
+          ),
+        ),
+      const SizedBox(height: 14),
+    ],
+    Text(
+      '회원 ${data.members.length}명',
+      style: Theme.of(context).textTheme.titleMedium,
+    ),
+    for (final member in data.members)
+      ListTile(
+        contentPadding: EdgeInsets.zero,
+        leading: const Icon(Icons.person_outline),
+        title: Text(member),
+      ),
+  ];
+
+  List<Widget> _events(ClubCommunity data, bool owner) => [
+    if (owner)
+      Align(
+        alignment: Alignment.centerLeft,
+        child: FilledButton.icon(
+          onPressed: _busy ? null : () => _edit(ClubEntry.event),
+          icon: const Icon(Icons.add),
+          label: const Text('일정 등록'),
+        ),
+      ),
+    if (data.events.isEmpty) const GroupEmpty('등록된 일정이 없습니다.'),
+    for (final event in data.events) _eventCard(event, owner),
+  ];
+
+  Widget _eventCard(ClubEvent event, bool owner) {
+    final now = DateTime.now();
+    final future = !event.cancelled && event.startsAt.isAfter(now);
+    final open = future && event.deadline.isAfter(now);
+    final max = event.capacity;
+    final canAttend =
+        !event.guest &&
+        (event.attending
+            ? future
+            : open && (max == null || event.attendees < max));
+    final count = max == null
+        ? '${event.attendees}명 참석'
+        : '${event.attendees}/$max명 참석';
+    final summary = [
+      '${event.type.label} · ${event.cancelled
+          ? '취소'
+          : future
+          ? '예정'
+          : '종료'}',
+      '${groupDate(context, event.startsAt)} · ${event.venue}',
+      '$count · ${groupFee(event.fee)}',
+      '신청 마감 ${groupDate(context, event.deadline)}',
+    ].join('\n');
+    return Card(
+      margin: const EdgeInsets.only(bottom: 10),
+      child: Padding(
+        padding: const EdgeInsets.all(12),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Text(event.title, style: Theme.of(context).textTheme.titleMedium),
+            Text(summary),
+            if (event.participants.isNotEmpty)
+              Text('참가자 ${event.participants.join(', ')}'),
+            if (event.guest) const Text('게스트로 참가 확정'),
+            Wrap(
+              spacing: 6,
+              children: [
+                if (canAttend)
+                  TextButton(
+                    onPressed: _busy
+                        ? null
+                        : () => _update(
+                            () => widget.api.attend(event.id, !event.attending),
+                          ),
+                    child: Text(event.attending ? '참석 취소' : '참석'),
+                  ),
+                if (owner &&
+                    widget.recruitmentApi != null &&
+                    (event.guestRecruitmentId != null || open))
+                  TextButton(
+                    onPressed: _busy ? null : () => _guestPost(event),
+                    child: Text(
+                      event.guestRecruitmentId == null ? '게스트 모집' : '게스트 모집 관리',
+                    ),
+                  ),
+                if (owner && future)
+                  TextButton(
+                    onPressed: _busy ? null : () => _cancel(event),
+                    child: const Text('일정 취소'),
+                  ),
+              ],
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Future<void> _guestPost(ClubEvent event) async {
+    final api = widget.recruitmentApi!;
+    final postId = event.guestRecruitmentId;
+    await Navigator.of(context).push<Object>(
+      MaterialPageRoute(
+        builder: (_) => postId == null
+            ? RecruitmentForm(api: api, club: widget.club, event: event)
+            : RecruitmentActivityScreen(api: api, id: postId),
+      ),
+    );
+    if (mounted) _reload();
+  }
+
+  Future<void> _cancel(ClubEvent event) async {
+    final confirm = await confirmGroupAction(
+      context,
+      '이 일정을 취소할까요?',
+      '일정 취소',
+      detail: '연결된 게스트 모집과 참가 신청도 취소됩니다.',
+    );
+    if (mounted && confirm) {
+      await _update(() => widget.api.cancelEvent(event.id));
+    }
+  }
 }

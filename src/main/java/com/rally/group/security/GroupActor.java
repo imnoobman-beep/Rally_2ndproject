@@ -40,4 +40,8 @@ public class GroupActor {
         if ("demo:guest".equals(actor)) return "테스트 참가자";
         return actor.substring(actor.indexOf(':') + 1);
     }
+
+    public static String publicLabel(String actor) {
+        return actor.startsWith("demo:") ? label(actor) : "랠리 회원";
+    }
 }

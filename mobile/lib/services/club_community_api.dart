@@ -5,18 +5,26 @@ enum ClubMembership {
   pending('PENDING', '가입 승인 대기'),
   member('MEMBER', '동호회 회원'),
   rejected('REJECTED', '가입 거절'),
+  cancelled('CANCELLED', '가입 신청 취소 또는 탈퇴'),
   owner('OWNER', '동호회 운영자');
 
   const ClubMembership(this.code, this.label);
-  final String code;
-  final String label;
+  final String code, label;
 
-  static ClubMembership parse(String code) {
-    for (final membership in values) {
-      if (membership.code == code) return membership;
-    }
-    throw const FormatException('Unknown membership');
-  }
+  static ClubMembership parse(String code) => values.firstWhere(
+    (item) => item.code == code,
+    orElse: () => throw const FormatException('Unknown membership'),
+  );
+}
+
+enum ClubEventType {
+  regular('REGULAR', '정기모임'),
+  casual('CASUAL', '비정기모임'),
+  tournament('TOURNAMENT', '자체 대회'),
+  exchange('EXCHANGE', '교류전');
+
+  const ClubEventType(this.code, this.label);
+  final String code, label;
 }
 
 class ClubCommunity {
@@ -26,6 +34,7 @@ class ClubCommunity {
     this.requests,
     this.notices,
     this.events,
+    this.members,
   );
 
   factory ClubCommunity.fromJson(Object? data) {
@@ -42,6 +51,7 @@ class ClubCommunity {
         GroupClient.listOf(requests, MemberRequest.fromJson),
         GroupClient.listOf(notices, ClubNotice.fromJson),
         GroupClient.listOf(events, ClubEvent.fromJson),
+        List<String>.from((data as Map)['members'] as List? ?? const []),
       );
     }
     throw const FormatException('Invalid community');
@@ -52,6 +62,7 @@ class ClubCommunity {
   final List<MemberRequest> requests;
   final List<ClubNotice> notices;
   final List<ClubEvent> events;
+  final List<String> members;
 }
 
 class MemberRequest {
@@ -74,19 +85,27 @@ class ClubNotice {
     }
     throw const FormatException('Invalid club notice');
   }
-  final String title;
-  final String body;
+  final String title, body;
 }
 
 class ClubEvent {
-  const ClubEvent(
-    this.id,
-    this.title,
-    this.startsAt,
-    this.venue,
-    this.attendees,
-    this.attending,
-  );
+  const ClubEvent({
+    required this.id,
+    required this.title,
+    required this.startsAt,
+    required this.deadline,
+    required this.venue,
+    required this.attendees,
+    required this.attending,
+    required this.type,
+    this.capacity,
+    this.fee = 0,
+    this.cancelled = false,
+    this.guest = false,
+    this.guestRecruitmentId,
+    this.participants = const [],
+  });
+
   factory ClubEvent.fromJson(Object? data) {
     if (data case {
       'id': final int id,
@@ -96,29 +115,61 @@ class ClubEvent {
       'attendees': final int attendees,
       'attending': final bool attending,
     }) {
+      final fields = data as Map;
       return ClubEvent(
-        id,
-        title,
-        DateTime.parse(startsAt).toLocal(),
-        venue,
-        attendees,
-        attending,
+        id: id,
+        title: title,
+        startsAt: DateTime.parse(startsAt).toLocal(),
+        deadline: DateTime.parse(fields['deadline'] as String? ?? startsAt)
+            .toLocal(),
+        venue: venue,
+        attendees: attendees,
+        attending: attending,
+        type: ClubEventType.values.firstWhere(
+          (type) => type.code == fields['type'],
+          orElse: () => ClubEventType.regular,
+        ),
+        capacity: fields['capacity'] as int?,
+        fee: fields['fee'] as int? ?? 0,
+        cancelled: fields['cancelled'] == true,
+        guest: fields['guest'] == true,
+        guestRecruitmentId: fields['guestRecruitmentId'] as int?,
+        participants: List<String>.from(
+          fields['participants'] as List? ?? const [],
+        ),
       );
     }
     throw const FormatException('Invalid club event');
   }
 
-  final int id;
-  final String title;
-  final DateTime startsAt;
-  final String venue;
-  final int attendees;
-  final bool attending;
+  final int id, attendees, fee;
+  final int? capacity, guestRecruitmentId;
+  final String title, venue;
+  final DateTime startsAt, deadline;
+  final ClubEventType type;
+  final bool attending, guest, cancelled;
+  final List<String> participants;
+}
+
+class MyClubEvent {
+  const MyClubEvent(this.clubId, this.clubName, this.event);
+  factory MyClubEvent.fromJson(Object? data) {
+    if (data case {
+      'clubId': final int id,
+      'clubName': final String name,
+      'event': final event,
+    }) {
+      return MyClubEvent(id, name, ClubEvent.fromJson(event));
+    }
+    throw const FormatException('Invalid personal event');
+  }
+  final int clubId;
+  final String clubName;
+  final ClubEvent event;
 }
 
 class ClubCommunityApi {
   const ClubCommunityApi(this.transport, this.clubId);
-
   final GroupClient transport;
   final int clubId;
 
@@ -131,6 +182,8 @@ class ClubCommunityApi {
       _request('POST', ['notices'], notice);
   Future<ClubCommunity> addEvent(Map<String, Object?> event) =>
       _request('POST', ['events'], event);
+  Future<ClubCommunity> cancelEvent(int eventId) =>
+      _request('DELETE', ['events', '$eventId']);
   Future<ClubCommunity> attend(int eventId, bool attending) => _request(
     'PUT',
     ['events', '$eventId', 'attendance'],

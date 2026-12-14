@@ -23,13 +23,28 @@ public class ClubCommunityController {
 
     @GetMapping("/mine")
     public List<ClubDto> mine(HttpServletRequest request) {
-        return command.mine(actors.require(request));
+        return command.mine(actors.require(request), false);
+    }
+
+    @GetMapping("/mine/applications")
+    public List<ClubDto> myApplications(HttpServletRequest request) {
+        return command.mine(actors.require(request), true);
+    }
+
+    @GetMapping("/mine/events")
+    public List<ClubCommunity.MyEvent> myEvents(HttpServletRequest request) {
+        return command.myEvents(actors.require(request));
     }
 
     @PostMapping
     @ResponseStatus(HttpStatus.CREATED)
-    public ClubDto create(@RequestBody NewClub body, HttpServletRequest request) {
-        return command.create(actors.require(request), body.name, body.region, body.venue, body.schedule, body.description);
+    public ClubDto create(@RequestBody ClubDto.Input body, HttpServletRequest request) {
+        return command.save(null, actors.require(request), body);
+    }
+
+    @PutMapping("/{id}")
+    public ClubDto edit(@PathVariable("id") long id, @RequestBody ClubDto.Input body, HttpServletRequest request) {
+        return command.save(id, actors.require(request), body);
     }
 
     @GetMapping("/{id}/community")
@@ -60,8 +75,14 @@ public class ClubCommunityController {
     }
 
     @PostMapping("/{id}/events")
-    public ClubCommunity event(@PathVariable("id") long id, @RequestBody NewEvent body, HttpServletRequest request) {
-        return command.addEvent(id, actors.require(request), body.title, body.startsAt, body.venue);
+    public ClubCommunity event(@PathVariable("id") long id, @RequestBody ClubCommunity.EventInput body, HttpServletRequest request) {
+        return command.addEvent(id, actors.require(request), body);
+    }
+
+    @DeleteMapping("/{id}/events/{eventId}")
+    public ClubCommunity cancelEvent(@PathVariable("id") long id, @PathVariable("eventId") long eventId,
+            HttpServletRequest request) {
+        return command.cancelEvent(id, eventId, actors.require(request));
     }
 
     @PutMapping("/{id}/events/{eventId}/attendance")
@@ -71,20 +92,12 @@ public class ClubCommunityController {
         return command.attend(id, eventId, actors.require(request), body.attending);
     }
 
-    public static class NewClub {
-        public String name, region, venue, schedule, description;
-    }
-
     public static class Decision {
         public Boolean approved;
     }
 
     public static class NewNotice {
         public String title, body;
-    }
-
-    public static class NewEvent {
-        public String title, startsAt, venue;
     }
 
     public static class Attendance {

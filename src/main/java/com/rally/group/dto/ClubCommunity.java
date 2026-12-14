@@ -3,19 +3,22 @@ package com.rally.group.dto;
 import java.util.List;
 
 public final class ClubCommunity {
-    public enum Membership { NONE, PENDING, MEMBER, REJECTED, OWNER }
+    public enum Membership { NONE, PENDING, MEMBER, REJECTED, CANCELLED, OWNER }
+    public enum EventType { REGULAR, CASUAL, TOURNAMENT, EXCHANGE }
 
     public final boolean signedIn;
     public final Membership membership;
     public final List<MemberRequest> requests;
+    public final List<String> members;
     public final List<Notice> notices;
     public final List<Event> events;
 
     public ClubCommunity(boolean signedIn, Membership membership, List<MemberRequest> requests,
-            List<Notice> notices, List<Event> events) {
+            List<String> members, List<Notice> notices, List<Event> events) {
         this.signedIn = signedIn;
         this.membership = membership;
         this.requests = requests;
+        this.members = members;
         this.notices = notices;
         this.events = events;
     }
@@ -32,8 +35,7 @@ public final class ClubCommunity {
 
     public static class Notice {
         public final long id;
-        public final String title;
-        public final String body;
+        public final String title, body;
 
         public Notice(long id, String title, String body) {
             this.id = id;
@@ -42,21 +44,51 @@ public final class ClubCommunity {
         }
     }
 
+    public static class EventInput {
+        public String title, startsAt, venue, deadline;
+        public EventType type;
+        public Integer capacity, fee;
+    }
+
     public static class Event {
         public final long id;
-        public final String title;
-        public final String startsAt;
-        public final String venue;
-        public final int attendees;
-        public final boolean attending;
+        public final String title, startsAt, deadline, venue;
+        public final EventType type;
+        public final Integer capacity;
+        public final int attendees, fee;
+        public final boolean attending, guest, cancelled;
+        public final Long guestRecruitmentId;
+        public final List<String> participants;
 
-        public Event(long id, String title, String startsAt, String venue, int attendees, boolean attending) {
+        public Event(long id, String title, String startsAt, String deadline, String venue, EventType type,
+                Integer capacity, int attendees, int fee, boolean attending, boolean guest, boolean cancelled,
+                Long guestRecruitmentId, List<String> participants) {
             this.id = id;
             this.title = title;
             this.startsAt = startsAt;
+            this.deadline = deadline;
             this.venue = venue;
+            this.type = type;
+            this.capacity = capacity;
             this.attendees = attendees;
+            this.fee = fee;
             this.attending = attending;
+            this.guest = guest;
+            this.cancelled = cancelled;
+            this.guestRecruitmentId = guestRecruitmentId;
+            this.participants = participants;
+        }
+    }
+
+    public static class MyEvent {
+        public final long clubId;
+        public final String clubName;
+        public final Event event;
+
+        public MyEvent(long clubId, String clubName, Event event) {
+            this.clubId = clubId;
+            this.clubName = clubName;
+            this.event = event;
         }
     }
 }

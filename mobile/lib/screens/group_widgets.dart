@@ -1,0 +1,129 @@
+import 'package:material_ui/material_ui.dart';
+
+import '../services/group_client.dart';
+
+String groupDate(BuildContext context, DateTime value) {
+  final local = MaterialLocalizations.of(context);
+  return '${local.formatCompactDate(value)} · '
+      '${local.formatTimeOfDay(TimeOfDay.fromDateTime(value))}';
+}
+
+String groupFee(int amount) => amount == 0
+    ? '무료'
+    : "${amount.toString().replaceAllMapped(RegExp(r'\B(?=(\d{3})+(?!\d))'), (_) => ',')}원";
+
+Future<DateTime?> selectGroupDate(
+  BuildContext context,
+  DateTime? current,
+) async {
+  final now = DateTime.now();
+  final today = DateUtils.dateOnly(now);
+  final lastDate = DateTime(now.year + 5, 12, 31);
+  final defaultDate =
+      current == null || current.isBefore(today) || current.isAfter(lastDate)
+      ? now
+      : current;
+  final date = await showDatePicker(
+    context: context,
+    initialDate: defaultDate,
+    firstDate: today,
+    lastDate: lastDate,
+  );
+  if (date == null || !context.mounted) return null;
+  final time = await showTimePicker(
+    context: context,
+    initialTime: TimeOfDay.fromDateTime(defaultDate),
+  );
+  if (time == null) return null;
+  return DateTime(date.year, date.month, date.day, time.hour, time.minute);
+}
+
+Future<bool> confirmGroupAction(
+  BuildContext context,
+  String title,
+  String action, {
+  String? detail,
+}) async =>
+    await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: Text(title),
+        content: detail == null ? null : Text(detail),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context, false),
+            child: const Text('돌아가기'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(context, true),
+            child: Text(action),
+          ),
+        ],
+      ),
+    ) ??
+    false;
+
+class GroupLoad<T> extends StatelessWidget {
+  const GroupLoad({
+    super.key,
+    required this.future,
+    required this.retry,
+    required this.builder,
+  });
+  final Future<T> future;
+  final VoidCallback retry;
+  final Widget Function(T value) builder;
+
+  @override
+  Widget build(BuildContext context) => FutureBuilder<T>(
+    future: future,
+    builder: (context, snapshot) {
+      if (snapshot.connectionState != ConnectionState.done) {
+        return const Padding(
+          padding: EdgeInsets.all(24),
+          child: Center(child: CircularProgressIndicator()),
+        );
+      }
+      if (snapshot.hasError) {
+        final error = snapshot.error;
+        return Padding(
+          padding: const EdgeInsets.symmetric(vertical: 16, horizontal: 12),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Text(
+                error is GroupRequestException
+                    ? error.message
+                    : '정보를 불러오지 못했습니다.',
+              ),
+              TextButton(onPressed: retry, child: const Text('다시 시도')),
+            ],
+          ),
+        );
+      }
+      return builder(snapshot.requireData);
+    },
+  );
+}
+
+class GroupEmpty extends StatelessWidget {
+  const GroupEmpty(
+    this.message, {
+    super.key,
+    this.icon = Icons.event_busy_outlined,
+  });
+  final String message;
+  final IconData icon;
+
+  @override
+  Widget build(BuildContext context) => Padding(
+    padding: const EdgeInsets.symmetric(vertical: 24),
+    child: Column(
+      children: [
+        Icon(icon, color: Theme.of(context).colorScheme.primary),
+        const SizedBox(height: 8),
+        Text(message, textAlign: TextAlign.center),
+      ],
+    ),
+  );
+}
