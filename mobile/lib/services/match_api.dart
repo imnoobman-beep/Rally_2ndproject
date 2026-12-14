@@ -4,7 +4,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:http/http.dart' as http;
 
 class MatchApi {
-  static const String baseUrl = 'http://localhost:8585/rally-mvc/api/matches';
+  static const String baseUrl = 'http://localhost:8080/rally-mvc/api/matches';
 
   // 1. 경기 목록 조회
   static Future<List<dynamic>> fetchMatches() async {
