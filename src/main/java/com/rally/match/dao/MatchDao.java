@@ -70,6 +70,31 @@ public class MatchDao {
         }
     }
 
+    // 2-1. 예정된 경기 정보 수정
+    public int update(MatchDto dto) {
+        String sql = "UPDATE match_entry SET "
+                   + "title = ?, match_date = ?, match_type = ?, "
+                   + "location_name = ?, location_address = ?, latitude = ?, longitude = ? "
+                   + "WHERE id = ?";
+
+        try (Connection conn = getConnection();
+             PreparedStatement pstmt = conn.prepareStatement(sql)) {
+
+            pstmt.setString(1, dto.getTitle());
+            pstmt.setString(2, dto.getMatchDate());
+            pstmt.setString(3, dto.getMatchType());
+            pstmt.setString(4, dto.getLocationName());
+            pstmt.setString(5, dto.getLocationAddress());
+            pstmt.setObject(6, dto.getLatitude());
+            pstmt.setObject(7, dto.getLongitude());
+            pstmt.setLong(8, dto.getId());
+            return pstmt.executeUpdate();
+        } catch (Exception e) {
+            e.printStackTrace();
+            return 0;
+        }
+    }
+
     // 3. 경기 결과(스코어) 입력 및 완료 처리
     public int updateResult(Long id, int myScore, int opponentScore) {
         String sql = "UPDATE match_entry SET my_score = ?, opponent_score = ?, status = 'COMPLETED' WHERE id = ?";

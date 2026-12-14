@@ -35,6 +35,21 @@ class MatchApi {
     }
   }
 
+  // 2-1. 예정된 경기 수정
+  static Future<bool> updateMatch(int id, Map<String, dynamic> body) async {
+    try {
+      final res = await http.put(
+        Uri.parse('$baseUrl/$id'),
+        headers: {'Content-Type': 'application/json; charset=UTF-8'},
+        body: jsonEncode(body),
+      );
+      return res.statusCode == 200;
+    } catch (e) {
+      debugPrint('경기 수정 실패: $e');
+      return false;
+    }
+  }
+
   // 3. 스코어 입력 및 완료 처리
   static Future<bool> finishMatch(
     int id,
