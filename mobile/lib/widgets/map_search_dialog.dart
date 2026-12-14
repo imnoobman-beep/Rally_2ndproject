@@ -51,7 +51,8 @@ class _MapSearchDialogState extends State<MapSearchDialog> {
           cat.contains('스포츠센터') ||
           cat.contains('배드민턴') ||
           name.contains('배드민턴') ||
-          name.contains('체육관');
+          name.contains('체육관') ||
+          name.contains('구장');
     }).toList();
   }
 
@@ -84,14 +85,37 @@ class _MapSearchDialogState extends State<MapSearchDialog> {
 
     String keyword;
     if (raw.isEmpty) {
-      keyword = '배드민턴장';
+      keyword = '배드민턴';
     } else if (_badmintonOnly && !raw.contains('배드민턴')) {
-      keyword = '$raw 배드민턴장';
+      keyword = '$raw 배드민턴';
     } else {
       keyword = raw;
     }
 
-    final fetched = await MatchApi.searchPlaces(keyword);
+    List<dynamic> fetched = [];
+    if (raw.isEmpty) {
+      final queries = [
+        '서울 배드민턴',
+        '경기 배드민턴',
+        '인천 배드민턴',
+        '대전 배드민턴',
+        '대구 배드민턴',
+        '부산 배드민턴',
+        '광주 배드민턴',
+      ];
+      final responses = await Future.wait(
+        queries.map((q) => MatchApi.searchPlaces(q)),
+      );
+      final seen = <String>{};
+      for (final list in responses) {
+        for (final item in list) {
+          final id = (item['id'] ?? item['place_name'] ?? '').toString();
+          if (seen.add(id)) fetched.add(item);
+        }
+      }
+    } else {
+      fetched = await MatchApi.searchPlaces(keyword);
+    }
     final filtered = _badmintonOnly ? _filterBadmintonOnly(fetched) : fetched;
 
     if (!mounted) return;
@@ -165,7 +189,7 @@ class _MapSearchDialogState extends State<MapSearchDialog> {
               Row(
                 children: [
                   FilterChip(
-                    label: const Text('배드민턴장만'),
+                    label: const Text('배드민턴장'),
                     selected: _badmintonOnly,
                     selectedColor: lime,
                     onSelected: (val) {
