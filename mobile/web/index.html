@@ -53,6 +53,119 @@
     For more details:
     * https://docs.flutter.dev/platform-integration/web/initialization
   -->
+  <div id="naverIdLogin" style="position:absolute; left:-9999px; top:-9999px;"></div>
+  <script src="https://developers.kakao.com/sdk/js/kakao.min.js"></script>
+  <script src="https://static.nid.naver.com/js/naveridlogin_js_sdk_2.0.2.js"></script>
+  <script src="https://accounts.google.com/gsi/client" async defer></script>
+  <script>
+    let _socialKeys = null;
+    let _naverLogin = null;
+
+    async function initSocialSdks() {
+      if (_socialKeys && _socialKeys.kakao && _socialKeys.naver && _socialKeys.google) {
+        return _socialKeys;
+      }
+      const res = await fetch('http://localhost:8080/rally-mvc/api/members/oauth/keys');
+      if (!res.ok) {
+        throw new Error('키 조회 실패: HTTP ' + res.status);
+      }
+      _socialKeys = await res.json();
+
+      if (_socialKeys.kakao && window.Kakao && !Kakao.isInitialized()) {
+        Kakao.init(_socialKeys.kakao);
+      }
+      if (_socialKeys.naver && window.naver && !_naverLogin) {
+        _naverLogin = new naver.LoginWithNaverId({
+          clientId: _socialKeys.naver,
+          callbackUrl: window.location.origin + '/',
+          isPopup: true,
+          loginButton: { color: 'green', type: 1, height: 40 }
+        });
+        _naverLogin.init();
+      }
+      return _socialKeys;
+    }
+
+    // 네이버 팝업 콜백 처리
+    if (window.opener && window.location.hash.includes('access_token')) {
+      initSocialSdks().then(() => {
+        _naverLogin.getLoginStatus(function(status) {
+          if (status && window.opener.__onSocialSuccess) {
+            window.opener.__onSocialSuccess(
+              'naver_' + _naverLogin.user.id,
+              _naverLogin.user.name || _naverLogin.user.nickname || '네이버회원',
+              'NAVER'
+            );
+          }
+          window.close();
+        });
+      });
+    } else {
+      initSocialSdks().catch(err => console.warn('소셜 SDK 초기 대기:', err));
+    }
+
+    window.triggerSocialLogin = async function(provider, callback) {
+      try {
+        const keys = await initSocialSdks();
+        window.__onSocialSuccess = callback;
+
+        if (provider === 'KAKAO') {
+          if (!keys.kakao) {
+            alert('Tomcat 환경변수 KAKAO_LOGIN_ID가 비어 있습니다.');
+            return;
+          }
+          Kakao.Auth.login({
+            success: function() {
+              Kakao.API.request({
+                url: '/v2/user/me',
+                success: function(res) {
+                  const id = 'kakao_' + res.id;
+                  const name = (res.kakao_account && res.kakao_account.profile && res.kakao_account.profile.nickname) || '카카오회원';
+                  callback(id, name, 'KAKAO');
+                }
+              });
+            },
+            fail: function(err) {
+              alert('카카오 로그인 오류: ' + JSON.stringify(err));
+            }
+          });
+        } else if (provider === 'NAVER') {
+          if (!keys.naver) {
+            alert('Tomcat 환경변수 NAVER_LOGIN_ID가 비어 있습니다.');
+            return;
+          }
+          const btn = document.querySelector('#naverIdLogin a');
+          if (btn) {
+            btn.click();
+          } else {
+            alert('네이버 로그인 SDK가 아직 초기화되지 않았습니다.');
+          }
+        } else if (provider === 'GOOGLE') {
+          if (!keys.google) {
+            alert('Tomcat 환경변수 GOOGLE_LOGIN_ID가 비어 있습니다.');
+            return;
+          }
+          const client = google.accounts.oauth2.initTokenClient({
+            client_id: keys.google,
+            scope: 'openid profile email',
+            callback: async function(tokenRes) {
+              if (tokenRes && tokenRes.access_token) {
+                const res = await fetch('https://www.googleapis.com/oauth2/v3/userinfo', {
+                  headers: { Authorization: 'Bearer ' + tokenRes.access_token }
+                });
+                const user = await res.json();
+                callback('google_' + user.sub, user.name || '구글회원', 'GOOGLE');
+              }
+            }
+          });
+          client.requestAccessToken();
+        }
+      } catch (e) {
+        alert('백엔드(/rally-mvc)에서 소셜 키를 가져오지 못했습니다. Tomcat 실행 및 Restart 상태를 확인하세요.');
+        console.error(e);
+      }
+    };
+  </script>
   <script src="flutter_bootstrap.js" async></script>
 </body>
 </html>
