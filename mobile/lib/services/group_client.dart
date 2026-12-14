@@ -9,7 +9,7 @@ class GroupClient {
           baseUrl ??
           const String.fromEnvironment(
             'RALLY_API_BASE_URL',
-            defaultValue: 'http://localhost:8585/rally-mvc/api',
+            defaultValue: 'http://localhost:8080/rally-mvc/api',
           ),
       demoActor =
           demoActor ?? const String.fromEnvironment('RALLY_GROUP_DEMO_ACTOR');
