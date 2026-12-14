@@ -20,14 +20,26 @@ model_path = config["base_dir"] / "yolo11n-pose.pt"
 # 선수 자세 인식 모델
 model = YOLO(str(model_path))
 
-# 코트 분석 결과 경로
-court_path = result_dir / "court.npz"
+# 수동 코트 보정 우선 적용
+manual_path = result_dir / "court_manual.npz"
+
+if manual_path.is_file():
+
+    court_path = manual_path
+
+    print("수동 보정 코트 적용")
+
+else:
+
+    court_path = result_dir / "court.npz"
+
+    print("자동 인식 코트 적용")
 
 # 선수 분석 영상 저장 경로
-output_path = result_dir / "analysis.mp4"
+output_path = config["tracking_dir"] / "analysis.mp4"
 
 # 선수 트래킹 데이터 저장 경로
-tracking_path = result_dir / "tracking.json"
+tracking_path = config["tracking_dir"] / "tracking.json"
 
 # 코트 분석 결과 존재 확인
 if not court_path.exists():
@@ -151,7 +163,11 @@ player_data = {}
 frame_index = 0
 print("1단계 : 영상 분석 시작")
 
-while True:
+if config["start"]:
+    if not cap.set(cv2.CAP_PROP_POS_FRAMES, config["start"]):
+        raise RuntimeError("영상 시작 위치를 설정하지 못했습니다.")
+
+while not config["limit"] or frame_index < config["limit"]:
 
     ret, frame = cap.read()
 
@@ -163,7 +179,7 @@ while True:
         persist=True,
         tracker="bytetrack.yaml",
         device="cpu",
-        imgsz=640,
+        imgsz=1280,
         conf=0.15,
         verbose=False
     )
@@ -194,6 +210,8 @@ while True:
 cap.release()
 
 print("1단계 : 영상 분석 완료")
+if frame_index == 0:
+    raise RuntimeError("지정한 구간에 프레임이 없습니다.")
 print("감지된 추적 ID :", list(player_data.keys()))
 print("2단계 : 좌표 보간 시작")
 
@@ -307,6 +325,8 @@ if not np.isfinite(fps) or fps <= 0:
 # 선수 트래킹 데이터
 tracking_data = {
     "videoName": video_name,
+    "mode": config["mode"],
+    "startFrame": config["start"],
     "fps": fps,
     "width": width,
     "height": height,
@@ -342,7 +362,11 @@ if not out.isOpened():
 
 frame_index = 0
 
-while True:
+if config["start"]:
+    if not cap.set(cv2.CAP_PROP_POS_FRAMES, config["start"]):
+        raise RuntimeError("영상 시작 위치를 설정하지 못했습니다.")
+
+while not config["limit"] or frame_index < config["limit"]:
 
     ret, frame = cap.read()
 
@@ -377,6 +401,9 @@ while True:
             # 발목 기반 영상 좌표
             center_x = int(data["foot_x"])
             center_y = int(data["foot_y"])
+            if config["mode"] == "doubles":
+                cv2.putText(annotated_frame, f"ID {player_id}", (x1, max(25, y1 - 8)),
+                            cv2.FONT_HERSHEY_SIMPLEX, 0.8, color, 2)
 
             # 실제 코트 좌표
             court_x = data["court_x"]

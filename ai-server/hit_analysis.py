@@ -10,7 +10,7 @@ config = get_config()
 
 # 영상 정보
 video_name = config["video_name"]
-result_dir = config["result_dir"]
+result_dir = config["tracking_dir"]
 
 # 셔틀콕 데이터 경로
 shuttle_path = result_dir / "shuttle.json"
@@ -315,6 +315,53 @@ for i, hit in enumerate(hit_candidates):
 
     left = i
     # 선수별 타격 횟수
+# 복식은 팀 판정 후 개인 ID를 별도로 추정한다.
+doubles = config["mode"] == "doubles"
+
+
+def identify_player(hit, players):
+    if hit["hitter"] == "unknown" or hit.get("inferred"):
+        return None
+
+    scores = {}
+    for player in players:
+        if player["side"] != hit["hitter"]:
+            continue
+        if player.get("poseInterpolated") or player["boxHeight"] <= 0:
+            return None
+
+        distances = []
+        for key in ("leftWrist", "rightWrist"):
+            wrist = player["joints"].get(key)
+            if wrist and wrist["confidence"] >= 0.35:
+                distance = math.hypot(hit["x"] - wrist["x"], hit["y"] - wrist["y"])
+                distances.append(distance / player["boxHeight"])
+
+        if not distances:
+            return None
+        scores[player["playerId"]] = min(distances)
+
+    if len(scores) != 2:
+        return None
+    first, second = sorted(scores, key=scores.get)
+    if scores[first] > 1.0 or scores[second] - scores[first] < 0.15:
+        return None
+    return first
+
+
+if doubles:
+    player_hits = {p["playerId"]: 0 for f in player_frames for p in f["players"]}
+    unassigned = 0
+    for hit in hit_candidates:
+        players = player_frames[hit["frameIndex"]]["players"]
+        pid = identify_player(hit, players)
+        hit["playerId"] = pid
+        if pid is None:
+            unassigned += 1
+        else:
+            player_hits[pid] += 1
+    print("선수별 타격 수", player_hits, "개인 미확정", unassigned)
+
 hit_counts = {
     "near": 0,
     "far": 0,
@@ -493,6 +540,12 @@ rally_data = {
     "rallies": rally_results
 }
 # 랠리 분석 결과 저장 경로
+if doubles:
+    rally_data["mode"] = "doubles"
+    rally_data["startFrame"] = tracking_data["startFrame"]
+    rally_data["summary"]["playerHits"] = player_hits
+    rally_data["summary"]["unassignedHits"] = unassigned
+
 rally_path = result_dir / "rally.json"
 # JSON 저장
 with open(rally_path, "w", encoding="utf-8") as f:
@@ -597,6 +650,8 @@ while True:
 
         # 타격 선수 표시
         text = f"HIT! #{hit_count} {hitter.upper()}"
+        if doubles:
+            text += f" ID {hit['playerId'] or '?'}"
                 # 추정된 타격 표시
         if hit["inferred"]:
             text += " *"
