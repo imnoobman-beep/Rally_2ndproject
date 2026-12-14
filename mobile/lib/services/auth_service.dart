@@ -1,0 +1,136 @@
+import 'dart:convert';
+
+import 'package:flutter/foundation.dart';
+import 'package:http/http.dart' as http;
+
+typedef AuthResult = Map<String, dynamic>;
+
+class AuthService {
+  static const String baseUrl = 'http://localhost:8080/rally-mvc/api/members';
+
+  static Map<String, dynamic>? currentUser;
+
+  static bool get isLoggedIn => currentUser != null;
+  static String get currentId => (currentUser?['id'] ?? '').toString();
+  static String get currentName => (currentUser?['name'] ?? '').toString();
+  static bool get isAdmin => (currentUser?['role'] ?? 'USER') == 'ADMIN';
+
+  static Future<AuthResult> login({
+    required String id,
+    required String pw,
+  }) async {
+    try {
+      final res = await http.post(
+        Uri.parse('$baseUrl/login'),
+        headers: {'Content-Type': 'application/json; charset=UTF-8'},
+        body: jsonEncode({'id': id.trim(), 'pw': pw.trim()}),
+      );
+      if (res.statusCode == 200) {
+        final data = jsonDecode(utf8.decode(res.bodyBytes));
+        if (data['success'] == true && data['user'] != null) {
+          currentUser = Map<String, dynamic>.from(data['user']);
+        }
+        return Map<String, dynamic>.from(data);
+      }
+      return {'success': false, 'message': '서버 응답 오류 (${res.statusCode})'};
+    } catch (e) {
+      debugPrint('로그인 오류: $e');
+      return {'success': false, 'message': 'Tomcat 서버에 연결할 수 없습니다.'};
+    }
+  }
+
+  static Future<AuthResult> join({
+    required String id,
+    required String pw,
+    required String name,
+    String email = '',
+  }) async {
+    try {
+      final res = await http.post(
+        Uri.parse('$baseUrl/join'),
+        headers: {'Content-Type': 'application/json; charset=UTF-8'},
+        body: jsonEncode({
+          'id': id.trim(),
+          'pw': pw.trim(),
+          'name': name.trim(),
+          'email': email.trim(),
+        }),
+      );
+      if (res.statusCode == 200) {
+        final data = jsonDecode(utf8.decode(res.bodyBytes));
+        return Map<String, dynamic>.from(data);
+      }
+      return {'success': false, 'message': '서버 응답 오류 (${res.statusCode})'};
+    } catch (e) {
+      debugPrint('회원가입 오류: $e');
+      return {'success': false, 'message': 'Tomcat 서버에 연결할 수 없습니다.'};
+    }
+  }
+
+  static Future<AuthResult> socialLogin({
+    required String id,
+    required String name,
+    required String provider,
+  }) async {
+    try {
+      final res = await http.post(
+        Uri.parse('$baseUrl/social'),
+        headers: {'Content-Type': 'application/json; charset=UTF-8'},
+        body: jsonEncode({
+          'id': id.trim(),
+          'name': name.trim(),
+          'provider': provider.trim(),
+        }),
+      );
+      if (res.statusCode == 200) {
+        final data = jsonDecode(utf8.decode(res.bodyBytes));
+        if (data['success'] == true && data['user'] != null) {
+          currentUser = Map<String, dynamic>.from(data['user']);
+        }
+        return Map<String, dynamic>.from(data);
+      }
+      return {'success': false, 'message': '소셜 서버 오류 (${res.statusCode})'};
+    } catch (e) {
+      debugPrint('소셜 로그인 오류: $e');
+      return {'success': false, 'message': '소셜 로그인 처리에 실패했습니다.'};
+    }
+  }
+
+  static Future<List<dynamic>> fetchMembers() async {
+    try {
+      final res = await http.get(Uri.parse(baseUrl));
+      if (res.statusCode == 200) {
+        return jsonDecode(utf8.decode(res.bodyBytes));
+      }
+    } catch (e) {
+      debugPrint('회원 목록 조회 오류: $e');
+    }
+    return [];
+  }
+
+  static Future<bool> updateRole(String targetId, String role) async {
+    try {
+      final res = await http.put(
+        Uri.parse('$baseUrl/$targetId/role'),
+        headers: {'Content-Type': 'application/json; charset=UTF-8'},
+        body: jsonEncode({'role': role}),
+      );
+      return res.statusCode == 200;
+    } catch (e) {
+      return false;
+    }
+  }
+
+  static Future<bool> deleteMember(String targetId) async {
+    try {
+      final res = await http.delete(Uri.parse('$baseUrl/$targetId'));
+      return res.statusCode == 200;
+    } catch (e) {
+      return false;
+    }
+  }
+
+  static void logout() {
+    currentUser = null;
+  }
+}
