@@ -8,9 +8,10 @@ String groupDate(BuildContext context, DateTime value) {
       '${local.formatTimeOfDay(TimeOfDay.fromDateTime(value))}';
 }
 
-String groupFee(int amount) => amount == 0
-    ? '무료'
-    : "${amount.toString().replaceAllMapped(RegExp(r'\B(?=(\d{3})+(?!\d))'), (_) => ',')}원";
+String groupFee(int amount) => amount == 0 ? '무료' : groupWon(amount);
+
+String groupWon(int amount) =>
+    "${amount.toString().replaceAllMapped(RegExp(r'\B(?=(\d{3})+(?!\d))'), (_) => ',')}원";
 
 Future<DateTime?> selectGroupDate(
   BuildContext context,

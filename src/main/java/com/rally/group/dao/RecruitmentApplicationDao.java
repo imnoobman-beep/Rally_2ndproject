@@ -35,6 +35,12 @@ public class RecruitmentApplicationDao {
                 Boolean.class, postId);
     }
 
+    public List<String> unresolvedActors(long postId, boolean includeApproved) {
+        return jdbc.query("SELECT actor FROM group_post_applicant WHERE recruitment_id = ? "
+                        + "AND (status = 'PENDING' OR (? AND status = 'APPROVED'))",
+                (row, index) -> row.getString(1), postId, includeApproved);
+    }
+
     public Optional<String> pendingActor(long postId, long applicantId) {
         return jdbc.query("SELECT actor FROM group_post_applicant WHERE recruitment_id = ? AND id = ? AND status = 'PENDING'",
                 (row, index) -> row.getString(1), postId, applicantId).stream().findFirst();

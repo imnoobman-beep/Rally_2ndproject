@@ -152,6 +152,8 @@ class _GroupMyActivityState extends State<GroupMyActivity> {
                 id: item.clubId,
                 recruitmentApi: widget.api,
                 showSchedule: true,
+                showPastSchedule:
+                    event.cancelled || !event.startsAt.isAfter(DateTime.now()),
               ),
       ),
     );

@@ -27,6 +27,29 @@ enum ClubEventType {
   final String code, label;
 }
 
+enum ClubCheckInStatus {
+  unmarked('UNMARKED', '미기록'),
+  present('PRESENT', '출석'),
+  absent('ABSENT', '결석');
+
+  const ClubCheckInStatus(this.code, this.label);
+  final String code, label;
+}
+
+class ClubCheckIn {
+  ClubCheckIn.fromJson(Object? value) : this._(GroupClient.object(value));
+
+  ClubCheckIn._(Map<String, dynamic> data)
+    : key = data['key'] as String,
+      name = data['name'] as String,
+      status = ClubCheckInStatus.values.firstWhere(
+        (item) => item.code == data['status'],
+      );
+
+  final String key, name;
+  final ClubCheckInStatus status;
+}
+
 class ClubCommunity {
   const ClubCommunity(
     this.signedIn,
@@ -172,6 +195,25 @@ class ClubCommunityApi {
   const ClubCommunityApi(this.transport, this.clubId);
   final GroupClient transport;
   final int clubId;
+
+  Future<List<ClubCheckIn>> checkIns(int eventId) => transport.request('GET', [
+    'clubs',
+    '$clubId',
+    'events',
+    '$eventId',
+    'check-ins',
+  ], (value) => GroupClient.listOf(value, ClubCheckIn.fromJson));
+
+  Future<List<ClubCheckIn>> recordCheckIn(
+    int eventId,
+    String key,
+    ClubCheckInStatus status,
+  ) => transport.request(
+    'PUT',
+    ['clubs', '$clubId', 'events', '$eventId', 'check-ins', key],
+    (value) => GroupClient.listOf(value, ClubCheckIn.fromJson),
+    body: {'status': status.code},
+  );
 
   Future<ClubCommunity> view() => _request('GET', ['community']);
   Future<ClubCommunity> join() => _request('POST', ['memberships']);

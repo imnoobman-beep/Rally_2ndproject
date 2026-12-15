@@ -89,6 +89,13 @@ class GroupClient {
     if (value is! List) throw const FormatException('Expected a list');
     return value.map(parse).toList();
   }
+
+  static Map<String, dynamic> object(Object? value) {
+    if (value is! Map<String, dynamic>) {
+      throw const FormatException('Expected an object');
+    }
+    return value;
+  }
 }
 
 class GroupRequestException implements Exception {

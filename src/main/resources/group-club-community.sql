@@ -1,3 +1,5 @@
+USE rally;
+
 CREATE TABLE IF NOT EXISTS group_club_member (
     id BIGINT AUTO_INCREMENT PRIMARY KEY,
     club_id BIGINT NOT NULL,

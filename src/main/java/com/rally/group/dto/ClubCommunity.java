@@ -5,6 +5,18 @@ import java.util.List;
 public final class ClubCommunity {
     public enum Membership { NONE, PENDING, MEMBER, REJECTED, CANCELLED, OWNER }
     public enum EventType { REGULAR, CASUAL, TOURNAMENT, EXCHANGE }
+    public enum CheckInStatus { UNMARKED, PRESENT, ABSENT }
+
+    public static class CheckIn {
+        public final String key, name;
+        public final CheckInStatus status;
+
+        public CheckIn(String key, String name, CheckInStatus status) {
+            this.key = key;
+            this.name = name;
+            this.status = status;
+        }
+    }
 
     public final boolean signedIn;
     public final Membership membership;
@@ -47,7 +59,7 @@ public final class ClubCommunity {
     public static class EventInput {
         public String title, startsAt, venue, deadline;
         public EventType type;
-        public Integer capacity, fee;
+        public Integer capacity, fee, repeatCount, repeatEveryWeeks;
     }
 
     public static class Event {

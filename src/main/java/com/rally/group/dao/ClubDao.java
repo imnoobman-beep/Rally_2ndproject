@@ -63,6 +63,11 @@ public class ClubDao {
         return jdbc.query(SELECT + " WHERE c.id = ?", MAP, actor, actor, id).stream().findFirst();
     }
 
+    public List<ClubDto> saved(String actor) {
+        return jdbc.query(SELECT + " JOIN group_saved_club s ON s.club_id = c.id AND s.actor = ? ORDER BY c.name, c.id",
+                MAP, actor, actor, actor);
+    }
+
     public Optional<String> owner(long id) {
         return jdbc.query("SELECT owner FROM group_club WHERE id = ?", (row, index) -> row.getString(1), id)
                 .stream().findFirst();

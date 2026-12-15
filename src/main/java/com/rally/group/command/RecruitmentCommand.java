@@ -1,6 +1,7 @@
 package com.rally.group.command;
 
 import com.rally.group.dao.ClubCommunityDao;
+import com.rally.group.dao.GroupAlertDao;
 import com.rally.group.dao.RecruitmentApplicationDao;
 import com.rally.group.dao.RecruitmentDao;
 import com.rally.group.dto.ClubCommunity.Event;
@@ -29,14 +30,16 @@ public class RecruitmentCommand {
     private final ClubCommunityDao community;
     private final ClubCommunityCommand clubs;
     private final TransactionTemplate transactions;
+    private final GroupAlertDao alerts;
 
     public RecruitmentCommand(RecruitmentDao posts, RecruitmentApplicationDao applications, ClubCommunityDao community,
-            ClubCommunityCommand clubs, @Qualifier("groupTransactions") TransactionTemplate transactions) {
+            ClubCommunityCommand clubs, GroupAlertDao alerts, @Qualifier("groupTransactions") TransactionTemplate transactions) {
         this.posts = posts;
         this.applications = applications;
         this.community = community;
         this.clubs = clubs;
         this.transactions = transactions;
+        this.alerts = alerts;
     }
 
     public List<RecruitmentDto> list() {
@@ -111,10 +114,13 @@ public class RecruitmentCommand {
             }
             posts.changeLifecycle(post, target);
             if (target != Lifecycle.CLOSED) {
+                boolean cancelApproved = post.type != Type.MEMBER && Instant.parse(post.startsAt).isAfter(Instant.now());
+                alerts.notifyOthers(applications.unresolvedActors(id, cancelApproved), actor, "RECRUITMENT",
+                        "모집 신청 취소 · " + post.title, post.clubId, id);
                 if (post.type == Type.MEMBER) {
                     community.cancelLinkedRequests(id);
                 } else {
-                    applications.cancelApplications(id, Instant.parse(post.startsAt).isAfter(Instant.now()));
+                    applications.cancelApplications(id, cancelApproved);
                 }
             }
             return requirePost(id);

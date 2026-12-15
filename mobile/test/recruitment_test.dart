@@ -43,12 +43,22 @@ void main() {
     expect(saved.location, '랠리 체육관');
   });
 
-  testWidgets('모집 목록 재시도 후 상세를 조회한다', (tester) async {
+  testWidgets('모집 목록 재시도 후 관심 등록과 참가 신청을 할 수 있다', (tester) async {
     var listCalls = 0;
+    var saved = false;
     final api = RecruitmentApi(
       client: MockClient((request) async {
         if (request.url.path.endsWith('/clubs/mine')) {
           return http.Response('[]', 200);
+        }
+        if (request.url.path.endsWith('/mine/favorites/RECRUITMENT/1')) {
+          if (request.method == 'PUT') {
+            saved = (jsonDecode(request.body) as Map)['saved'] == true;
+          }
+          return http.Response(
+            jsonEncode({'signedIn': true, 'saved': saved}),
+            200,
+          );
         }
         if (request.url.path.endsWith('/recruitments/1/activity') ||
             request.url.path.endsWith('/recruitments/1/applications')) {
@@ -98,6 +108,9 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.text('복식 한 자리 모집합니다.'), findsOneWidget);
+    await tester.tap(find.byTooltip('관심 등록'));
+    await tester.pumpAndSettle();
+    expect(find.byTooltip('관심 해제'), findsOneWidget);
     await tester.tap(find.text('참가 신청'));
     await tester.pumpAndSettle();
     expect(find.text('승인 대기'), findsOneWidget);

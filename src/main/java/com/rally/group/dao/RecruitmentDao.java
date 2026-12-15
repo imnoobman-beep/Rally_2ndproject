@@ -53,6 +53,11 @@ public class RecruitmentDao {
         return jdbc.query(SELECT + " WHERE COALESCE(r.lifecycle, 'ACTIVE') <> 'DELETED'" + LIST_ORDER, MAP);
     }
 
+    public List<RecruitmentDto> saved(String actor) {
+        return jdbc.query(SELECT + " JOIN group_saved_recruitment s ON s.recruitment_id = p.id AND s.actor = ? "
+                + "WHERE COALESCE(r.lifecycle, 'ACTIVE') <> 'DELETED'" + LIST_ORDER, MAP, actor);
+    }
+
     public List<RecruitmentDto> findForClub(long clubId) {
         return jdbc.query(SELECT + " WHERE cr.club_id = ? AND COALESCE(r.lifecycle, 'ACTIVE') <> 'DELETED'" + LIST_ORDER, MAP, clubId);
     }

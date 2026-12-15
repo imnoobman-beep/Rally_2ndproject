@@ -2,6 +2,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../services/recruitment_api.dart';
 import 'club_directory.dart';
+import 'group_personal_screen.dart';
 import 'group_widgets.dart';
 import 'recruitment_activity.dart';
 import 'recruitment_form.dart';
@@ -23,6 +24,10 @@ class GroupTab extends StatefulWidget {
 class _GroupTabState extends State<GroupTab> {
   int _tab = 0;
 
+  void _open(Widget page) {
+    Navigator.of(context).push<void>(MaterialPageRoute(builder: (_) => page));
+  }
+
   @override
   Widget build(BuildContext context) => Column(
     crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -37,6 +42,22 @@ class _GroupTabState extends State<GroupTab> {
               selectedColor: widget.sand,
               onSelected: (_) => setState(() => _tab = index),
             ),
+        ],
+      ),
+      Wrap(
+        alignment: WrapAlignment.end,
+        spacing: 4,
+        children: [
+          TextButton.icon(
+            onPressed: () => _open(GroupFavoritesScreen(api: widget.api)),
+            icon: const Icon(Icons.bookmark_border),
+            label: const Text('관심 목록'),
+          ),
+          TextButton.icon(
+            onPressed: () => _open(GroupInboxScreen(api: widget.api)),
+            icon: const Icon(Icons.notifications_none),
+            label: const Text('알림'),
+          ),
         ],
       ),
       const SizedBox(height: 14),

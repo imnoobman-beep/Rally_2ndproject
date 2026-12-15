@@ -85,6 +85,22 @@ public class ClubCommunityController {
         return command.cancelEvent(id, eventId, actors.require(request));
     }
 
+    @GetMapping("/{id}/events/{eventId}/check-ins")
+    public List<ClubCommunity.CheckIn> checkIns(@PathVariable("id") long id, @PathVariable("eventId") long eventId,
+            HttpServletRequest request) {
+        return command.checkIns(id, eventId, actors.require(request));
+    }
+
+    @PutMapping("/{id}/events/{eventId}/check-ins/{participant}")
+    public List<ClubCommunity.CheckIn> checkIn(@PathVariable("id") long id, @PathVariable("eventId") long eventId,
+            @PathVariable("participant") String participant, @RequestBody CheckIn body, HttpServletRequest request) {
+        return command.checkIn(id, eventId, actors.require(request), participant, body.status);
+    }
+
+    public static class CheckIn {
+        public ClubCommunity.CheckInStatus status;
+    }
+
     @PutMapping("/{id}/events/{eventId}/attendance")
     public ClubCommunity attend(@PathVariable("id") long id, @PathVariable("eventId") long eventId,
             @RequestBody Attendance body, HttpServletRequest request) {

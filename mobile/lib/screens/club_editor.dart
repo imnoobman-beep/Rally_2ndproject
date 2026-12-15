@@ -28,6 +28,8 @@ class _ClubEditorState extends State<ClubEditor> {
   late int _weekdayMask = widget.club?.weekdayMask ?? 0;
   late String _period = widget.club?.activityPeriod ?? '';
   ClubEventType _eventType = ClubEventType.regular;
+  int _repeatCount = 1;
+  int _repeatEveryWeeks = 1;
   DateTime? _startsAt, _deadline;
   bool _saving = false;
   String? _error;
@@ -66,6 +68,8 @@ class _ClubEditorState extends State<ClubEditor> {
         'startsAt': startsAt.toUtc().toIso8601String(),
         'deadline': deadline.toUtc().toIso8601String(),
         'type': _eventType.code,
+        'repeatCount': _repeatCount,
+        'repeatEveryWeeks': _repeatEveryWeeks,
       });
     }
     if (widget.entry == ClubEntry.club) {
@@ -242,6 +246,33 @@ class _ClubEditorState extends State<ClubEditor> {
                   max: 999,
                 ),
                 _number('fee', '참가비 (원)', initial: 0),
+                DropdownButtonFormField<int>(
+                  initialValue: _repeatCount,
+                  decoration: const InputDecoration(labelText: '등록 회차'),
+                  items: [
+                    const DropdownMenuItem(value: 1, child: Text('한 번')),
+                    for (var count = 2; count <= 12; count++)
+                      DropdownMenuItem(value: count, child: Text('총 $count회')),
+                  ],
+                  onChanged: _saving
+                      ? null
+                      : (value) => setState(() => _repeatCount = value!),
+                ),
+                if (_repeatCount > 1)
+                  DropdownButtonFormField<int>(
+                    initialValue: _repeatEveryWeeks,
+                    decoration: const InputDecoration(labelText: '반복 간격'),
+                    items: [
+                      for (var weeks = 1; weeks <= 4; weeks++)
+                        DropdownMenuItem(
+                          value: weeks,
+                          child: Text('$weeks주마다'),
+                        ),
+                    ],
+                    onChanged: _saving
+                        ? null
+                        : (value) => setState(() => _repeatEveryWeeks = value!),
+                  ),
               ],
               if (_error case final error?)
                 Text(

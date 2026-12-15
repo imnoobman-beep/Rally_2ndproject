@@ -1,10 +1,14 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../services/club_api.dart';
+import '../services/club_board_api.dart';
 import '../services/club_community_api.dart';
 import '../services/group_client.dart';
 import '../services/recruitment_api.dart';
+import 'club_board_screen.dart';
+import 'club_checkin_screen.dart';
 import 'club_editor.dart';
+import 'club_finance_screen.dart';
 import 'group_widgets.dart';
 import 'recruitment_activity.dart';
 import 'recruitment_form.dart';
@@ -16,11 +20,13 @@ class ClubCommunityPanel extends StatefulWidget {
     this.club,
     this.recruitmentApi,
     this.showSchedule = false,
+    this.showPastSchedule = false,
   });
   final ClubCommunityApi api;
   final Club? club;
   final RecruitmentApi? recruitmentApi;
   final bool showSchedule;
+  final bool showPastSchedule;
 
   @override
   State<ClubCommunityPanel> createState() => _ClubCommunityPanelState();
@@ -29,13 +35,28 @@ class ClubCommunityPanel extends StatefulWidget {
 class _ClubCommunityPanelState extends State<ClubCommunityPanel> {
   late Future<ClubCommunity> _data = widget.api.view();
   late int _section = widget.showSchedule ? 1 : 0;
+  late bool _showPast = widget.showPastSchedule;
   bool _busy = false;
   String? _error;
 
   void _reload() => setState(() {
-    _data = widget.api.view();
+    _data = widget.api.view()..ignore();
     _error = null;
   });
+
+  void _open(Widget page) {
+    Navigator.of(context).push<void>(MaterialPageRoute(builder: (_) => page));
+  }
+
+  void _finance({int? eventId}) {
+    _open(
+      ClubFinanceScreen(
+        transport: widget.api.transport,
+        clubId: widget.api.clubId,
+        eventId: eventId,
+      ),
+    );
+  }
 
   Future<void> _update(Future<ClubCommunity> Function() action) async {
     if (_busy) return;
@@ -150,6 +171,19 @@ class _ClubCommunityPanelState extends State<ClubCommunityPanel> {
                     selected: _section == index,
                     onSelected: (_) => setState(() => _section = index),
                   ),
+                TextButton(
+                  onPressed: () => _open(
+                    ClubBoardScreen(
+                      api: ClubBoardApi(
+                        widget.api.transport,
+                        widget.api.clubId,
+                      ),
+                      notices: data.notices,
+                    ),
+                  ),
+                  child: const Text('게시판'),
+                ),
+                TextButton(onPressed: _finance, child: const Text('회비·정산')),
               ],
             ),
             const SizedBox(height: 8),
@@ -220,19 +254,45 @@ class _ClubCommunityPanelState extends State<ClubCommunityPanel> {
       ),
   ];
 
-  List<Widget> _events(ClubCommunity data, bool owner) => [
-    if (owner)
-      Align(
-        alignment: Alignment.centerLeft,
-        child: FilledButton.icon(
-          onPressed: _busy ? null : () => _edit(ClubEntry.event),
-          icon: const Icon(Icons.add),
-          label: const Text('일정 등록'),
+  List<Widget> _events(ClubCommunity data, bool owner) {
+    final now = DateTime.now();
+    final events = data.events
+        .where(
+          (event) =>
+              _showPast == (event.cancelled || !event.startsAt.isAfter(now)),
+        )
+        .toList();
+    return [
+      if (owner)
+        Align(
+          alignment: Alignment.centerLeft,
+          child: FilledButton.icon(
+            onPressed: _busy ? null : () => _edit(ClubEntry.event),
+            icon: const Icon(Icons.add),
+            label: const Text('일정 등록'),
+          ),
         ),
+      Wrap(
+        spacing: 8,
+        children: [
+          ChoiceChip(
+            label: const Text('예정'),
+            selected: !_showPast,
+            onSelected: (_) => setState(() => _showPast = false),
+          ),
+          ChoiceChip(
+            label: const Text('지난 일정·취소'),
+            selected: _showPast,
+            onSelected: (_) => setState(() => _showPast = true),
+          ),
+        ],
       ),
-    if (data.events.isEmpty) const GroupEmpty('등록된 일정이 없습니다.'),
-    for (final event in data.events) _eventCard(event, owner),
-  ];
+      if (events.isEmpty)
+        GroupEmpty(_showPast ? '지난 일정이 없습니다.' : '예정된 일정이 없습니다.'),
+      for (final event in _showPast ? events.reversed : events)
+        _eventCard(event, owner),
+    ];
+  }
 
   Widget _eventCard(ClubEvent event, bool owner) {
     final now = DateTime.now();
@@ -294,6 +354,23 @@ class _ClubCommunityPanelState extends State<ClubCommunityPanel> {
                   TextButton(
                     onPressed: _busy ? null : () => _cancel(event),
                     child: const Text('일정 취소'),
+                  ),
+                if (!event.cancelled && !future && (owner || event.attending))
+                  TextButton(
+                    onPressed: () => _open(
+                      ClubCheckInScreen(
+                        api: widget.api,
+                        eventId: event.id,
+                        title: event.title,
+                        manager: owner,
+                      ),
+                    ),
+                    child: Text(owner ? '출석 관리' : '내 출석'),
+                  ),
+                if (owner && !event.cancelled && !future)
+                  TextButton(
+                    onPressed: () => _finance(eventId: event.id),
+                    child: const Text('비용 분담'),
                   ),
               ],
             ),

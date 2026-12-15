@@ -64,9 +64,23 @@ public class ClubCommunityDao {
     }
 
     public List<String> members(long clubId) {
+        return memberActors(clubId).stream().map(GroupActor::label).collect(java.util.stream.Collectors.toList());
+    }
+
+    public List<String> memberActors(long clubId) {
         return jdbc.query("SELECT owner AS actor FROM group_club WHERE id = ? "
                         + "UNION ALL SELECT actor FROM group_club_member WHERE club_id = ? AND status = 'MEMBER'",
-                (row, index) -> GroupActor.label(row.getString(1)), clubId, clubId);
+                (row, index) -> row.getString(1), clubId, clubId);
+    }
+
+    public List<String> eventActors(long eventId) {
+        return jdbc.query("SELECT DISTINCT actor FROM group_event_participant WHERE event_id = ? ORDER BY actor",
+                (row, index) -> row.getString(1), eventId);
+    }
+
+    public Optional<String> pendingActor(long clubId, long memberId) {
+        return jdbc.query("SELECT actor FROM group_club_member WHERE club_id = ? AND id = ? AND status = 'PENDING'",
+                (row, index) -> row.getString(1), clubId, memberId).stream().findFirst();
     }
 
     public Optional<Long> source(long memberId) {
@@ -115,6 +129,37 @@ public class ClubCommunityDao {
         }, keys);
         jdbc.update("INSERT INTO group_club_event_rules (event_id, event_type, deadline_utc, capacity, fee) VALUES (?, ?, ?, ?, ?)",
                 Objects.requireNonNull(keys.getKey()).longValue(), type.name(), deadline, capacity, fee);
+    }
+
+    public Optional<Event> scheduledOccurrence(long clubId, String title, String venue, LocalDateTime startsAt) {
+        return jdbc.query(EVENTS + " WHERE e.club_id = ? AND e.starts_at_utc = ? AND e.title = ? AND e.venue = ? "
+                        + "AND COALESCE(r.cancelled, FALSE) = FALSE ORDER BY e.id LIMIT 1",
+                eventMapper(false), null, null, clubId, startsAt, title, venue).stream().findFirst();
+    }
+
+    public List<CheckIn> checkIns(long eventId, String actor, boolean owner) {
+        return jdbc.query("SELECT p.actor, p.guest, SHA2(CONCAT(p.event_id, ':', p.actor), 256) AS participant_key, "
+                        + "COALESCE(a.attendance, 'UNMARKED') AS status FROM group_event_participant p "
+                        + "LEFT JOIN group_event_checkin a ON a.event_id = p.event_id AND a.actor = p.actor "
+                        + "WHERE p.event_id = ? AND (? OR p.actor = ?) ORDER BY p.guest, p.actor",
+                (row, index) -> new CheckIn(row.getString("participant_key"), GroupActor.label(row.getString("actor"))
+                        + (row.getBoolean("guest") ? " (게스트)" : ""), CheckInStatus.valueOf(row.getString("status"))),
+                eventId, owner, actor);
+    }
+
+    public Optional<String> checkInActor(long eventId, String key) {
+        return jdbc.query("SELECT DISTINCT actor FROM group_event_participant WHERE event_id = ? "
+                        + "AND SHA2(CONCAT(event_id, ':', actor), 256) = ?",
+                (row, index) -> row.getString(1), eventId, key).stream().findFirst();
+    }
+
+    public void saveCheckIn(long eventId, String actor, CheckInStatus status) {
+        if (status == CheckInStatus.UNMARKED) {
+            jdbc.update("DELETE FROM group_event_checkin WHERE event_id = ? AND actor = ?", eventId, actor);
+        } else {
+            jdbc.update("INSERT INTO group_event_checkin (event_id, actor, attendance) VALUES (?, ?, ?) AS changes "
+                    + "ON DUPLICATE KEY UPDATE attendance = changes.attendance", eventId, actor, status.name());
+        }
     }
 
     private RowMapper<Event> eventMapper(boolean roster) {

@@ -2,9 +2,11 @@ import 'package:material_ui/material_ui.dart';
 
 import '../services/club_api.dart';
 import '../services/club_community_api.dart';
+import '../services/group_personal_api.dart';
 import '../services/recruitment_api.dart';
 import 'club_community_panel.dart';
 import 'club_editor.dart';
+import 'group_favorite_button.dart';
 import 'group_widgets.dart';
 import 'recruitment_activity.dart';
 import 'recruitment_form.dart';
@@ -15,10 +17,12 @@ class ClubDetailScreen extends StatefulWidget {
     required this.id,
     required this.recruitmentApi,
     this.showSchedule = false,
+    this.showPastSchedule = false,
   });
   final int id;
   final RecruitmentApi recruitmentApi;
   final bool showSchedule;
+  final bool showPastSchedule;
 
   @override
   State<ClubDetailScreen> createState() => _ClubDetailScreenState();
@@ -68,7 +72,16 @@ class _ClubDetailScreenState extends State<ClubDetailScreen> {
 
   @override
   Widget build(BuildContext context) => Scaffold(
-    appBar: AppBar(title: const Text('동호회 상세')),
+    appBar: AppBar(
+      title: const Text('동호회 상세'),
+      actions: [
+        GroupFavoriteButton(
+          transport: widget.recruitmentApi.transport,
+          target: FavoriteTarget.club,
+          id: widget.id,
+        ),
+      ],
+    ),
     body: SafeArea(
       child: GroupLoad(
         future: _club,
@@ -126,6 +139,7 @@ class _ClubDetailScreenState extends State<ClubDetailScreen> {
                 club: club,
                 recruitmentApi: widget.recruitmentApi,
                 showSchedule: widget.showSchedule,
+                showPastSchedule: widget.showPastSchedule,
               ),
               const SizedBox(height: 18),
               Text('동호회 모집', style: Theme.of(context).textTheme.titleLarge),

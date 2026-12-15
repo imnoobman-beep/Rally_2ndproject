@@ -1,3 +1,5 @@
+USE rally;
+
 CREATE TABLE IF NOT EXISTS group_recruitment_owner (
     recruitment_id BIGINT PRIMARY KEY,
     actor VARCHAR(191) COLLATE utf8mb4_bin NOT NULL,

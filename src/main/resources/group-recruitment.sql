@@ -1,4 +1,7 @@
 -- rally 데이터베이스에 적용한다. 기존 경기 및 모임 테이블은 보존한다.
+CREATE DATABASE IF NOT EXISTS rally CHARACTER SET utf8mb4;
+USE rally;
+
 CREATE TABLE IF NOT EXISTS group_recruitment (
     id BIGINT AUTO_INCREMENT PRIMARY KEY,
     title VARCHAR(120) NOT NULL,
@@ -7,4 +10,4 @@ CREATE TABLE IF NOT EXISTS group_recruitment (
     location_name VARCHAR(120) NOT NULL,
     capacity INT NOT NULL,
     description VARCHAR(1000) NOT NULL DEFAULT ''
-) DEFAULT CHARACTER SET utf8mb4;
+) ENGINE=InnoDB DEFAULT CHARACTER SET utf8mb4;

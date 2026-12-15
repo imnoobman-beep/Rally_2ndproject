@@ -1,6 +1,7 @@
 package com.rally.group.command;
 
 import com.rally.group.dao.ClubCommunityDao;
+import com.rally.group.dao.GroupAlertDao;
 import com.rally.group.dao.RecruitmentApplicationDao;
 import com.rally.group.dto.ClubCommunity.Membership;
 import com.rally.group.dto.RecruitmentActivity;
@@ -21,13 +22,15 @@ public class RecruitmentApplicationCommand {
     private final RecruitmentApplicationDao applications;
     private final ClubCommunityCommand clubs;
     private final ClubCommunityDao community;
+    private final GroupAlertDao alerts;
 
     public RecruitmentApplicationCommand(RecruitmentCommand posts, RecruitmentApplicationDao applications,
-            ClubCommunityCommand clubs, ClubCommunityDao community) {
+            ClubCommunityCommand clubs, ClubCommunityDao community, GroupAlertDao alerts) {
         this.posts = posts;
         this.applications = applications;
         this.clubs = clubs;
         this.community = community;
+        this.alerts = alerts;
     }
 
     public RecruitmentActivity activity(long id, String actor) {
@@ -48,8 +51,13 @@ public class RecruitmentApplicationCommand {
             RecruitmentActivity state = view(post, actor, false);
             if (state.owner) throw forbidden("내 모집 글에는 신청할 수 없습니다.");
             if (!state.canApply) throw conflict("현재 신청할 수 없는 모집 글입니다.");
-            if (post.type == Type.MEMBER) clubs.requestJoin(post.clubId, actor, post.id);
-            else applications.apply(id, actor);
+            if (post.type == Type.MEMBER) {
+                clubs.requestJoin(post.clubId, actor, post.id);
+            } else {
+                applications.apply(id, actor);
+                applications.owner(id).ifPresent(owner -> alerts.send(owner, "RECRUITMENT",
+                        "새 참가 신청 · " + post.title, post.clubId, id));
+            }
             return view(posts.requirePost(id), actor, false);
         });
     }
@@ -79,6 +87,8 @@ public class RecruitmentApplicationCommand {
                     throw conflict("이미 동호회 회원이거나 이 일정에 참가한 사용자입니다.");
                 }
                 if (!applications.decide(id, applicantId, decision)) throw conflict("처리할 수 있는 신청이 없습니다.");
+                alerts.send(applicant, "RECRUITMENT", (decision == Status.APPROVED ? "참가 확정 · " : "참가 거절 · ")
+                        + post.title, post.clubId, id);
             }
             return view(posts.requirePost(id), actor, true);
         });

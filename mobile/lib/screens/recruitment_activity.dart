@@ -1,7 +1,11 @@
 import 'package:material_ui/material_ui.dart';
 
+import '../services/club_community_api.dart';
 import '../services/group_client.dart';
+import '../services/group_personal_api.dart';
 import '../services/recruitment_api.dart';
+import 'club_checkin_screen.dart';
+import 'group_favorite_button.dart';
 import 'group_widgets.dart';
 import 'recruitment_form.dart';
 
@@ -89,6 +93,11 @@ class _RecruitmentActivityScreenState extends State<RecruitmentActivityScreen> {
     appBar: AppBar(
       title: const Text('모집 글 상세'),
       actions: [
+        GroupFavoriteButton(
+          transport: widget.api.transport,
+          target: FavoriteTarget.recruitment,
+          id: widget.id,
+        ),
         IconButton(
           onPressed: _saving ? null : _reload,
           tooltip: '새로고침',
@@ -145,6 +154,27 @@ class _RecruitmentActivityScreenState extends State<RecruitmentActivityScreen> {
                 : status.label,
           ),
         ],
+        if (hasStarted &&
+            !cancelled &&
+            activity.myStatus == ApplicationStatus.approved &&
+            post.clubId != null &&
+            post.eventId != null)
+          Align(
+            alignment: Alignment.centerLeft,
+            child: TextButton(
+              onPressed: () => Navigator.of(context).push<void>(
+                MaterialPageRoute(
+                  builder: (_) => ClubCheckInScreen(
+                    api: ClubCommunityApi(widget.api.transport, post.clubId!),
+                    eventId: post.eventId!,
+                    title: post.title,
+                    manager: false,
+                  ),
+                ),
+              ),
+              child: const Text('내 출석'),
+            ),
+          ),
         if (_error case final error?)
           Text(
             error,

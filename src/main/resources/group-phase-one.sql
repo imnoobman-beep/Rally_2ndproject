@@ -1,4 +1,6 @@
 -- Apply after the existing four group schema files. No seeded or replaced rows.
+USE rally;
+
 CREATE TABLE IF NOT EXISTS group_club_profile (
     club_id BIGINT PRIMARY KEY,
     weekday_mask INT NOT NULL,
