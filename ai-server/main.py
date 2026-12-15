@@ -39,7 +39,15 @@ def valid_csv(path, total):
 
         return False
 
-    # 전체 프레임 수 비교
+       # 마지막에 빈 좌표 한 줄이 추가된 경우
+    if count == total + 1 and total > 0:
+
+        return (
+            row["Visibility"] == "0"
+            and int(row["X"]) == 0
+            and int(row["Y"]) == 0
+        )
+
     return 0 < count <= total and total - count <= 7
 # 전체 분석 실행
 def main():
@@ -68,7 +76,24 @@ def main():
         ("통합 영상", "shuttle_analysis.py"),
         ("랠리 분석", "hit_analysis.py")
     ]
+        # 수동 코트 보정 결과 확인
+    manual_path = result / "court_manual.npz"
+
+    if manual_path.is_file():
+
+        print("수동 코트 보정 데이터 발견", flush=True)
+        print("자동 코트 인식 생략", flush=True)
+
+        steps = [
+            step for step in steps
+            if step[1] != "court_auto.py"
+        ]
         # 전체 분석 반복 실행
+    preview = config["mode"] == "doubles" or config["limit"] > 0
+    if preview:
+        steps = steps[:steps.index(("경기 통계", "tracking_statistics.py")) + 1]
+        print("경기 통계까지만 실행합니다.")
+
     for i, (name, script) in enumerate(steps, 1):
 
         print(
@@ -131,6 +156,10 @@ def main():
                 str(video)
             ]
 
+            if script in ("video_analysis.py", "tracking_filter.py", "tracking_statistics.py"):
+                cmd += ["--mode", config["mode"], "--start-frame", str(config["start"]),
+                        "--frames", str(config["limit"])]
+
             subprocess.run(
                 cmd,
                 cwd=base,
@@ -146,8 +175,8 @@ def main():
         )
 
     print("===========================")
-    print("전체 분석 완료")
-    print("결과 저장 경로 :", result)
+    print("경기 통계 완료" if preview else "전체 분석 완료")
+    print("결과 저장 경로 :", config["tracking_dir"])
     # 프로그램 시작
 if __name__ == "__main__":
 

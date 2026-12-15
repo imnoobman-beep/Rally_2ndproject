@@ -11,7 +11,7 @@ config = get_config()
 video_name = config["video_name"]
 
 # 결과 저장 폴더
-result_dir = config["result_dir"]
+result_dir = config["tracking_dir"]
 
 # 보정된 트래킹 데이터 경로
 filtered_path = result_dir / "tracking_filtered.json"
@@ -30,25 +30,57 @@ frames = tracking_data["frames"]
 
 print("FPS :", fps)
 print("전체 프레임 :", len(frames))
-# 선수별 좌표 저장
-positions = {
-    "near": {},
-    "far": {}
-}
+doubles = config["mode"] == "doubles"
+if tracking_data.get("mode", "singles") != config["mode"]:
+    raise ValueError("분석 모드가 다릅니다.")
+if not frames or not math.isfinite(fps) or fps <= 0:
+    raise ValueError("영상 정보가 올바르지 않습니다.")
 
+# 같은 편도 서로 다른 추적 ID로 분리한다.
+positions = {} if doubles else {"near": {}, "far": {}}
+sides = {} if doubles else {"near": "near", "far": "far"}
+filled = {}
 for frame in frames:
-
     index = frame["frameIndex"]
-
     for player in frame["players"]:
-
         side = player["side"]
+        key = player["playerId"] if doubles else side
+        coords = positions.setdefault(key, {})
+        if index in coords or sides.setdefault(key, side) != side:
+            raise ValueError(f"중복 ID 또는 코트 방향 변경: {key}, {index}")
+        coords[index] = (player["courtX"], player["courtY"])
+        filled[key] = filled.get(key, 0) + int(player.get("interpolated", False))
 
-        positions[side][index] = (
-            player["courtX"],
-            player["courtY"]
-        )
-        # 선수 이동 통계 계산
+if doubles and not positions:
+    raise ValueError("추적된 복식 선수가 없습니다.")
+
+def smooth_movement(coords, fps, seconds=0.06):
+    indices = np.array(sorted(coords))
+    result = dict(coords)
+    if len(indices) < 3:
+        return result
+
+    # 누락 구간을 건너뛰지 않도록 연속 구간으로 분리
+    cuts = np.flatnonzero(np.diff(indices) != 1) + 1
+    sigma = fps * seconds
+    radius = max(1, round(3 * sigma))
+    weights = cv2.getGaussianKernel(2 * radius + 1, sigma).ravel()
+
+    for group in np.split(indices, cuts):
+        if len(group) < 3:
+            continue
+
+        xy = np.array([coords[i] for i in group], dtype=float)
+        padded = np.pad(xy, ((radius, radius), (0, 0)),
+                        mode="reflect", reflect_type="odd")
+
+        x = np.convolve(padded[:, 0], weights, mode="valid")
+        y = np.convolve(padded[:, 1], weights, mode="valid")
+        result.update(zip(group, zip(x, y)))
+
+    return result
+
+
 def calculate_movement(coords, fps):
 
     total_distance = 0.0
@@ -89,22 +121,6 @@ def calculate_movement(coords, fps):
         "averageSpeed": round(average_speed, 2),
         "averageSpeedKmh": round(average_speed * 3.6, 2)
     }
-# 선수별 통계 저장
-statistics = {}
-
-for side, coords in positions.items():
-
-    result = calculate_movement(coords, fps)
-
-    statistics[side] = result
-
-    print("===========================")
-    print("선수 :", side)
-    print("이동 거리 :", result["totalDistance"], "m")
-    print("분석 시간 :", result["validTime"], "초")
-    print("평균 속도 :", result["averageSpeed"], "m/s")
-    print("평균 시속 :", result["averageSpeedKmh"], "km/h")
-    # 실제 코트 정보
 court_width = tracking_data["court"]["width"]
 court_height = tracking_data["court"]["height"]
 net_y = tracking_data["court"]["netY"]
@@ -162,22 +178,6 @@ def calculate_zone(coords, side):
         "validFrames": total,
         "excludedFrames": excluded
     }
-# 선수별 코트 점유율 계산
-for side, coords in positions.items():
-
-    zone = calculate_zone(coords, side)
-
-    # 기존 통계에 점유율 추가
-    statistics[side]["zone"] = zone
-
-    print("===========================")
-    print("선수 :", side)
-    print("전위 점유율 :", zone["frontRate"], "%")
-    print("중위 점유율 :", zone["middleRate"], "%")
-    print("후위 점유율 :", zone["backRate"], "%")
-    print("유효 프레임 :", zone["validFrames"])
-    print("제외 프레임 :", zone["excludedFrames"])
-    # 좌우 점유율 계산
 def calculate_horizontal(coords, side):
 
     left = 0
@@ -294,169 +294,150 @@ def calculate_recovery(coords, side, fps):
             if average_time is not None else None
         )
     }
-# 선수별 추가 통계 계산
-for side, coords in positions.items():
-
-    horizontal = calculate_horizontal(coords, side)
-
-    recovery = calculate_recovery(coords, side, fps)
-
-    # 기존 통계에 추가
-    statistics[side]["horizontal"] = horizontal
-    statistics[side]["recovery"] = recovery
-
-    print("===========================")
-    print("선수 :", side)
-    print("좌측 점유율 :", horizontal["leftRate"], "%")
-    print("우측 점유율 :", horizontal["rightRate"], "%")
-    print("중앙 복귀 횟수 :", recovery["recoveryCount"])
-    print("평균 복귀 시간 :", recovery["averageRecoveryTime"], "초")
-    # 히트맵 저장 경로
-heatmap_path = result_dir / "heatmap.png"
-# 실제 1m당 픽셀 크기
 scale = 50
-
-# 히트맵 가로 및 코트 절반 높이
 map_width = round(court_width * scale)
 map_height = round(half_court * scale)
 
-# 선수별 히트맵 저장
-heatmaps = {}
-# 선수별 히트맵 생성
-for side, coords in positions.items():
 
-    # 빈 히트맵 생성
-    grid = np.zeros(
-        (map_height, map_width),
-        dtype=np.float32
+def save_heatmap(grid, path):
+    heat = cv2.GaussianBlur(grid, (0, 0), 12)
+    level = np.uint8(
+        255 * (heat / max(heat.max(), 1e-10))
     )
+
+    # 히트맵 색상 적용
+    heatmap_image = cv2.applyColorMap(
+        level,
+        cv2.COLORMAP_INFERNO
+    )
+    # 전체 이미지 높이
+    full_height = map_height * 2
+
+    # 코트 라인 색상
+    line_color = (220, 220, 220)
+
+    # 코트 외곽선
+    cv2.rectangle(
+        heatmap_image,
+        (0, 0),
+        (map_width - 1, full_height - 1),
+        line_color,
+        2
+    )
+
+    # 단식 사이드라인
+    for x in [0.46, 5.64]:
+
+        px = round(x * scale)
+
+        cv2.line(
+            heatmap_image,
+            (px, 0),
+            (px, full_height - 1),
+            line_color,
+            1
+        )
+
+    # 서비스 라인
+    for y in [0.76, 4.72, 8.68, 12.64]:
+
+        py = round(y * scale)
+
+        cv2.line(
+            heatmap_image,
+            (0, py),
+            (map_width - 1, py),
+            line_color,
+            1
+        )
+
+    # 중앙 세로선
+    center_x = map_width // 2
+
+    cv2.line(
+        heatmap_image,
+        (center_x, 0),
+        (center_x, round(4.72 * scale)),
+        line_color,
+        1
+    )
+
+    cv2.line(
+        heatmap_image,
+        (center_x, round(8.68 * scale)),
+        (center_x, full_height - 1),
+        line_color,
+        1
+    )
+
+    # 네트 표시
+    cv2.line(
+        heatmap_image,
+        (0, map_height),
+        (map_width - 1, map_height),
+        (255, 255, 255),
+        3
+    )
+
+    ok, image = cv2.imencode(".png", heatmap_image)
+    if not ok:
+        raise RuntimeError("히트맵 생성 실패")
+    path.write_bytes(image.tobytes())
+
+
+def empty_grid():
+    return np.zeros((map_height * 2, map_width), dtype=np.float32)
+
+
+statistics = {}
+teams = {"near": empty_grid(), "far": empty_grid()}
+
+for key, coords in positions.items():
+    side = sides[key]
+    movement = smooth_movement(coords, fps) if doubles else coords
+    result = calculate_movement(movement, fps)
+
+    if doubles:
+        result["distanceBeforeSmoothing"] = calculate_movement(coords, fps)["totalDistance"]
+    result["zone"] = calculate_zone(coords, side)
+    result["horizontal"] = calculate_horizontal(coords, side)
+    result["recovery"] = calculate_recovery(coords, side, fps)
+    grid = empty_grid()
 
     for x, y in coords.values():
+        depth = y - net_y if side == "near" else net_y - y
+        if 0 <= x <= court_width and 0 <= depth <= half_court:
+            col = round(x / court_width * (map_width - 1))
+            row = round(depth / half_court * (map_height - 1))
+            row = map_height + row if side == "near" else map_height - 1 - row
+            grid[row, col] += 1
 
-        # 네트로부터 거리
-        if side == "near":
-            depth = y - net_y
-        else:
-            depth = net_y - y
+    teams[side] += grid
+    if doubles:
+        path = result_dir / f"heatmap_player_{key}.png"
+        save_heatmap(grid, path)
+        result.update({
+            "playerId": key, "side": side,
+            "trackedFrames": len(coords),
+            "missingFrames": len(frames) - len(coords),
+            "interpolatedFrames": filled[key],
+            "heatmapFile": path.name
+        })
 
-        # 코트 범위 밖 좌표 제외
-        if not (0 <= x <= court_width
-                and 0 <= depth <= half_court):
-            continue
+    statistics[key] = result
+    print(key, side, result["totalDistance"], "m", result["averageSpeedKmh"], "km/h")
 
-        # 실제 좌표를 이미지 좌표로 변환
-        col = round(x / court_width * (map_width - 1))
-
-        row = round(depth / half_court * (map_height - 1))
-
-        # 해당 위치 방문 횟수 누적
-        grid[row, col] += 1
-
-    print(side, "누적 좌표 수 :", grid.sum())
-
-    # 선수별 유효 프레임 수 차이 보정
+team_files = {}
+for side, grid in teams.items():
+    if doubles:
+        path = result_dir / f"heatmap_{side}.png"
+        save_heatmap(grid, path)
+        team_files[side] = path.name
     grid /= max(grid.sum(), 1)
 
-    # 주변 영역으로 부드럽게 확산
-    heatmaps[side] = cv2.GaussianBlur(
-        grid,
-        (0, 0),
-        12
-    )
-    # 상대편 코트 상하 반전
-far_map = heatmaps["far"][::-1]
+heatmap_path = result_dir / "heatmap.png"
+save_heatmap(teams["near"] + teams["far"], heatmap_path)
 
-# 가까운 선수 코트
-near_map = heatmaps["near"]
-
-# 전체 코트 결합
-heat = np.vstack((far_map, near_map))
-
-# 0~255 범위로 변환
-level = np.uint8(
-    255 * (heat / max(heat.max(), 1e-10))
-)
-
-# 히트맵 색상 적용
-heatmap_image = cv2.applyColorMap(
-    level,
-    cv2.COLORMAP_INFERNO
-)
-# 전체 이미지 높이
-full_height = map_height * 2
-
-# 코트 라인 색상
-line_color = (220, 220, 220)
-
-# 코트 외곽선
-cv2.rectangle(
-    heatmap_image,
-    (0, 0),
-    (map_width - 1, full_height - 1),
-    line_color,
-    2
-)
-
-# 단식 사이드라인
-for x in [0.46, 5.64]:
-
-    px = round(x * scale)
-
-    cv2.line(
-        heatmap_image,
-        (px, 0),
-        (px, full_height - 1),
-        line_color,
-        1
-    )
-
-# 서비스 라인
-for y in [0.76, 4.72, 8.68, 12.64]:
-
-    py = round(y * scale)
-
-    cv2.line(
-        heatmap_image,
-        (0, py),
-        (map_width - 1, py),
-        line_color,
-        1
-    )
-
-# 중앙 세로선
-center_x = map_width // 2
-
-cv2.line(
-    heatmap_image,
-    (center_x, 0),
-    (center_x, round(4.72 * scale)),
-    line_color,
-    1
-)
-
-cv2.line(
-    heatmap_image,
-    (center_x, round(8.68 * scale)),
-    (center_x, full_height - 1),
-    line_color,
-    1
-)
-
-# 네트 표시
-cv2.line(
-    heatmap_image,
-    (0, map_height),
-    (map_width - 1, map_height),
-    (255, 255, 255),
-    3
-)
-# 히트맵 이미지 저장
-if not cv2.imwrite(str(heatmap_path), heatmap_image):
-    raise RuntimeError("히트맵 저장 실패")
-
-print("===========================")
-print("히트맵 생성 완료")
-print("저장 위치 :", heatmap_path)
 # 전체 영상 길이 계산
 duration = len(frames) / fps
 
@@ -469,6 +450,15 @@ statistics_data = {
     "heatmapFile": heatmap_path.name,
     "players": statistics
 }
+if doubles:
+    statistics_data["mode"] = "doubles"
+    statistics_data["startFrame"] = tracking_data.get("startFrame", 0)
+    statistics_data["teamHeatmaps"] = team_files
+    for side in teams:
+        count = sum(value == side for value in sides.values())
+        if count != 2:
+            print(f"주의: {side} 추적 ID {count}개. 누락 또는 ID 변경을 확인하세요.")
+
 # 통계 JSON 파일 저장
 with open(statistics_path, "w", encoding="utf-8") as f:
 

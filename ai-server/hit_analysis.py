@@ -10,7 +10,7 @@ config = get_config()
 
 # 영상 정보
 video_name = config["video_name"]
-result_dir = config["result_dir"]
+result_dir = config["tracking_dir"]
 
 # 셔틀콕 데이터 경로
 shuttle_path = result_dir / "shuttle.json"
@@ -315,6 +315,90 @@ for i, hit in enumerate(hit_candidates):
 
     left = i
     # 선수별 타격 횟수
+# 팀 교대 검증. 연속된 세 타격의 팀을 직접 판정한 구간만 집계
+rally_gap = 3000
+
+
+def check_rallies(hits, gap):
+    groups = []
+    for hit in hits:
+        if groups:
+            prev = groups[-1][-1]
+            delay = hit["timeMs"] - prev["timeMs"]
+            if (0 < delay <= gap and prev["hitter"] in ("near", "far")
+                    and hit["hitter"] in ("near", "far")
+                    and hit["hitter"] != prev["hitter"]):
+                groups[-1].append(hit)
+                continue
+        groups.append([hit])
+
+    accepted = []
+    review = []
+    for group in groups:
+        direct = 0
+        for hit in group:
+            direct = 0 if hit.get("inferred") else direct + 1
+            if direct >= 3:
+                accepted.append(group)
+                break
+        else:
+            review.append(group)
+    return accepted, review
+
+
+candidate_count = len(hit_candidates)
+rallies, review_groups = check_rallies(hit_candidates, rally_gap)
+hit_candidates = [hit for group in rallies for hit in group]
+print("검증 전 후보 수", candidate_count)
+print("교대 검증 통과", len(hit_candidates))
+
+# 복식은 팀 판정 후 개인 ID를 별도로 추정한다.
+doubles = config["mode"] == "doubles"
+
+
+def identify_player(hit, players):
+    if hit["hitter"] == "unknown" or hit.get("inferred"):
+        return None
+
+    scores = {}
+    for player in players:
+        if player["side"] != hit["hitter"]:
+            continue
+        if player.get("poseInterpolated") or player["boxHeight"] <= 0:
+            return None
+
+        distances = []
+        for key in ("leftWrist", "rightWrist"):
+            wrist = player["joints"].get(key)
+            if wrist and wrist["confidence"] >= 0.35:
+                distance = math.hypot(hit["x"] - wrist["x"], hit["y"] - wrist["y"])
+                distances.append(distance / player["boxHeight"])
+
+        if not distances:
+            return None
+        scores[player["playerId"]] = min(distances)
+
+    if len(scores) != 2:
+        return None
+    first, second = sorted(scores, key=scores.get)
+    if scores[first] > 1.0 or scores[second] - scores[first] < 0.15:
+        return None
+    return first
+
+
+if doubles:
+    player_hits = {p["playerId"]: 0 for f in player_frames for p in f["players"]}
+    unassigned = 0
+    for hit in hit_candidates:
+        players = player_frames[hit["frameIndex"]]["players"]
+        pid = identify_player(hit, players)
+        hit["playerId"] = pid
+        if pid is None:
+            unassigned += 1
+        else:
+            player_hits[pid] += 1
+    print("선수별 타격 수", player_hits, "개인 미확정", unassigned)
+
 hit_counts = {
     "near": 0,
     "far": 0,
@@ -331,45 +415,6 @@ print("===========================")
 print("가까운 선수 타격 :", hit_counts["near"])
 print("먼 선수 타격 :", hit_counts["far"])
 print("미판별 타격 :", hit_counts["unknown"])
-# 랠리 구분 시간 기준(ms)
-rally_gap = 3000
-
-# 랠리 분리 함수
-def split_rallies(hits, gap):
-
-    rallies = []
-
-    current_rally = []
-
-    for hit in hits:
-
-        # 이전 타격이 존재하는 경우
-        if current_rally:
-
-            previous = current_rally[-1]
-
-            # 타격 시간 차이 계산
-            time_gap = hit["timeMs"] - previous["timeMs"]
-
-            # 새로운 랠리 판단
-            if time_gap > gap:
-
-                rallies.append(current_rally)
-
-                current_rally = []
-
-        # 현재 랠리에 타격 추가
-        current_rally.append(hit)
-
-    # 마지막 랠리 저장
-    if current_rally:
-
-        rallies.append(current_rally)
-
-    return rallies
-# 랠리 분리 실행
-rallies = split_rallies(hit_candidates, rally_gap)
-
 # 랠리별 통계 저장
 rally_results = []
 
@@ -492,7 +537,17 @@ rally_data = {
     # 랠리별 상세 정보
     "rallies": rally_results
 }
+rally_data["summary"]["candidateCount"] = candidate_count
+rally_data["summary"]["reviewHitCount"] = candidate_count - len(hit_candidates)
+rally_data["reviewGroups"] = review_groups
+
 # 랠리 분석 결과 저장 경로
+if doubles:
+    rally_data["mode"] = "doubles"
+    rally_data["startFrame"] = tracking_data["startFrame"]
+    rally_data["summary"]["playerHits"] = player_hits
+    rally_data["summary"]["unassignedHits"] = unassigned
+
 rally_path = result_dir / "rally.json"
 # JSON 저장
 with open(rally_path, "w", encoding="utf-8") as f:
@@ -597,6 +652,8 @@ while True:
 
         # 타격 선수 표시
         text = f"HIT! #{hit_count} {hitter.upper()}"
+        if doubles:
+            text += f" ID {hit['playerId'] or '?'}"
                 # 추정된 타격 표시
         if hit["inferred"]:
             text += " *"
@@ -639,5 +696,5 @@ out.release()
 
 print("===========================")
 print("타격 검증 영상 생성 완료")
-print("전체 타격 후보 :", hit_count)
+print("검증 통과 타격 :", hit_count)
 print("저장 위치 :", hit_video_path)

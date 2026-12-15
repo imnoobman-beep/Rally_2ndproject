@@ -6,7 +6,7 @@ from analysis_config import get_config
 config = get_config()
 
 # 결과 저장 폴더
-result_dir = config["result_dir"]
+result_dir = config["tracking_dir"]
 
 # 원본 트래킹 데이터 경로
 tracking_path = result_dir / "tracking.json"
@@ -26,87 +26,30 @@ total_frames = len(frames)
 print("FPS :", fps)
 print("전체 프레임 :", total_frames)
 # 단식 경기 선수 ID 고정
-player_ids = {
-    "near": 1,
-    "far": 2
-}
+doubles = config["mode"] == "doubles"
+if tracking_data.get("mode", "singles") != config["mode"]:
+    raise RuntimeError("분석 모드가 일치하지 않습니다.")
 
-# 기존 선수 ID 기록
-original_ids = {
-    "near": set(),
-    "far": set()
-}
-
-# 선수 ID 통합
+# 단식은 코트 방향별, 복식은 추적 ID별로 좌표를 관리
+player_ids = {} if doubles else {"near": 1, "far": 2}
+sides = {} if doubles else {"near": "near", "far": "far"}
 for frame in frames:
-
     for player in frame["players"]:
-
         side = player["side"]
+        pid = player["playerId"]
+        key = pid if doubles else side
+        player["originalId"] = pid
+        player["trackKey"] = key
+        if doubles:
+            player_ids[key] = pid
+            sides[key] = side
 
-        # 기존 ID 기록
-        original_ids[side].add(player["playerId"])
-
-        # 원본 추적 ID 보존
-        player["originalId"] = player["playerId"]
-
-        # 선수 ID 변경
-        player["playerId"] = player_ids[side]
-
-print("선수 ID 통합 완료")
-print("가까운 선수 기존 ID :", original_ids["near"])
-print("먼 선수 기존 ID :", original_ids["far"])
-# 선수별 좌표 배열 생성
-positions = {
-    "near": np.full((total_frames, 2), np.nan),
-    "far": np.full((total_frames, 2), np.nan)
-}
-
-# 프레임별 좌표 저장
+positions = {key: np.full((total_frames, 2), np.nan) for key in player_ids}
 for frame in frames:
-
-    index = frame["frameIndex"]
-
     for player in frame["players"]:
+        key = player["trackKey"]
+        positions[key][frame["frameIndex"]] = [player["courtX"], player["courtY"]]
 
-        side = player["side"]
-
-        positions[side][index] = [
-            player["courtX"],
-            player["courtY"]
-        ]
-
-# 선수별 인식 현황 출력
-for side, coords in positions.items():
-
-    valid_count = np.isfinite(coords).all(axis=1).sum()
-
-    missing_count = total_frames - valid_count
-
-    print("-------------------------")
-    print("선수 :", side)
-    print("인식 프레임 :", valid_count)
-    print("누락 프레임 :", missing_count)
-    # 선수별 좌표 배열 생성
-positions = {
-    "near": np.full((total_frames, 2), np.nan),
-    "far": np.full((total_frames, 2), np.nan)
-}
-
-# 프레임별 좌표 저장
-for frame in frames:
-
-    index = frame["frameIndex"]
-
-    for player in frame["players"]:
-
-        side = player["side"]
-
-        positions[side][index] = [
-            player["courtX"],
-            player["courtY"]
-        ]
-        # 이상 좌표 제거 함수
 def remove_outliers(coords):
 
     # 이전 프레임
@@ -251,7 +194,7 @@ for frame in frames:
 
     # 기존 선수 정보 보관
     original = {
-        p["side"]: p for p in frame["players"]
+        p["trackKey"]: p for p in frame["players"]
     }
 
     # 보정된 선수 목록
@@ -273,7 +216,7 @@ for frame in frames:
         player_info = {
             "playerId": player_ids[side],
             "originalId": player.get("originalId"),
-            "side": side,
+            "side": sides[side],
             "courtX": round(float(x), 3),
             "courtY": round(float(y), 3),
             "interpolated": bool(interpolated[side][index])
@@ -287,8 +230,8 @@ for frame in frames:
 tracking_data["filter"] = {
     "maxGap": max_gap,
     "smoothRadius": smooth_radius,
-    "nearInterpolated": int(interpolated["near"].sum()),
-    "farInterpolated": int(interpolated["far"].sum())
+    "nearInterpolated": int(sum(v.sum() for k, v in interpolated.items() if sides[k] == "near")),
+    "farInterpolated": int(sum(v.sum() for k, v in interpolated.items() if sides[k] == "far"))
 }
 
 # 보정된 JSON 저장
