@@ -1,4 +1,12 @@
-<beans xmlns="http://www.springframework.org/schema/beans" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xmlns:context="http://www.springframework.org/schema/context" xmlns:mvc="http://www.springframework.org/schema/mvc" xsi:schemaLocation="http://www.springframework.org/schema/beans https://www.springframework.org/schema/beans/spring-beans.xsd http://www.springframework.org/schema/context https://www.springframework.org/schema/context/spring-context.xsd http://www.springframework.org/schema/mvc https://www.springframework.org/schema/mvc/spring-mvc.xsd">
+<?xml version="1.0" encoding="UTF-8"?>
+<beans xmlns="http://www.springframework.org/schema/beans"
+       xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+       xmlns:context="http://www.springframework.org/schema/context"
+       xmlns:mvc="http://www.springframework.org/schema/mvc"
+       xsi:schemaLocation="http://www.springframework.org/schema/beans https://www.springframework.org/schema/beans/spring-beans.xsd
+                           http://www.springframework.org/schema/context https://www.springframework.org/schema/context/spring-context.xsd
+                           http://www.springframework.org/schema/mvc https://www.springframework.org/schema/mvc/spring-mvc.xsd">
+
   <context:component-scan base-package="com.rally"/>
   <mvc:annotation-driven/>
   <!-- Flutter web can use a different loopback port on each run. -->
@@ -9,14 +17,22 @@
                  allowed-headers="Content-Type, X-Rally-Demo-Actor"/>
   </mvc:cors>
   <!-- 영상 파일 업로드 설정 -->
-<bean id="multipartResolver"
-      class="org.springframework.web.multipart.support.StandardServletMultipartResolver"/>
-  <context:property-placeholder/>
+  <bean id="multipartResolver"
+        class="org.springframework.web.multipart.support.StandardServletMultipartResolver"/>
+
+  <context:property-placeholder ignore-unresolvable="true"/>
+
+  <!-- DB 연결 정보 (root / root) -->
   <bean id="dataSource" class="org.springframework.jdbc.datasource.DriverManagerDataSource">
     <property name="driverClassName" value="com.mysql.cj.jdbc.Driver"/>
-    <property name="url" value="${RALLY_DB_URL:jdbc:mysql://127.0.0.1:3306/rally}"/>
-    <property name="username" value="${RALLY_DB_USER}"/>
-    <property name="password" value="${RALLY_DB_PASSWORD}"/>
+    <property name="url" value="${RALLY_DB_URL:jdbc:mysql://127.0.0.1:3306/rally?serverTimezone=Asia/Seoul&amp;characterEncoding=UTF-8}"/>
+    <property name="username" value="${RALLY_DB_USER:root}"/>
+    <property name="password" value="${RALLY_DB_PASSWORD:root}"/>
   </bean>
-  <bean class="org.springframework.jdbc.core.JdbcTemplate"><constructor-arg ref="dataSource"/></bean>
+
+  <!-- JdbcTemplate 빈 등록 -->
+  <bean id="template" class="org.springframework.jdbc.core.JdbcTemplate">
+    <constructor-arg ref="dataSource"/>
+  </bean>
+
 </beans>

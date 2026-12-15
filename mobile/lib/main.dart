@@ -2,6 +2,9 @@ import 'package:material_ui/material_ui.dart';
 
 import 'screens/group_tab.dart';
 import 'screens/match_tab.dart';
+import 'screens/login_screen.dart';
+import 'screens/admin_member_screen.dart';
+import 'services/auth_service.dart';
 
 const forest = Color(0xff123e2c);
 const lime = Color(0xffd5f347);
@@ -21,7 +24,15 @@ class MyApp extends StatelessWidget {
       colorScheme: ColorScheme.fromSeed(seedColor: forest, primary: forest),
       scaffoldBackgroundColor: cream,
     ),
-    home: const RallyScreen(),
+    builder: (context, child) => Localizations(
+      locale: const Locale('en', 'US'),
+      delegates: const [
+        DefaultMaterialLocalizations.delegate,
+        DefaultWidgetsLocalizations.delegate,
+      ],
+      child: child ?? const SizedBox.shrink(),
+    ),
+    home: LoginScreen(homeBuilder: (_) => const RallyScreen()),
   );
 }
 
@@ -248,10 +259,33 @@ class _RallyScreenState extends State<RallyScreen> {
           ),
         ),
         actions: [
+          if (AuthService.isAdmin)
+            IconButton(
+              tooltip: '관리자 회원관리',
+              icon: const Icon(Icons.admin_panel_settings),
+              onPressed: () => Navigator.push(
+                context,
+                MaterialPageRoute(builder: (_) => const AdminMemberScreen()),
+              ),
+            ),
           IconButton(
             tooltip: '내 프로필',
             onPressed: () => select(4),
             icon: const Icon(Icons.account_circle_outlined),
+          ),
+          IconButton(
+            tooltip: '로그아웃',
+            icon: const Icon(Icons.logout),
+            onPressed: () {
+              AuthService.logout();
+              Navigator.pushReplacement(
+                context,
+                MaterialPageRoute(
+                  builder: (_) =>
+                      LoginScreen(homeBuilder: (_) => const RallyScreen()),
+                ),
+              );
+            },
           ),
         ],
       ),

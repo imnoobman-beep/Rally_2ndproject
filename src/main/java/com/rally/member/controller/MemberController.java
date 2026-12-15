@@ -1,0 +1,90 @@
+package com.rally.member.controller;
+
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.web.bind.annotation.*;
+import com.rally.member.dto.MemberDto;
+import com.rally.member.service.MemberService;
+
+@RestController
+@RequestMapping("/api/members")
+@CrossOrigin(origins = "*")
+public class MemberController {
+
+    @Autowired
+    private MemberService memberService;
+
+    // 1. 일반 로그인 (POST /api/members/login)
+    @PostMapping("/login")
+    public Map<String, Object> login(@RequestBody Map<String, String> params) {
+        Map<String, Object> res = new HashMap<>();
+        MemberDto user = memberService.login(params.get("id"), params.get("pw"));
+
+        if (user != null) {
+            res.put("success", true);
+            res.put("user", user);
+        } else {
+            res.put("success", false);
+            res.put("message", "아이디 또는 비밀번호가 일치하지 않습니다.");
+        }
+        return res;
+    }
+
+    // 2. 회원가입 (POST /api/members/join)
+    @PostMapping("/join")
+    public Map<String, Object> join(@RequestBody MemberDto dto) {
+        Map<String, Object> res = new HashMap<>();
+        boolean success = memberService.join(dto);
+        res.put("success", success);
+        if (!success) {
+            res.put("message", "회원가입에 실패했습니다. (중복된 아이디 등)");
+        }
+        return res;
+    }
+
+    // 3. 소셜 로그인 (POST /api/members/social)
+    @PostMapping("/social")
+    public Map<String, Object> socialLogin(@RequestBody Map<String, String> params) {
+        Map<String, Object> res = new HashMap<>();
+        MemberDto user = memberService.socialLogin(
+            params.get("id"),
+            params.get("name"),
+            params.get("provider")
+        );
+        if (user != null) {
+            res.put("success", true);
+            res.put("user", user);
+        } else {
+            res.put("success", false);
+            res.put("message", "소셜 로그인에 실패했습니다.");
+        }
+        return res;
+    }
+
+    // 4. 회원 목록 조회 (GET /api/members)
+    @GetMapping
+    public List<MemberDto> list() {
+        return memberService.getMemberList();
+    }
+
+    // 5. 관리자 권한 수정 (PUT /api/members/{id}/role)
+    @PutMapping("/{id}/role")
+    public Map<String, Object> admin(@PathVariable("id") String id,
+                                     @RequestBody Map<String, String> params) {
+        Map<String, Object> res = new HashMap<>();
+        boolean success = memberService.updateAdminRole(id, params.get("role"));
+        res.put("success", success);
+        return res;
+    }
+
+    // 6. 관리자 회원 삭제 (DELETE /api/members/{id})
+    @DeleteMapping("/{id}")
+    public Map<String, Object> delete(@PathVariable("id") String id) {
+        Map<String, Object> res = new HashMap<>();
+        boolean success = memberService.deleteMember(id);
+        res.put("success", success);
+        return res;
+    }
+}
