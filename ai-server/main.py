@@ -39,7 +39,15 @@ def valid_csv(path, total):
 
         return False
 
-    # 전체 프레임 수 비교
+       # 마지막에 빈 좌표 한 줄이 추가된 경우
+    if count == total + 1 and total > 0:
+
+        return (
+            row["Visibility"] == "0"
+            and int(row["X"]) == 0
+            and int(row["Y"]) == 0
+        )
+
     return 0 < count <= total and total - count <= 7
 # 전체 분석 실행
 def main():
