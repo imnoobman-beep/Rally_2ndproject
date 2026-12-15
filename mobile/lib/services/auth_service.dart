@@ -44,6 +44,13 @@ class AuthService {
     required String pw,
     required String name,
     String email = '',
+    String nickname = '',
+    String birthDate = '',
+    String postcode = '',
+    String address = '',
+    String detailAddress = '',
+    String interests = '',
+    String intro = '',
   }) async {
     try {
       final res = await http.post(
@@ -54,6 +61,13 @@ class AuthService {
           'pw': pw.trim(),
           'name': name.trim(),
           'email': email.trim(),
+          'nickname': nickname.trim(),
+          'birthDate': birthDate.trim(),
+          'postcode': postcode.trim(),
+          'address': address.trim(),
+          'detailAddress': detailAddress.trim(),
+          'interests': interests.trim(),
+          'intro': intro.trim(),
         }),
       );
       if (res.statusCode == 200) {
