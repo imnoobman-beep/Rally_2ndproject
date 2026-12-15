@@ -33,6 +33,14 @@ public class MatchCommand {
         return dao.insert(dto) > 0;
     }
 
+    // 2-1. 예정된 경기 수정
+    public boolean update(MatchDto dto) {
+        if (dto.getId() == null || dto.getTitle() == null || dto.getTitle().trim().isEmpty()) {
+            return false;
+        }
+        return dao.update(dto) > 0;
+    }
+
     // 3. 경기 결과(스코어) 입력 및 완료 처리
     public boolean finish(Long id, int myScore, int opponentScore) {
         return dao.updateResult(id, myScore, opponentScore) > 0;
