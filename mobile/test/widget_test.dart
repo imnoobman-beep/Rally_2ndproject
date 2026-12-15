@@ -17,6 +17,8 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.text(entry.value), findsOneWidget);
       if (entry.key == '모임') {
+        expect(find.text('파트너 찾기'), findsOneWidget);
+        expect(find.text('교류전·리그'), findsOneWidget);
         await tester.tap(find.text('내 모임 활동'));
         await tester.pumpAndSettle();
         expect(find.byType(GroupMyActivity), findsOneWidget);
@@ -24,6 +26,8 @@ void main() {
         await tester.pumpAndSettle();
       } else {
         expect(find.text('내 모임 활동'), findsNothing);
+        expect(find.text('파트너 찾기'), findsNothing);
+        expect(find.text('교류전·리그'), findsNothing);
       }
       expect(tester.takeException(), isNull);
     }

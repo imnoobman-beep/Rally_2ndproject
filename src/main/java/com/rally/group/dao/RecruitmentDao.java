@@ -1,5 +1,6 @@
 package com.rally.group.dao;
 
+import com.rally.group.dto.PartnerHome.Match;
 import com.rally.group.dto.RecruitmentDto;
 import com.rally.group.dto.RecruitmentDto.Lifecycle;
 import com.rally.group.security.GroupActor;
@@ -17,18 +18,19 @@ import org.springframework.stereotype.Repository;
 
 @Repository
 public class RecruitmentDao {
-    private static final String SELECT = "SELECT p.*, o.actor AS author, cr.club_id, c.name AS club_name, r.event_id, "
+    private static final String COLUMNS = "p.*, o.actor AS author, cr.club_id, c.name AS club_name, r.event_id, "
             + "COALESCE(r.deadline_utc, p.starts_at_utc) AS deadline, COALESCE(r.fee, 0) AS fee, "
             + "COALESCE(r.game_format, '') AS game_format, COALESCE(r.court_status, '') AS court_status, r.minimum_players, "
             + "COALESCE(r.lifecycle, 'ACTIVE') AS lifecycle, COALESCE(er.cancelled, FALSE) AS event_cancelled, "
             + "(SELECT COUNT(*) FROM group_post_applicant a WHERE a.recruitment_id = p.id AND a.status = 'APPROVED') AS approved, "
             + "(er.capacity IS NOT NULL AND er.capacity <= "
-            + "(SELECT COUNT(*) FROM group_event_participant ep WHERE ep.event_id = r.event_id)) AS event_full "
-            + "FROM group_recruitment p LEFT JOIN group_recruitment_owner o ON o.recruitment_id = p.id "
+            + "(SELECT COUNT(*) FROM group_event_participant ep WHERE ep.event_id = r.event_id)) AS event_full";
+    private static final String FROM = " FROM group_recruitment p LEFT JOIN group_recruitment_owner o ON o.recruitment_id = p.id "
             + "LEFT JOIN group_club_recruitment cr ON cr.recruitment_id = p.id "
             + "LEFT JOIN group_club c ON c.id = cr.club_id "
             + "LEFT JOIN group_recruitment_rules r ON r.recruitment_id = p.id "
             + "LEFT JOIN group_club_event_rules er ON er.event_id = r.event_id";
+    private static final String SELECT = "SELECT " + COLUMNS + FROM;
     private static final String LIST_ORDER = " ORDER BY p.starts_at_utc, p.id DESC";
     private static final RowMapper<RecruitmentDto> MAP = (row, index) -> {
         String author = row.getString("author");
@@ -51,6 +53,25 @@ public class RecruitmentDao {
 
     public List<RecruitmentDto> findAll() {
         return jdbc.query(SELECT + " WHERE COALESCE(r.lifecycle, 'ACTIVE') <> 'DELETED'" + LIST_ORDER, MAP);
+    }
+
+    public List<RecruitmentDto> availablePartners(String actor) {
+        return jdbc.query(SELECT + " WHERE p.recruitment_type = 'PARTNER' AND o.actor <> ? "
+                + "AND COALESCE(r.lifecycle, 'ACTIVE') = 'ACTIVE' "
+                + "AND COALESCE(r.deadline_utc, p.starts_at_utc) > UTC_TIMESTAMP(3) "
+                + "AND NOT EXISTS (SELECT 1 FROM group_application a WHERE a.recruitment_id = p.id "
+                + "AND a.actor = ? AND a.status IN ('PENDING', 'APPROVED', 'REJECTED'))" + LIST_ORDER,
+                MAP, actor, actor);
+    }
+
+    public List<Match> partnerMatches(String actor) {
+        return jdbc.query("SELECT a.actor AS applicant_actor, " + COLUMNS + FROM
+                + " JOIN group_application a ON a.recruitment_id = p.id AND a.status = 'APPROVED' "
+                + "WHERE p.recruitment_type = 'PARTNER' AND o.actor IS NOT NULL AND (o.actor = ? OR a.actor = ?) "
+                + "AND COALESCE(r.lifecycle, 'ACTIVE') <> 'CANCELLED' ORDER BY p.starts_at_utc DESC, a.id DESC",
+                (row, index) -> new Match(MAP.mapRow(row, index), GroupActor.publicLabel(
+                        actor.equals(row.getString("author")) ? row.getString("applicant_actor") : row.getString("author"))),
+                actor, actor);
     }
 
     public List<RecruitmentDto> saved(String actor) {

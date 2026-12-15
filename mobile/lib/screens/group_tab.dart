@@ -2,6 +2,8 @@ import 'package:material_ui/material_ui.dart';
 
 import '../services/recruitment_api.dart';
 import 'club_directory.dart';
+import 'group_competition_screen.dart';
+import 'group_partner_screen.dart';
 import 'group_personal_screen.dart';
 import 'group_widgets.dart';
 import 'recruitment_activity.dart';
@@ -48,6 +50,17 @@ class _GroupTabState extends State<GroupTab> {
         alignment: WrapAlignment.end,
         spacing: 4,
         children: [
+          TextButton.icon(
+            onPressed: () => _open(GroupPartnerScreen(api: widget.api)),
+            icon: const Icon(Icons.person_search_outlined),
+            label: const Text('파트너 찾기'),
+          ),
+          TextButton.icon(
+            onPressed: () =>
+                _open(GroupCompetitionScreen(transport: widget.api.transport)),
+            icon: const Icon(Icons.emoji_events_outlined),
+            label: const Text('교류전·리그'),
+          ),
           TextButton.icon(
             onPressed: () => _open(GroupFavoritesScreen(api: widget.api)),
             icon: const Icon(Icons.bookmark_border),

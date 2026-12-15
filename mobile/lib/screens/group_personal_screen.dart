@@ -5,6 +5,7 @@ import '../services/group_personal_api.dart';
 import '../services/recruitment_api.dart';
 import 'club_detail.dart';
 import 'club_finance_screen.dart';
+import 'group_competition_screen.dart';
 import 'group_widgets.dart';
 import 'recruitment_activity.dart';
 
@@ -130,6 +131,9 @@ class _GroupInboxScreenState extends State<GroupInboxScreen> {
       ('FINANCE', final int club, _) => ClubFinanceScreen(
         transport: widget.api.transport,
         clubId: club,
+      ),
+      ('COMPETITION', _, _) => GroupCompetitionScreen(
+        transport: widget.api.transport,
       ),
       (_, _, final int post) => RecruitmentActivityScreen(
         api: widget.api,
