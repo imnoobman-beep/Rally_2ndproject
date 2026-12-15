@@ -3,33 +3,25 @@ package com.rally.member.controller;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
-import org.springframework.web.bind.annotation.CrossOrigin;
-import org.springframework.web.bind.annotation.DeleteMapping;
-import org.springframework.web.bind.annotation.GetMapping;
-import org.springframework.web.bind.annotation.PathVariable;
-import org.springframework.web.bind.annotation.PostMapping;
-import org.springframework.web.bind.annotation.PutMapping;
-import org.springframework.web.bind.annotation.RequestBody;
-import org.springframework.web.bind.annotation.RequestMapping;
-import org.springframework.web.bind.annotation.RestController;
-import com.rally.member.dao.MemberDao;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.web.bind.annotation.*;
 import com.rally.member.dto.MemberDto;
+import com.rally.member.service.MemberService;
 
 @RestController
 @RequestMapping("/api/members")
 @CrossOrigin(origins = "*")
 public class MemberController {
 
-    private final MemberDao dao = new MemberDao();
+    @Autowired
+    private MemberService memberService;
 
-    // 1. 일반 로그인
+    // 1. 일반 로그인 (POST /api/members/login)
     @PostMapping("/login")
-    public Map<String, Object> login(@RequestBody Map<String, String> body) {
+    public Map<String, Object> login(@RequestBody Map<String, String> params) {
         Map<String, Object> res = new HashMap<>();
-        String id = body.getOrDefault("id", "").trim();
-        String pw = body.getOrDefault("pw", "").trim();
+        MemberDto user = memberService.login(params.get("id"), params.get("pw"));
 
-        MemberDto user = dao.login(id, pw);
         if (user != null) {
             res.put("success", true);
             res.put("user", user);
@@ -40,81 +32,59 @@ public class MemberController {
         return res;
     }
 
-    // 2. 회원가입
+    // 2. 회원가입 (POST /api/members/join)
     @PostMapping("/join")
     public Map<String, Object> join(@RequestBody MemberDto dto) {
         Map<String, Object> res = new HashMap<>();
-        if (dto.getId() == null || dto.getId().trim().isEmpty()) {
-            res.put("success", false);
-            res.put("message", "아이디를 입력하세요.");
-            return res;
+        boolean success = memberService.join(dto);
+        res.put("success", success);
+        if (!success) {
+            res.put("message", "회원가입에 실패했습니다. (중복된 아이디 등)");
         }
-        if (dao.findById(dto.getId().trim()) != null) {
-            res.put("success", false);
-            res.put("message", "이미 사용 중인 아이디입니다.");
-            return res;
-        }
-        if (dto.getPatternCode() == null) {
-            dto.setPatternCode("");
-        }
-        boolean ok = dao.joinMember(dto);
-        res.put("success", ok);
-        res.put("message", ok ? "회원가입이 완료되었습니다." : "회원가입에 실패했습니다.");
         return res;
     }
 
-    // 3. 관리자: 전체 회원 목록 조회
-    @GetMapping
-    public List<MemberDto> listMembers() {
-        return dao.getMemberList();
-    }
-
-    // 4. 관리자: 회원 권한 변경
-    @PutMapping("/{id}/role")
-    public Map<String, Object> updateRole(
-            @PathVariable("id") String id,
-            @RequestBody Map<String, String> body) {
-        Map<String, Object> res = new HashMap<>();
-        boolean ok = dao.updateRole(id, body.get("role"));
-        res.put("success", ok);
-        return res;
-    }
-
-    // 5. 관리자: 회원 삭제
-    @DeleteMapping("/{id}")
-    public Map<String, Object> deleteMember(@PathVariable("id") String id) {
-        Map<String, Object> res = new HashMap<>();
-        boolean ok = dao.deleteMember(id);
-        res.put("success", ok);
-        return res;
-    }
-
-    // 6. Tomcat 환경변수에 등록한 소셜 로그인 ID 3개 반환
-    @GetMapping("/oauth/keys")
-    public Map<String, String> getOAuthKeys() {
-        Map<String, String> keys = new HashMap<>();
-        keys.put("kakao", System.getenv("KAKAO_LOGIN_ID"));
-        keys.put("naver", System.getenv("NAVER_LOGIN_ID"));
-        keys.put("google", System.getenv("GOOGLE_LOGIN_ID"));
-        return keys;
-    }
-
-    // 7. 소셜 로그인 회원 조회 또는 자동 회원가입
+    // 3. 소셜 로그인 (POST /api/members/social)
     @PostMapping("/social")
-    public Map<String, Object> socialLogin(@RequestBody Map<String, String> body) {
+    public Map<String, Object> socialLogin(@RequestBody Map<String, String> params) {
         Map<String, Object> res = new HashMap<>();
-        MemberDto user = dao.findOrCreateSocialMember(
-            body.get("id"),
-            body.get("name"),
-            body.get("provider")
+        MemberDto user = memberService.socialLogin(
+            params.get("id"),
+            params.get("name"),
+            params.get("provider")
         );
         if (user != null) {
             res.put("success", true);
             res.put("user", user);
         } else {
             res.put("success", false);
-            res.put("message", "소셜 회원 처리 중 오류가 발생했습니다.");
+            res.put("message", "소셜 로그인에 실패했습니다.");
         }
+        return res;
+    }
+
+    // 4. 회원 목록 조회 (GET /api/members)
+    @GetMapping
+    public List<MemberDto> list() {
+        return memberService.getMemberList();
+    }
+
+    // 5. 관리자 권한 수정 (PUT /api/members/{id}/role)
+    @PutMapping("/{id}/role")
+    public Map<String, Object> admin(@PathVariable("id") String id,
+                                     @RequestBody Map<String, String> params) {
+        Map<String, Object> res = new HashMap<>();
+        boolean success = memberService.updateAdminRole(id, params.get("role"));
+        res.put("success", success);
+        return res;
+    }
+
+    // 6. 관리자 회원 삭제 (DELETE /api/members/{id})
+    @DeleteMapping("/{id}")
+    public Map<String, Object> delete(@PathVariable("id") String id) {
+        Map<String, Object> res = new HashMap<>();
+        boolean success = memberService.deleteMember(id);
+        res.put("success", success);
         return res;
     }
 }
