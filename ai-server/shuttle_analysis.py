@@ -90,6 +90,18 @@ for frame in tracking_data["frames"]:
 if height > width and config["mode"] == "doubles":
     shuttle_data["motionRecovered"] = sum(p.get("source") == "motion" for p in shuttle_positions.values())
     # 셔틀콕 JSON 저장
+if config["mode"] == "doubles":
+    from court_shuttle_filter import filter_court
+    with (result_dir / "tracking.json").open(encoding="utf-8") as source:
+        poses = json.load(source)
+    shuttle_data["courtFilter"] = filter_court(shuttle_data, poses, config["result_dir"])
+    print(shuttle_data["courtFilter"])
+    if shuttle_data["courtFilter"]["status"] == "filtered":
+        from shuttle_motion import recover
+        shuttle_data["motionRecovered"] = recover(
+            shuttle_data, config["video_path"], config["start"])
+        print("Motion recovered",shuttle_data["motionRecovered"])
+
 with open(shuttle_path, "w", encoding="utf-8") as f:
 
     json.dump(
