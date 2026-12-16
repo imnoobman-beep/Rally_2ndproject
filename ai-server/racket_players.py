@@ -3,12 +3,14 @@ import json
 import math
 from collections import Counter
 from pathlib import Path
+from contact_scale import player_scales
 
 
-def match_frame(boxes, raw, filtered):
+def match_frame(boxes, raw, filtered, scales=None):
     poses = {p["playerId"]: p for p in raw}
     options = []
     for box in boxes:
+        box.pop("wristDistanceRatio", None)
         box.update(playerId=None, reason="static" if box["static"] else "unmatched")
         if box["static"]:
             continue
@@ -16,9 +18,9 @@ def match_frame(boxes, raw, filtered):
         scores = []
         for p in filtered:
             pose = poses.get(p.get("originalId"))
-            if not pose or p.get("interpolated") or pose.get("poseInterpolated"):
+            if not pose or p.get("interpolated") or p.get("occlusionEstimated") or pose.get("poseInterpolated"):
                 continue
-            height = pose.get("boxHeight") or 0
+            height = (pose.get("boxHeight") or 0) if scales is None else scales.get(pose["playerId"], 0)
             if height <= 0 or math.hypot(r-x, b-y) > .65 * height:
                 continue
             distances = []
@@ -60,6 +62,7 @@ def associate(data, folder):
                 or start < t["startFrame"]
                 or start+len(data["frames"]) > t["startFrame"]+len(t["frames"])):
             raise ValueError("Tracking and racket video segments differ")
+    scales = player_scales(tracks[0]) if data["mode"] == "doubles" else None
     for i, frame in enumerate(data["frames"]):
         source = start+i
         if frame["frameIndex"] != i or frame["sourceFrame"] != source:
@@ -71,7 +74,8 @@ def associate(data, folder):
             if entry["frameIndex"] != index:
                 raise ValueError("Invalid tracking frame index")
             groups.append(entry["players"])
-        match_frame(frame["detections"], *groups)
+        scale = None if scales is None else scales[source-tracks[0]["startFrame"]]
+        match_frame(frame["detections"], *groups, scales=scale)
         for box in frame["detections"]:
             counts[box["reason"]] += 1
             if box["playerId"] is not None:

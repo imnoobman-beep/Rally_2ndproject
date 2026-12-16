@@ -88,58 +88,55 @@ angle_threshold = 40
 
 # 중복 타격 방지 프레임
 min_gap = 7
-for i in range(radius, len(frames) - radius):
+if doubles:
+    from flight_hits import detect_turns
+    hit_candidates = detect_turns(frames, contact, fps, shuttle_data["width"], unsupported)
 
-    window = frames[i - radius:i + radius + 1]
+else:
+    for i in range(radius, len(frames) - radius):
 
-    # 셔틀콕 누락 구간 제외
-    if not all(point["visible"] for point in window):
-        continue
+        window = frames[i - radius:i + radius + 1]
 
-    # 이전, 현재, 이후 좌표
-    a = np.array([
-        window[0]["x"],
-        window[0]["y"]
-    ])
-
-    b = np.array([
-        window[radius]["x"],
-        window[radius]["y"]
-    ])
-
-    c = np.array([
-        window[-1]["x"],
-        window[-1]["y"]
-    ])
-
-    # 이동 벡터 계산
-    u = b - a
-    v = c - b
-
-    # 미세한 좌표 흔들림 제외
-    if min(np.linalg.norm(u), np.linalg.norm(v)) < 10:
-        continue
-        # 외적 크기
-    cross = abs(u[0] * v[1] - u[1] * v[0])
-
-    # 내적
-    dot = np.dot(u, v)
-
-    # 방향 전환 각도 계산
-    angle = round(math.degrees(math.atan2(cross, dot)))
-
-    # 각도가 작은 경우 제외
-    if angle < angle_threshold:
-        continue
-    if doubles:
-        evidence = contact.find(i, frames)
-        if evidence is None:
-            unsupported.append(dict(frameIndex=i, angle=angle, timeMs=frames[i]["timeMs"]))
+        # 셔틀콕 누락 구간 제외
+        if not all(point["visible"] for point in window):
             continue
-        hitter = evidence["side"]
-        min_distance = evidence["racketDistanceRatio"]
-    else:
-            # 가장 가까운 손목 거리
+
+        # 이전, 현재, 이후 좌표
+        a = np.array([
+            window[0]["x"],
+            window[0]["y"]
+        ])
+
+        b = np.array([
+            window[radius]["x"],
+            window[radius]["y"]
+        ])
+
+        c = np.array([
+            window[-1]["x"],
+            window[-1]["y"]
+        ])
+
+        # 이동 벡터 계산
+        u = b - a
+        v = c - b
+
+        # 미세한 좌표 흔들림 제외
+        if min(np.linalg.norm(u), np.linalg.norm(v)) < 10:
+            continue
+            # 외적 크기
+        cross = abs(u[0] * v[1] - u[1] * v[0])
+
+        # 내적
+        dot = np.dot(u, v)
+
+        # 방향 전환 각도 계산
+        angle = round(math.degrees(math.atan2(cross, dot)))
+
+        # 각도가 작은 경우 제외
+        if angle < angle_threshold:
+            continue
+        # 가장 가까운 손목 거리
         min_distance = float("inf")
             # 선수별 손목 최소 거리
         player_distances = {
@@ -204,35 +201,33 @@ for i in range(radius, len(frames) - radius):
                     hitter = "far"
             # 타격 후보 생성
             # 타격 후보 생성
-    candidate = {
-        "frameIndex": i,
-        "timeMs": frames[i]["timeMs"],
-        "x": frames[i]["x"],
-        "y": frames[i]["y"],
-        "angle": angle,
-        "distance": round(min_distance, 3),
-        "hitter": hitter
-    }
+        candidate = {
+            "frameIndex": i,
+            "timeMs": frames[i]["timeMs"],
+            "x": frames[i]["x"],
+            "y": frames[i]["y"],
+            "angle": angle,
+            "distance": round(min_distance, 3),
+            "hitter": hitter
+        }
 
-    if doubles:
-        candidate.update(evidence)
 
-    # 중복 타격 검사
-    if hit_candidates:
+        # 중복 타격 검사
+        if hit_candidates:
 
-        previous = hit_candidates[-1]
+            previous = hit_candidates[-1]
 
-        gap = i - previous["frameIndex"]
+            gap = i - previous["frameIndex"]
 
-        if gap <= min_gap:
+            if gap <= min_gap:
 
-            # 방향 변화가 더 큰 후보 선택
-            if angle > previous["angle"]:
-                hit_candidates[-1] = candidate
+                # 방향 변화가 더 큰 후보 선택
+                if angle > previous["angle"]:
+                    hit_candidates[-1] = candidate
 
-            continue
+                continue
 
-    hit_candidates.append(candidate)
+        hit_candidates.append(candidate)
     # 신뢰도 검사를 통과한 타격
 valid_hits = []
 
@@ -351,6 +346,13 @@ def check_rallies(hits, gap):
     accepted = []
     review = []
     for group in groups:
+        if doubles and len(group) == 2:
+            from short_exchange import supported_pair
+            if supported_pair(group, frames, shuttle_data["width"], shuttle_data["height"], fps):
+                for hit in group:
+                    hit["validation"] = "short_exchange"
+                accepted.append(group)
+                continue
         direct = 0
         for hit in group:
             direct = 0 if hit.get("inferred") else direct + 1
@@ -362,6 +364,13 @@ def check_rallies(hits, gap):
     return accepted, review
 
 
+if doubles:
+    from flight_hits import resolve_overlap, frozen_returns
+    resolve_overlap(hit_candidates)
+    from overhead_return import overhead_returns
+    hit_candidates = overhead_returns(hit_candidates, frames, contact, fps,
+                                       shuttle_data["width"], shuttle_data["height"])
+    hit_candidates = frozen_returns(hit_candidates, frames, contact, fps, shuttle_data["width"])
 candidate_count = len(hit_candidates)
 rallies, review_groups = check_rallies(hit_candidates, rally_gap)
 hit_candidates = [hit for group in rallies for hit in group]
@@ -523,6 +532,8 @@ rally_data["reviewGroups"] = review_groups
 
 # 랠리 분석 결과 저장 경로
 if doubles:
+    rally_data["summary"]["estimatedContacts"] = sum(
+        bool(hit.get("estimatedContact")) for hit in hit_candidates)
     rally_data["unsupportedTurns"] = unsupported
     rally_data["summary"]["unsupportedTurnCount"] = len(unsupported)
     rally_data["mode"] = "doubles"
@@ -607,14 +618,8 @@ while True:
         y = hit["y"]
 
         # 타격 위치 표시
-        cv2.circle(
-            frame,
-            (x, y),
-            30,
-            (0, 0, 255),
-            3,
-            cv2.LINE_AA
-        )
+        if x is not None and y is not None:
+            cv2.circle(frame, (x, y), 30, (0, 0, 255), 3, cv2.LINE_AA)
 
         # 타격 선수
         hitter = hit["hitter"]
@@ -634,10 +639,14 @@ while True:
 
         # 타격 선수 표시
         text = f"HIT! #{hit_count} {hitter.upper()}"
+        if hit.get("estimatedContact"):
+            text += " EST"
         if doubles:
             text += f" ID {hit['playerId'] or '?'}"
                 # 추정된 타격 표시
-        if hit["inferred"]:
+        if hit.get("evidence") == "offscreenOverhead":
+            text += " OFFSCREEN"
+        elif hit["inferred"]:
             text += " *"
 
         # 검은색 테두리

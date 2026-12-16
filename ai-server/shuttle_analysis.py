@@ -51,6 +51,10 @@ with open(csv_path, "r", encoding="utf-8-sig") as f:
             }
 
 print("셔틀콕 좌표 개수 :", len(shuttle_positions))
+raw_positions = shuttle_positions
+if config["mode"] == "doubles" and height > width:
+    from portrait_motion import refine
+    shuttle_positions = refine(raw_positions, config, tracking_data)
 # 셔틀콕 분석 결과
 shuttle_data = {
     "videoName": video_name,
@@ -76,7 +80,15 @@ for frame in tracking_data["frames"]:
         "y": position["y"] if position else None
     }
 
+    if position and "source" in position:
+        frame_data["source"] = position["source"]
+    if index in raw_positions and (not position or position.get("source") == "motion"):
+        frame_data["rawX"] = raw_positions[index]["x"]
+        frame_data["rawY"] = raw_positions[index]["y"]
+        frame_data["rejection"] = "static_or_unsupported"
     shuttle_data["frames"].append(frame_data)
+if height > width and config["mode"] == "doubles":
+    shuttle_data["motionRecovered"] = sum(p.get("source") == "motion" for p in shuttle_positions.values())
     # 셔틀콕 JSON 저장
 with open(shuttle_path, "w", encoding="utf-8") as f:
 
@@ -165,7 +177,7 @@ while True:
             frame,
             (x, y),
             12,
-            (0, 255, 255),
+            (255, 255, 0) if shuttle.get("source") == "motion" else (0, 255, 255),
             2,
             cv2.LINE_AA
         )
