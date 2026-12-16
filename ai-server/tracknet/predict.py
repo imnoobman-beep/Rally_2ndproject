@@ -238,7 +238,40 @@ if __name__ == '__main__':
     if inpaintnet is not None:
         inpaintnet.eval()
         seq_len = inpaintnet_seq_len
-        tracknet_pred_dict['Inpaint_Mask'] = generate_inpaint_mask(tracknet_pred_dict, th_h=h*0.05)
+                # 기존 보정 대상 구간 생성
+        mask = generate_inpaint_mask(
+            tracknet_pred_dict,
+            th_h=h * 0.05
+        )
+
+        # 최대 보정 프레임 수
+        max_gap = 3
+
+        start = 0
+
+        while start < len(mask):
+
+            # 직접 검출된 프레임은 건너뛰기
+            if mask[start] == 0:
+                start += 1
+                continue
+
+            end = start
+
+            # 연속된 미검출 구간 길이 계산
+            while end < len(mask) and mask[end] == 1:
+                end += 1
+
+            # 3프레임을 초과하면 보정하지 않음
+            if end - start > max_gap:
+                mask[start:end] = [0] * (end - start)
+
+            start = end
+
+        tracknet_pred_dict['Inpaint_Mask'] = mask
+        print("전체 프레임:", len(mask))
+        print("보정 허용 프레임:", sum(mask))
+        print("보정 제한 프레임:", mask.count(0))
         inpaint_pred_dict = {'Frame':[], 'X':[], 'Y':[], 'Visibility':[]}
 
         if args.eval_mode == 'nonoverlap':
@@ -328,6 +361,18 @@ if __name__ == '__main__':
 
     # Write csv file
     pred_dict = inpaint_pred_dict if inpaintnet is not None else tracknet_pred_dict
+    if inpaintnet is not None:
+        raw_index = {
+            int(f): i
+            for i, f in enumerate(tracknet_pred_dict['Frame'])
+        }
+
+        for j, frame_no in enumerate(pred_dict['Frame']):
+            i = raw_index[int(frame_no)]
+
+            if not tracknet_pred_dict['Inpaint_Mask'][i]:
+                for key in ('X', 'Y', 'Visibility'):
+                    pred_dict[key][j] = tracknet_pred_dict[key][i]
     write_pred_csv(pred_dict, save_file=out_csv_file)
 
     # Write video with predicted coordinates

@@ -71,6 +71,11 @@ with open(tracking_path, "r", encoding="utf-8") as f:
     tracking_data = json.load(f)
 
 player_frames = tracking_data["frames"]
+doubles = config["mode"] == "doubles"
+if doubles:
+    from racket_contact import RacketContact
+    contact = RacketContact(result_dir, tracking_data, shuttle_data)
+    unsupported = []
 
 # 타격 후보 저장
 hit_candidates = []
@@ -126,71 +131,79 @@ for i in range(radius, len(frames) - radius):
     # 각도가 작은 경우 제외
     if angle < angle_threshold:
         continue
-        # 가장 가까운 손목 거리
-    min_distance = float("inf")
-        # 선수별 손목 최소 거리
-    player_distances = {
-        "near": float("inf"),
-        "far": float("inf")
-    }
+    if doubles:
+        evidence = contact.find(i, frames)
+        if evidence is None:
+            unsupported.append(dict(frameIndex=i, angle=angle, timeMs=frames[i]["timeMs"]))
+            continue
+        hitter = evidence["side"]
+        min_distance = evidence["racketDistanceRatio"]
+    else:
+            # 가장 가까운 손목 거리
+        min_distance = float("inf")
+            # 선수별 손목 최소 거리
+        player_distances = {
+            "near": float("inf"),
+            "far": float("inf")
+        }
 
-    # 현재 프레임 선수 검사
-    for player in player_frames[i]["players"]:
+        # 현재 프레임 선수 검사
+        for player in player_frames[i]["players"]:
 
-        box_height = max(player["boxHeight"], 1)
+            box_height = max(player["boxHeight"], 1)
 
-        # 양쪽 손목 검사
-        for key in ["leftWrist", "rightWrist"]:
+            # 양쪽 손목 검사
+            for key in ["leftWrist", "rightWrist"]:
 
-            wrist = player["joints"][key]
+                wrist = player["joints"][key]
 
-            # 인식 신뢰도가 낮으면 제외
-            if wrist["confidence"] < 0.35:
-                continue
+                # 인식 신뢰도가 낮으면 제외
+                if wrist["confidence"] < 0.35:
+                    continue
 
-            wrist_position = [
-                wrist["x"],
-                wrist["y"]
-            ]
+                wrist_position = [
+                    wrist["x"],
+                    wrist["y"]
+                ]
 
-            # 손목과 셔틀콕 거리
-            distance = math.dist(b, wrist_position)
+                # 손목과 셔틀콕 거리
+                distance = math.dist(b, wrist_position)
 
-            # 선수 크기 기준으로 거리 보정
-            ratio = distance / box_height
+                # 선수 크기 기준으로 거리 보정
+                ratio = distance / box_height
 
-            min_distance = min(min_distance, ratio)
-                        # 선수 위치 구분
-            side = player["side"]
+                min_distance = min(min_distance, ratio)
+                            # 선수 위치 구분
+                side = player["side"]
 
-            # 선수별 최소 손목 거리 저장
-            player_distances[side] = min(
-                player_distances[side],
-                ratio
-            )
+                # 선수별 최소 손목 거리 저장
+                player_distances[side] = min(
+                    player_distances[side],
+                    ratio
+                )
 
-    # 선수와 너무 멀리 떨어진 경우 제외
-    if min_distance > 1.0:
-        continue
-        # 선수별 거리 가져오기
-    near_distance = player_distances["near"]
-    far_distance = player_distances["far"]
+        # 선수와 너무 멀리 떨어진 경우 제외
+        if min_distance > 1.0:
+            continue
+            # 선수별 거리 가져오기
+        near_distance = player_distances["near"]
+        far_distance = player_distances["far"]
 
-    # 타격 선수 판별
-    hitter = "unknown"
+        # 타격 선수 판별
+        hitter = "unknown"
 
-    # 양쪽 선수 모두 비교 가능한 경우
-    if math.isfinite(near_distance) and math.isfinite(far_distance):
+        # 양쪽 선수 모두 비교 가능한 경우
+        if math.isfinite(near_distance) and math.isfinite(far_distance):
 
-        # 거리 차이가 충분한 경우
-        if abs(near_distance - far_distance) >= 0.15:
+            # 거리 차이가 충분한 경우
+            if abs(near_distance - far_distance) >= 0.15:
 
-            if near_distance < far_distance:
-                hitter = "near"
-            else:
-                hitter = "far"
-        # 타격 후보 생성
-        # 타격 후보 생성
+                if near_distance < far_distance:
+                    hitter = "near"
+                else:
+                    hitter = "far"
+            # 타격 후보 생성
+            # 타격 후보 생성
     candidate = {
         "frameIndex": i,
         "timeMs": frames[i]["timeMs"],
@@ -200,6 +213,9 @@ for i in range(radius, len(frames) - radius):
         "distance": round(min_distance, 3),
         "hitter": hitter
     }
+
+    if doubles:
+        candidate.update(evidence)
 
     # 중복 타격 검사
     if hit_candidates:
@@ -352,47 +368,11 @@ hit_candidates = [hit for group in rallies for hit in group]
 print("검증 전 후보 수", candidate_count)
 print("교대 검증 통과", len(hit_candidates))
 
-# 복식은 팀 판정 후 개인 ID를 별도로 추정한다.
-doubles = config["mode"] == "doubles"
-
-
-def identify_player(hit, players):
-    if hit["hitter"] == "unknown" or hit.get("inferred"):
-        return None
-
-    scores = {}
-    for player in players:
-        if player["side"] != hit["hitter"]:
-            continue
-        if player.get("poseInterpolated") or player["boxHeight"] <= 0:
-            return None
-
-        distances = []
-        for key in ("leftWrist", "rightWrist"):
-            wrist = player["joints"].get(key)
-            if wrist and wrist["confidence"] >= 0.35:
-                distance = math.hypot(hit["x"] - wrist["x"], hit["y"] - wrist["y"])
-                distances.append(distance / player["boxHeight"])
-
-        if not distances:
-            return None
-        scores[player["playerId"]] = min(distances)
-
-    if len(scores) != 2:
-        return None
-    first, second = sorted(scores, key=scores.get)
-    if scores[first] > 1.0 or scores[second] - scores[first] < 0.15:
-        return None
-    return first
-
-
 if doubles:
-    player_hits = {p["playerId"]: 0 for f in player_frames for p in f["players"]}
+    player_hits = {p["playerId"]: 0 for f in contact.filtered for p in f["players"]}
     unassigned = 0
     for hit in hit_candidates:
-        players = player_frames[hit["frameIndex"]]["players"]
-        pid = identify_player(hit, players)
-        hit["playerId"] = pid
+        pid = hit["playerId"]
         if pid is None:
             unassigned += 1
         else:
@@ -543,6 +523,8 @@ rally_data["reviewGroups"] = review_groups
 
 # 랠리 분석 결과 저장 경로
 if doubles:
+    rally_data["unsupportedTurns"] = unsupported
+    rally_data["summary"]["unsupportedTurnCount"] = len(unsupported)
     rally_data["mode"] = "doubles"
     rally_data["startFrame"] = tracking_data["startFrame"]
     rally_data["summary"]["playerHits"] = player_hits

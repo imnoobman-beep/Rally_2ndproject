@@ -51,7 +51,9 @@ def run():
             raise ValueError(f"{file}의 구간과 실행 옵션이 다릅니다.")
 
     clip = folder / f"{name}.mp4"
-    csv = folder / f"{name}_ball.csv"
+    cache = folder / "gap3_raw_v1"
+    cache.mkdir(exist_ok=True)
+    csv = cache / f"{name}_ball.csv"
     if not valid_csv(csv, total):
         make_clip(config["video_path"], clip, config["start"], total, data)
         subprocess.run([
@@ -60,12 +62,12 @@ def run():
             "--tracknet_file", "tracknet/ckpts/TrackNet_best.pt",
             "--inpaintnet_file", "tracknet/ckpts/InpaintNet_best.pt",
             "--batch_size", "1", "--large_video", "--max_sample_num", "100",
-            "--save_dir", str(folder)
+            "--save_dir", str(cache)
         ], cwd=base, check=True)
         if not valid_csv(csv, total):
             raise RuntimeError("TrackNet CSV 검증 실패")
 
-    for script in ("shuttle_analysis.py", "hit_analysis.py"):
+    for script in ("shuttle_analysis.py", "racket_analysis.py", "hit_analysis.py"):
         subprocess.run([sys.executable, "-u", script, *sys.argv[1:]],
                        cwd=base, check=True)
 

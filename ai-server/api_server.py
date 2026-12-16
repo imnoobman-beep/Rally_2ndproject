@@ -215,3 +215,32 @@ def get_result(video_id: UUID):
         "statistics": statistics,
         "rally": rally
     }
+from fastapi import UploadFile
+from fastapi.middleware.cors import CORSMiddleware
+from uuid import uuid4
+import shutil
+
+app.add_middleware(
+    CORSMiddleware,
+    allow_origin_regex=r"http://(localhost|127\.0\.0\.1)(:\d+)?",
+    allow_methods=["GET", "POST"],
+    allow_headers=["Content-Type"],
+)
+
+@app.post("/upload", status_code=202)
+def upload(file: UploadFile, background_tasks: BackgroundTasks):
+    suffix = Path(file.filename or "").suffix.lower()
+    if suffix not in {".mp4", ".mov", ".avi", ".mkv", ".webm", ".3gp"}:
+        raise HTTPException(415, "지원하지 않는 영상 형식입니다.")
+    if not file.size or file.size > 2 * 1024**3:
+        raise HTTPException(413, "2GB 이하의 비어 있지 않은 영상을 선택하세요.")
+    video_id = uuid4()
+    UPLOAD_DIR.mkdir(parents=True, exist_ok=True)
+    path = UPLOAD_DIR / f"{video_id}{suffix}"
+    try:
+        with path.open("xb") as output:
+            shutil.copyfileobj(file.file, output)
+        return analyze(AnalysisRequest(video_id=video_id), background_tasks)
+    except Exception:
+        path.unlink(missing_ok=True)
+        raise
