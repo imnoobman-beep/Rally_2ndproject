@@ -1,5 +1,6 @@
 import 'package:material_ui/material_ui.dart';
 
+import 'screens/group_tab.dart';
 import 'screens/match_tab.dart';
 import 'screens/login_screen.dart';
 import 'screens/admin_member_screen.dart';
@@ -185,28 +186,7 @@ class _RallyScreenState extends State<RallyScreen> {
           ),
         ];
       case 3:
-        return [
-          section('파트너 모집'),
-          tile(
-            '토요일 혼합복식 파트너 모집',
-            '랠리체육관 · 1명 모집',
-            Icons.group_add_outlined,
-            () => detail('파트너 모집', '토요일 오후 7시 · 혼합복식 파트너 1명 · 예시 모집 글'),
-          ),
-          section('주변 구장과 모임'),
-          tile(
-            '랠리체육관',
-            '실내 코트 4면',
-            Icons.place_outlined,
-            () => detail('랠리체육관', '실내 코트 4면 · 예시 구장'),
-          ),
-          tile(
-            '토요 배드민턴',
-            '정기 모임 · 12명',
-            Icons.groups_outlined,
-            () => detail('토요 배드민턴', '매주 토요일 오후 7시 · 예시 모임'),
-          ),
-        ];
+        return [const GroupTab(forest: forest, sand: sand)];
       default:
         return [
           tile(

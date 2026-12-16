@@ -1,0 +1,148 @@
+package com.rally.group.dao;
+
+import com.rally.group.dto.PartnerHome.Match;
+import com.rally.group.dto.RecruitmentDto;
+import com.rally.group.dto.RecruitmentDto.Lifecycle;
+import com.rally.group.security.GroupActor;
+import java.sql.PreparedStatement;
+import java.sql.Statement;
+import java.time.LocalDateTime;
+import java.time.ZoneOffset;
+import java.util.List;
+import java.util.Objects;
+import java.util.Optional;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.jdbc.core.RowMapper;
+import org.springframework.jdbc.support.GeneratedKeyHolder;
+import org.springframework.stereotype.Repository;
+
+@Repository
+public class RecruitmentDao {
+    private static final String COLUMNS = "p.*, o.actor AS author, cr.club_id, c.name AS club_name, r.event_id, "
+            + "COALESCE(r.deadline_utc, p.starts_at_utc) AS deadline, COALESCE(r.fee, 0) AS fee, "
+            + "COALESCE(r.game_format, '') AS game_format, COALESCE(r.court_status, '') AS court_status, r.minimum_players, "
+            + "COALESCE(r.lifecycle, 'ACTIVE') AS lifecycle, COALESCE(er.cancelled, FALSE) AS event_cancelled, "
+            + "(SELECT COUNT(*) FROM group_post_applicant a WHERE a.recruitment_id = p.id AND a.status = 'APPROVED') AS approved, "
+            + "(er.capacity IS NOT NULL AND er.capacity <= "
+            + "(SELECT COUNT(*) FROM group_event_participant ep WHERE ep.event_id = r.event_id)) AS event_full";
+    private static final String FROM = " FROM group_recruitment p LEFT JOIN group_recruitment_owner o ON o.recruitment_id = p.id "
+            + "LEFT JOIN group_club_recruitment cr ON cr.recruitment_id = p.id "
+            + "LEFT JOIN group_club c ON c.id = cr.club_id "
+            + "LEFT JOIN group_recruitment_rules r ON r.recruitment_id = p.id "
+            + "LEFT JOIN group_club_event_rules er ON er.event_id = r.event_id";
+    private static final String SELECT = "SELECT " + COLUMNS + FROM;
+    private static final String LIST_ORDER = " ORDER BY p.starts_at_utc, p.id DESC";
+    private static final RowMapper<RecruitmentDto> MAP = (row, index) -> {
+        String author = row.getString("author");
+        return new RecruitmentDto(row.getLong("id"), row.getString("title"),
+                RecruitmentDto.Type.valueOf(row.getString("recruitment_type")),
+                row.getObject("starts_at_utc", LocalDateTime.class).toInstant(ZoneOffset.UTC).toString(),
+                row.getObject("deadline", LocalDateTime.class).toInstant(ZoneOffset.UTC).toString(),
+                row.getString("location_name"), row.getInt("capacity"), row.getString("description"),
+                author == null ? null : GroupActor.publicLabel(author), row.getInt("approved"), row.getInt("fee"),
+                row.getObject("club_id", Long.class), row.getString("club_name"), row.getObject("event_id", Long.class),
+                Lifecycle.valueOf(row.getString("lifecycle")), row.getBoolean("event_cancelled"), row.getBoolean("event_full"),
+                row.getString("game_format"), row.getString("court_status"), row.getObject("minimum_players", Integer.class));
+    };
+
+    private final JdbcTemplate jdbc;
+
+    public RecruitmentDao(JdbcTemplate jdbc) {
+        this.jdbc = jdbc;
+    }
+
+    public List<RecruitmentDto> findAll() {
+        return jdbc.query(SELECT + " WHERE COALESCE(r.lifecycle, 'ACTIVE') <> 'DELETED'" + LIST_ORDER, MAP);
+    }
+
+    public List<RecruitmentDto> availablePartners(String actor) {
+        return jdbc.query(SELECT + " WHERE p.recruitment_type = 'PARTNER' AND o.actor <> ? "
+                + "AND COALESCE(r.lifecycle, 'ACTIVE') = 'ACTIVE' "
+                + "AND COALESCE(r.deadline_utc, p.starts_at_utc) > UTC_TIMESTAMP(3) "
+                + "AND NOT EXISTS (SELECT 1 FROM group_application a WHERE a.recruitment_id = p.id "
+                + "AND a.actor = ? AND a.status IN ('PENDING', 'APPROVED', 'REJECTED'))" + LIST_ORDER,
+                MAP, actor, actor);
+    }
+
+    public List<Match> partnerMatches(String actor) {
+        return jdbc.query("SELECT a.actor AS applicant_actor, " + COLUMNS + FROM
+                + " JOIN group_application a ON a.recruitment_id = p.id AND a.status = 'APPROVED' "
+                + "WHERE p.recruitment_type = 'PARTNER' AND o.actor IS NOT NULL AND (o.actor = ? OR a.actor = ?) "
+                + "AND COALESCE(r.lifecycle, 'ACTIVE') <> 'CANCELLED' ORDER BY p.starts_at_utc DESC, a.id DESC",
+                (row, index) -> new Match(MAP.mapRow(row, index), GroupActor.publicLabel(
+                        actor.equals(row.getString("author")) ? row.getString("applicant_actor") : row.getString("author"))),
+                actor, actor);
+    }
+
+    public List<RecruitmentDto> saved(String actor) {
+        return jdbc.query(SELECT + " JOIN group_saved_recruitment s ON s.recruitment_id = p.id AND s.actor = ? "
+                + "WHERE COALESCE(r.lifecycle, 'ACTIVE') <> 'DELETED'" + LIST_ORDER, MAP, actor);
+    }
+
+    public List<RecruitmentDto> findForClub(long clubId) {
+        return jdbc.query(SELECT + " WHERE cr.club_id = ? AND COALESCE(r.lifecycle, 'ACTIVE') <> 'DELETED'" + LIST_ORDER, MAP, clubId);
+    }
+
+    public Optional<RecruitmentDto> findById(long id) {
+        return jdbc.query(SELECT + " WHERE p.id = ?", MAP, id).stream().findFirst();
+    }
+
+    // Association is immutable. Read it before opening a transaction and lock the club before the post.
+    public Optional<Long> clubId(long id) {
+        return jdbc.query("SELECT club_id FROM group_club_recruitment WHERE recruitment_id = ?",
+                (row, index) -> row.getLong(1), id).stream().findFirst();
+    }
+
+    public boolean lock(long id) {
+        return !jdbc.query("SELECT id FROM group_recruitment WHERE id = ? FOR UPDATE",
+                (row, index) -> row.getLong(1), id).isEmpty();
+    }
+
+    public long insert(RecruitmentDto.CreateRequest data, LocalDateTime startsAt, LocalDateTime deadline) {
+        GeneratedKeyHolder keys = new GeneratedKeyHolder();
+        jdbc.update(connection -> {
+            PreparedStatement statement = connection.prepareStatement("INSERT INTO group_recruitment "
+                    + "(title, recruitment_type, starts_at_utc, location_name, capacity, description) VALUES (?, ?, ?, ?, ?, ?)",
+                    Statement.RETURN_GENERATED_KEYS);
+            statement.setString(1, data.title);
+            statement.setString(2, data.type.name());
+            statement.setObject(3, startsAt);
+            statement.setString(4, data.location);
+            statement.setInt(5, data.capacity);
+            statement.setString(6, data.description);
+            return statement;
+        }, keys);
+        long id = Objects.requireNonNull(keys.getKey()).longValue();
+        if (data.clubId != null) {
+            jdbc.update("INSERT INTO group_club_recruitment (recruitment_id, club_id) VALUES (?, ?)", id, data.clubId);
+        }
+        saveRules(id, data, deadline);
+        return id;
+    }
+
+    public void editText(long id, String title, String description) {
+        jdbc.update("UPDATE group_recruitment SET title = ?, description = ? WHERE id = ?", title, description, id);
+    }
+
+    public void editDetails(long id, RecruitmentDto.CreateRequest data, LocalDateTime startsAt, LocalDateTime deadline) {
+        jdbc.update("UPDATE group_recruitment SET title = ?, description = ?, starts_at_utc = ?, location_name = ?, capacity = ? WHERE id = ?",
+                data.title, data.description, startsAt, data.location, data.capacity, id);
+        saveRules(id, data, deadline);
+    }
+
+    private void saveRules(long id, RecruitmentDto.CreateRequest data, LocalDateTime deadline) {
+        jdbc.update("INSERT INTO group_recruitment_rules "
+                + "(recruitment_id, event_id, deadline_utc, fee, game_format, court_status, minimum_players) "
+                + "VALUES (?, ?, ?, ?, ?, ?, ?) AS new_rules ON DUPLICATE KEY UPDATE deadline_utc = new_rules.deadline_utc, "
+                + "fee = new_rules.fee, game_format = new_rules.game_format, court_status = new_rules.court_status, "
+                + "minimum_players = new_rules.minimum_players",
+                id, data.eventId, deadline, data.fee, data.format, data.courtStatus, data.minimum);
+    }
+
+    public void changeLifecycle(RecruitmentDto post, Lifecycle lifecycle) {
+        jdbc.update("INSERT INTO group_recruitment_rules (recruitment_id, deadline_utc, fee, lifecycle) "
+                + "VALUES (?, ?, ?, ?) AS new_rules ON DUPLICATE KEY UPDATE lifecycle = new_rules.lifecycle",
+                post.id, LocalDateTime.ofInstant(java.time.Instant.parse(post.deadline), ZoneOffset.UTC),
+                post.fee, lifecycle.name());
+    }
+}

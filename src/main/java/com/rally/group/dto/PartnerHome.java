@@ -1,0 +1,47 @@
+package com.rally.group.dto;
+
+import java.util.List;
+
+public final class PartnerHome {
+    public final Preference preference;
+    public final List<Suggestion> suggestions;
+    public final List<Match> matches;
+
+    public PartnerHome(Preference preference, List<Suggestion> suggestions, List<Match> matches) {
+        this.preference = preference;
+        this.suggestions = suggestions;
+        this.matches = matches;
+    }
+
+    public static class Preference {
+        public String location, format, period;
+
+        public Preference() {}
+
+        public Preference(String location, String format, String period) {
+            this.location = location;
+            this.format = format;
+            this.period = period;
+        }
+    }
+
+    public static class Suggestion {
+        public final RecruitmentDto post;
+        public final List<String> reasons;
+
+        public Suggestion(RecruitmentDto post, List<String> reasons) {
+            this.post = post;
+            this.reasons = reasons;
+        }
+    }
+
+    public static class Match {
+        public final RecruitmentDto post;
+        public final String partner;
+
+        public Match(RecruitmentDto post, String partner) {
+            this.post = post;
+            this.partner = partner;
+        }
+    }
+}

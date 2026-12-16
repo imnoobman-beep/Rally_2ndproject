@@ -1,0 +1,271 @@
+package com.rally.group.command;
+
+import com.rally.group.dao.ClubCommunityDao;
+import com.rally.group.dao.ClubDao;
+import com.rally.group.dao.GroupAlertDao;
+import com.rally.group.dao.RecruitmentApplicationDao;
+import com.rally.group.dao.RecruitmentDao;
+import com.rally.group.dto.ClubCommunity;
+import com.rally.group.dto.ClubCommunity.*;
+import com.rally.group.dto.ClubDto;
+import java.time.Instant;
+import java.time.LocalDateTime;
+import java.time.ZoneOffset;
+import java.time.temporal.ChronoUnit;
+import java.util.List;
+import java.util.Set;
+import org.springframework.beans.factory.annotation.Qualifier;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.support.TransactionTemplate;
+import static com.rally.group.command.GroupInput.*;
+
+@Service
+public class ClubCommunityCommand {
+    private final ClubDao clubs;
+    private final ClubCommunityDao community;
+    private final RecruitmentDao posts;
+    private final RecruitmentApplicationDao applications;
+    private final GroupAlertDao alerts;
+    private final TransactionTemplate transactions;
+
+    public ClubCommunityCommand(ClubDao clubs, ClubCommunityDao community, RecruitmentDao posts,
+            RecruitmentApplicationDao applications, GroupAlertDao alerts,
+            @Qualifier("groupTransactions") TransactionTemplate transactions) {
+        this.clubs = clubs;
+        this.community = community;
+        this.posts = posts;
+        this.applications = applications;
+        this.alerts = alerts;
+        this.transactions = transactions;
+    }
+
+    public List<ClubDto> mine(String actor, boolean applicationsOnly) {
+        return clubs.mine(actor, applicationsOnly);
+    }
+
+    public List<MyEvent> myEvents(String actor) {
+        return community.myEvents(actor);
+    }
+
+    public ClubDto save(Long id, String actor, ClubDto.Input input) {
+        input.name = text(input.name, "동호회 이름", 120, true);
+        input.region = text(input.region, "활동 지역", 120, true);
+        input.venue = text(input.venue, "주 이용 구장", 120, true);
+        input.schedule = text(input.schedule, "정기 모임 안내", 120, true);
+        input.description = text(input.description, "소개", 1000, false);
+        input.joinTerms = text(input.joinTerms, "가입 조건", 500, false);
+        input.weekdayMask = input.weekdayMask == null ? 0 : number(input.weekdayMask, 0, 127, "활동 요일");
+        input.activityPeriod = input.activityPeriod == null ? "" : input.activityPeriod;
+        if (!Set.of("", "MORNING", "AFTERNOON", "EVENING").contains(input.activityPeriod)) {
+            throw invalid("활동 시간대를 선택해 주세요.");
+        }
+        if (input.monthlyFee != null) number(input.monthlyFee, 0, 10_000_000, "월 회비");
+        return transactions.execute(transaction -> {
+            long clubId;
+            if (id == null) {
+                clubId = clubs.create(actor, input);
+            } else {
+                lockClub(id);
+                requireOwner(id, actor);
+                clubs.update(id, input);
+                clubId = id;
+            }
+            clubs.saveProfile(clubId, input);
+            return clubs.find(clubId, actor).orElseThrow();
+        });
+    }
+
+    public ClubCommunity view(long id, String actor) {
+        ClubDto club = clubs.find(id, actor).orElseThrow(() -> missing("동호회를 찾을 수 없습니다."));
+        Membership membership = club.membership;
+        boolean member = isMember(membership);
+        return new ClubCommunity(actor != null, membership,
+                membership == Membership.OWNER ? community.pending(id) : List.of(),
+                member ? community.members(id) : List.of(),
+                member ? community.notices(id) : List.of(),
+                member ? community.events(id, actor) : List.of());
+    }
+
+    public ClubCommunity join(long id, String actor) {
+        return change(id, actor, () -> {
+            if (status(id, actor) != Membership.PENDING) requestJoin(id, actor, null);
+        });
+    }
+
+    void requestJoin(long id, String actor, Long postId) {
+        Membership status = status(id, actor);
+        if (isMember(status) || status == Membership.PENDING) throw conflict("이미 가입했거나 처리 중인 가입 신청이 있습니다.");
+        community.join(id, actor, postId);
+        clubs.owner(id).ifPresent(owner -> alerts.send(owner, "CLUB", "새 동호회 가입 신청", id, postId));
+    }
+
+    public ClubCommunity leave(long id, String actor) {
+        return change(id, actor, () -> {
+            Membership status = status(id, actor);
+            if (status != Membership.PENDING && status != Membership.MEMBER) {
+                throw conflict("취소할 가입 신청이나 멤버십이 없습니다.");
+            }
+            community.leave(id, actor);
+        });
+    }
+
+    public ClubCommunity decide(long id, long memberId, String actor, boolean approve) {
+        return change(id, actor, () -> {
+            requireOwner(id, actor);
+            decideMembership(id, memberId, approve);
+        });
+    }
+
+    void decideMembership(long id, long memberId, boolean approve) {
+        String actor = community.pendingActor(id, memberId).orElseThrow(() -> conflict("처리할 수 있는 가입 신청이 없습니다."));
+        Long postId = community.source(memberId).orElse(null);
+        if (approve) {
+            community.source(memberId).flatMap(posts::findById).ifPresent(post -> {
+                if (!post.canApprove()) throw conflict("모집 기한이 지났거나 모집 인원이 찼습니다.");
+            });
+        }
+        if (!community.decide(id, memberId, approve ? Membership.MEMBER : Membership.REJECTED)) {
+            throw conflict("처리할 수 있는 가입 신청이 없습니다.");
+        }
+        alerts.send(actor, "CLUB", approve ? "동호회 가입 승인" : "동호회 가입 거절", id, postId);
+    }
+
+    public ClubCommunity addNotice(long id, String actor, String title, String body) {
+        return change(id, actor, () -> {
+            requireOwner(id, actor);
+            String topic = text(title, "제목", 120, true);
+            community.addNotice(id, topic, text(body, "내용", 1000, true));
+            alerts.notifyOthers(community.memberActors(id), actor, "CLUB", "새 공지 · " + topic, id, null);
+        });
+    }
+
+    public ClubCommunity addEvent(long id, String actor, EventInput input) {
+        return change(id, actor, () -> {
+            requireOwner(id, actor);
+            Instant startsAt = future(input.startsAt, "모임 일시");
+            Instant deadline = input.deadline == null ? startsAt : future(input.deadline, "신청 마감");
+            if (deadline.isAfter(startsAt)) throw invalid("신청 마감은 모임 시작 이전이어야 합니다.");
+            String title = text(input.title, "일정 제목", 120, true);
+            String venue = text(input.venue, "장소", 120, true);
+            EventType type = input.type == null ? EventType.REGULAR : input.type;
+            int capacity = number(input.capacity == null ? 999 : input.capacity, 1, 999, "참가 정원");
+            int fee = number(input.fee == null ? 0 : input.fee, 0, 10_000_000, "참가비");
+            int count = number(input.repeatCount == null ? 1 : input.repeatCount, 1, 12, "등록 회차");
+            int weeks = number(input.repeatEveryWeeks == null ? 1 : input.repeatEveryWeeks, 1, 4, "반복 간격");
+            int created = 0;
+            for (int index = 0; index < count; index++) {
+                long days = 7L * index * weeks;
+                Instant occurrence = startsAt.plus(days, ChronoUnit.DAYS);
+                Instant cutoff = deadline.plus(days, ChronoUnit.DAYS);
+                if (utc(occurrence).getYear() > 9999) throw invalid("반복 일정의 마지막 일시 범위를 확인해 주세요.");
+                var existing = community.scheduledOccurrence(id, title, venue, utc(occurrence));
+                if (existing.isPresent()) {
+                    Event event = existing.get();
+                    if (event.type != type || !cutoff.equals(Instant.parse(event.deadline))
+                            || !Integer.valueOf(capacity).equals(event.capacity) || event.fee != fee) {
+                        throw conflict("같은 제목과 장소로 시작 시간이 겹치는 일정이 있습니다.");
+                    }
+                    continue;
+                }
+                community.addEvent(id, title, utc(occurrence), venue, type, utc(cutoff), capacity, fee);
+                created++;
+            }
+            if (created > 0) alerts.notifyOthers(community.memberActors(id), actor, "EVENT",
+                    "모임 일정 등록 · " + title + (created > 1 ? " 외 " + (created - 1) + "회" : ""), id, null);
+        });
+    }
+
+    public ClubCommunity cancelEvent(long id, long eventId, String actor) {
+        return change(id, actor, () -> {
+            requireOwner(id, actor);
+            Event event = event(id, eventId, actor);
+            if (event.cancelled) return;
+            if (!Instant.parse(event.startsAt).isAfter(Instant.now())) throw conflict("이미 시작한 일정입니다.");
+            List<String> members = community.memberActors(id);
+            alerts.notifyOthers(members, actor, "EVENT_CANCELLED", "모임 일정 취소 · " + event.title, id, null);
+            if (event.guestRecruitmentId != null) {
+                var guests = applications.unresolvedActors(event.guestRecruitmentId, true);
+                guests.removeAll(members);
+                alerts.notifyOthers(guests, actor, "RECRUITMENT", "연결된 일정 취소 · " + event.title,
+                        id, event.guestRecruitmentId);
+            }
+            community.cancelEvent(event);
+            if (event.guestRecruitmentId != null) applications.cancelApplications(event.guestRecruitmentId, true);
+        });
+    }
+
+    public ClubCommunity attend(long id, long eventId, String actor, boolean attending) {
+        return change(id, actor, () -> {
+            if (!isMember(status(id, actor))) throw forbidden("동호회 회원만 참가 여부를 변경할 수 있습니다.");
+            Event event = event(id, eventId, actor);
+            if (event.cancelled || !Instant.parse(attending ? event.deadline : event.startsAt).isAfter(Instant.now())) {
+                throw conflict("참가를 변경할 수 없는 일정입니다.");
+            }
+            if (event.guest) throw conflict("게스트로 승인된 참가는 모집 글에서 관리해 주세요.");
+            if (event.attending == attending) return;
+            if (attending && event.capacity != null && event.attendees >= event.capacity) throw conflict("일정 정원이 찼습니다.");
+            community.setAttendance(eventId, actor, attending);
+        });
+    }
+
+    public List<CheckIn> checkIns(long id, long eventId, String actor) {
+        Event event = event(id, eventId, actor);
+        boolean owner = status(id, actor) == Membership.OWNER;
+        if (!owner && !event.attending) throw forbidden("참가자나 운영자만 출석 기록을 확인할 수 있습니다.");
+        return community.checkIns(eventId, actor, owner);
+    }
+
+    public List<CheckIn> checkIn(long id, long eventId, String actor, String key, CheckInStatus status) {
+        if (status == null) throw invalid("출석 상태를 선택해 주세요.");
+        return transactions.execute(transaction -> {
+            lockClub(id);
+            requireOwner(id, actor);
+            Event event = event(id, eventId, actor);
+            if (event.cancelled || Instant.parse(event.startsAt).isAfter(Instant.now())) {
+                throw conflict("진행 중이거나 종료된 일정에서 출석을 기록할 수 있습니다.");
+            }
+            String participant = community.checkInActor(eventId, key).orElseThrow(() -> missing("참가자를 찾을 수 없습니다."));
+            community.saveCheckIn(eventId, participant, status);
+            return community.checkIns(eventId, actor, true);
+        });
+    }
+
+    Event event(long clubId, long eventId, String actor) {
+        return community.event(clubId, eventId, actor).orElseThrow(() -> missing("모임 일정을 찾을 수 없습니다."));
+    }
+
+    void lockClub(long id) {
+        if (!clubs.lock(id)) throw missing("동호회를 찾을 수 없습니다.");
+    }
+
+    private ClubCommunity change(long id, String actor, Runnable action) {
+        return transactions.execute(transaction -> {
+            lockClub(id);
+            action.run();
+            return view(id, actor);
+        });
+    }
+
+    Membership status(long id, String actor) {
+        if (actor.equals(clubs.owner(id).orElse(null))) return Membership.OWNER;
+        return community.membership(id, actor);
+    }
+
+    static boolean isMember(Membership status) {
+        return status == Membership.OWNER || status == Membership.MEMBER;
+    }
+
+    boolean requireMember(long id, String actor) {
+        Membership membership = status(id, actor);
+        if (!isMember(membership)) throw forbidden("동호회 회원만 이용할 수 있습니다.");
+        return membership == Membership.OWNER;
+    }
+
+    void requireOwner(long id, String actor) {
+        if (!actor.equals(clubs.owner(id).orElse(null))) throw forbidden("동호회 운영자만 처리할 수 있습니다.");
+    }
+
+    private static LocalDateTime utc(Instant time) {
+        return LocalDateTime.ofInstant(time, ZoneOffset.UTC);
+    }
+}

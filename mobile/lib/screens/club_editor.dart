@@ -1,0 +1,293 @@
+import 'package:material_ui/material_ui.dart';
+
+import '../services/club_api.dart';
+import '../services/club_community_api.dart';
+import '../services/group_client.dart';
+import 'group_widgets.dart';
+
+enum ClubEntry { club, notice, event }
+
+class ClubEditor extends StatefulWidget {
+  const ClubEditor({
+    super.key,
+    required this.entry,
+    required this.save,
+    this.club,
+  });
+  final ClubEntry entry;
+  final Future<void> Function(Map<String, Object?>) save;
+  final Club? club;
+
+  @override
+  State<ClubEditor> createState() => _ClubEditorState();
+}
+
+class _ClubEditorState extends State<ClubEditor> {
+  final _formKey = GlobalKey<FormState>();
+  final _values = <String, Object?>{};
+  late int _weekdayMask = widget.club?.weekdayMask ?? 0;
+  late String _period = widget.club?.activityPeriod ?? '';
+  ClubEventType _eventType = ClubEventType.regular;
+  int _repeatCount = 1;
+  int _repeatEveryWeeks = 1;
+  DateTime? _startsAt, _deadline;
+  bool _saving = false;
+  String? _error;
+
+  Future<void> _pickDate({required bool deadline}) async {
+    final value = await selectGroupDate(
+      context,
+      deadline ? _deadline ?? _startsAt : _startsAt,
+    );
+    if (mounted && value != null) {
+      setState(() {
+        if (deadline) {
+          _deadline = value;
+        } else {
+          _startsAt = value;
+        }
+      });
+    }
+  }
+
+  Future<void> _submit() async {
+    if (_saving || !_formKey.currentState!.validate()) return;
+    if (widget.entry == ClubEntry.event) {
+      final now = DateTime.now();
+      final startsAt = _startsAt;
+      final deadline = _deadline ?? startsAt;
+      if (startsAt == null ||
+          !startsAt.isAfter(now) ||
+          deadline == null ||
+          !deadline.isAfter(now) ||
+          deadline.isAfter(startsAt)) {
+        setState(() => _error = '미래의 일정과 시작 시각 이전의 신청 마감을 선택해 주세요.');
+        return;
+      }
+      _values.addAll({
+        'startsAt': startsAt.toUtc().toIso8601String(),
+        'deadline': deadline.toUtc().toIso8601String(),
+        'type': _eventType.code,
+        'repeatCount': _repeatCount,
+        'repeatEveryWeeks': _repeatEveryWeeks,
+      });
+    }
+    if (widget.entry == ClubEntry.club) {
+      _values.addAll({'weekdayMask': _weekdayMask, 'activityPeriod': _period});
+    }
+    _formKey.currentState!.save();
+    setState(() {
+      _saving = true;
+      _error = null;
+    });
+    try {
+      await widget.save(_values);
+      if (mounted) Navigator.of(context).pop(true);
+    } on GroupRequestException catch (error) {
+      if (mounted) {
+        setState(() {
+          _saving = false;
+          _error = error.message;
+        });
+      }
+    }
+  }
+
+  Widget _field(
+    String name,
+    String label, {
+    String? initial,
+    int maxLength = 120,
+    bool optional = false,
+  }) => TextFormField(
+    initialValue: initial,
+    enabled: !_saving,
+    decoration: InputDecoration(labelText: label),
+    maxLength: maxLength,
+    maxLines: maxLength > 120 ? 3 : 1,
+    validator: (value) => !optional && (value?.trim().isEmpty ?? true)
+        ? '$label 항목을 입력해 주세요.'
+        : null,
+    onSaved: (value) => _values[name] = value?.trim(),
+  );
+
+  Widget _number(
+    String name,
+    String label, {
+    int? initial,
+    int min = 0,
+    int max = 10000000,
+    bool optional = false,
+  }) => TextFormField(
+    initialValue: initial?.toString(),
+    enabled: !_saving,
+    keyboardType: TextInputType.number,
+    decoration: InputDecoration(labelText: label),
+    validator: (value) {
+      final raw = value?.trim() ?? '';
+      if (optional && raw.isEmpty) return null;
+      final parsed = int.tryParse(raw);
+      return parsed == null || parsed < min || parsed > max
+          ? '$min~$max 사이의 값을 입력해 주세요.'
+          : null;
+    },
+    onSaved: (value) => _values[name] = int.tryParse(value?.trim() ?? ''),
+  );
+
+  @override
+  Widget build(BuildContext context) {
+    final club = widget.club;
+    final title = switch (widget.entry) {
+      ClubEntry.club => club == null ? '동호회 개설' : '동호회 정보 수정',
+      ClubEntry.notice => '공지 등록',
+      ClubEntry.event => '모임 일정 등록',
+    };
+    return Scaffold(
+      appBar: AppBar(title: Text(title)),
+      body: SafeArea(
+        child: Form(
+          key: _formKey,
+          child: ListView(
+            padding: const EdgeInsets.all(20),
+            children: [
+              if (widget.entry == ClubEntry.club) ...[
+                _field('name', '동호회 이름', initial: club?.name),
+                _field('region', '활동 지역', initial: club?.region),
+                _field('venue', '주 이용 구장', initial: club?.venue),
+                _field('schedule', '정기 모임 안내', initial: club?.schedule),
+                const Text('활동 요일'),
+                Wrap(
+                  spacing: 6,
+                  children: [
+                    for (final (index, weekday) in clubWeekdays.indexed)
+                      FilterChip(
+                        label: Text(weekday),
+                        selected: (_weekdayMask & (1 << index)) != 0,
+                        onSelected: _saving
+                            ? null
+                            : (_) => setState(() => _weekdayMask ^= 1 << index),
+                      ),
+                  ],
+                ),
+                DropdownButtonFormField<String>(
+                  initialValue: _period,
+                  decoration: const InputDecoration(labelText: '활동 시간대'),
+                  items: [
+                    for (final value in clubPeriods.entries)
+                      DropdownMenuItem(
+                        value: value.key,
+                        child: Text(value.key.isEmpty ? '미지정' : value.value),
+                      ),
+                  ],
+                  onChanged: _saving
+                      ? null
+                      : (value) => setState(() => _period = value!),
+                ),
+                _number(
+                  'monthlyFee',
+                  '월 회비 (원, 선택)',
+                  initial: club?.monthlyFee,
+                  optional: true,
+                ),
+                _field(
+                  'joinTerms',
+                  '가입 조건 (선택)',
+                  initial: club?.joinTerms,
+                  maxLength: 500,
+                  optional: true,
+                ),
+                _field(
+                  'description',
+                  '소개 (선택)',
+                  initial: club?.description,
+                  maxLength: 1000,
+                  optional: true,
+                ),
+              ] else
+                _field('title', '제목'),
+              if (widget.entry == ClubEntry.notice)
+                _field('body', '내용', maxLength: 1000),
+              if (widget.entry == ClubEntry.event) ...[
+                DropdownButtonFormField<ClubEventType>(
+                  initialValue: _eventType,
+                  decoration: const InputDecoration(labelText: '일정 유형'),
+                  items: [
+                    for (final type in ClubEventType.values)
+                      DropdownMenuItem(value: type, child: Text(type.label)),
+                  ],
+                  onChanged: _saving
+                      ? null
+                      : (value) => setState(() => _eventType = value!),
+                ),
+                _field('venue', '장소', initial: club?.venue),
+                OutlinedButton.icon(
+                  onPressed: _saving ? null : () => _pickDate(deadline: false),
+                  icon: const Icon(Icons.event),
+                  label: Text(
+                    _startsAt == null
+                        ? '일시 선택'
+                        : groupDate(context, _startsAt!),
+                  ),
+                ),
+                OutlinedButton.icon(
+                  onPressed: _saving ? null : () => _pickDate(deadline: true),
+                  icon: const Icon(Icons.schedule),
+                  label: Text(
+                    _deadline == null
+                        ? '신청 마감 선택 (기본값은 시작 시각)'
+                        : '마감 ${groupDate(context, _deadline!)}',
+                  ),
+                ),
+                _number(
+                  'capacity',
+                  '전체 정원 (게스트 포함)',
+                  initial: 12,
+                  min: 1,
+                  max: 999,
+                ),
+                _number('fee', '참가비 (원)', initial: 0),
+                DropdownButtonFormField<int>(
+                  initialValue: _repeatCount,
+                  decoration: const InputDecoration(labelText: '등록 회차'),
+                  items: [
+                    const DropdownMenuItem(value: 1, child: Text('한 번')),
+                    for (var count = 2; count <= 12; count++)
+                      DropdownMenuItem(value: count, child: Text('총 $count회')),
+                  ],
+                  onChanged: _saving
+                      ? null
+                      : (value) => setState(() => _repeatCount = value!),
+                ),
+                if (_repeatCount > 1)
+                  DropdownButtonFormField<int>(
+                    initialValue: _repeatEveryWeeks,
+                    decoration: const InputDecoration(labelText: '반복 간격'),
+                    items: [
+                      for (var weeks = 1; weeks <= 4; weeks++)
+                        DropdownMenuItem(
+                          value: weeks,
+                          child: Text('$weeks주마다'),
+                        ),
+                    ],
+                    onChanged: _saving
+                        ? null
+                        : (value) => setState(() => _repeatEveryWeeks = value!),
+                  ),
+              ],
+              if (_error case final error?)
+                Text(
+                  error,
+                  style: TextStyle(color: Theme.of(context).colorScheme.error),
+                ),
+              const SizedBox(height: 16),
+              FilledButton(
+                onPressed: _saving ? null : _submit,
+                child: Text(_saving ? '저장 중…' : '저장'),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
