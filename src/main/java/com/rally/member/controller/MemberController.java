@@ -16,6 +16,24 @@ public class MemberController {
     @Autowired
     private MemberService memberService;
 
+    private String readKey(String name) {
+        String value = System.getenv(name);
+        if (value == null || value.isBlank()) {
+            value = System.getProperty(name);
+        }
+        return value != null ? value.trim() : "";
+    }
+
+    // 0. 소셜 로그인 키 조회 (GET /api/members/oauth/keys)
+    @GetMapping("/oauth/keys")
+    public Map<String, String> oauthKeys() {
+        Map<String, String> keys = new HashMap<>();
+        keys.put("kakao", readKey("KAKAO_LOGIN_ID"));
+        keys.put("naver", readKey("NAVER_LOGIN_ID"));
+        keys.put("google", readKey("GOOGLE_LOGIN_ID"));
+        return keys;
+    }
+
     // 1. 일반 로그인 (POST /api/members/login)
     @PostMapping("/login")
     public Map<String, Object> login(@RequestBody Map<String, String> params) {
