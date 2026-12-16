@@ -1,4 +1,4 @@
-package com.rally.group.command;
+package com.rally.group.config;
 
 import javax.sql.DataSource;
 import org.springframework.context.annotation.Bean;

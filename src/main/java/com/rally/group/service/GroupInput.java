@@ -1,6 +1,6 @@
 package com.rally.group.service;
 
-import com.rally.group.command.GroupActionException;
+import com.rally.group.exception.GroupActionException;
 import java.time.Instant;
 import java.time.OffsetDateTime;
 import java.time.format.DateTimeParseException;

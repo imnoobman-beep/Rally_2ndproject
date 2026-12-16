@@ -1,6 +1,6 @@
 package com.rally.group.security;
 
-import com.rally.group.command.GroupActionException;
+import com.rally.group.exception.GroupActionException;
 import javax.servlet.http.HttpServletRequest;
 import java.security.Principal;
 import java.util.Set;

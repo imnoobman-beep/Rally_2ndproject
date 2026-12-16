@@ -1,7 +1,7 @@
 package com.rally.group.controller;
 
 import com.rally.group.service.ClubCommunityService;
-import com.rally.group.command.GroupActionException;
+import com.rally.group.exception.GroupActionException;
 import com.rally.group.dto.ClubCommunity;
 import com.rally.group.dto.ClubDto;
 import com.rally.group.security.GroupActor;
