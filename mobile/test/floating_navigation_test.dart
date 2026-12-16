@@ -25,11 +25,24 @@ void main() {
       }
 
       await tester.tap(find.byKey(const ValueKey('rally-nav-2')));
-      await tester.pumpAndSettle();
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 180));
+      expect(
+        find.byKey(const ValueKey('rally-shuttle-flight')),
+        findsOneWidget,
+      );
       expect(find.byType(AnalysisTab), findsOneWidget);
 
+      // A second selection during flight should redirect the shuttle.
       await tester.tap(find.byKey(const ValueKey('rally-nav-0')));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 180));
+      expect(
+        find.byKey(const ValueKey('rally-shuttle-flight')),
+        findsOneWidget,
+      );
       await tester.pumpAndSettle();
+      expect(find.byKey(const ValueKey('rally-shuttle-flight')), findsNothing);
       expect(find.byType(AnalysisTab), findsNothing);
       expect(tester.takeException(), isNull);
     });
