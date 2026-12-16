@@ -6,6 +6,7 @@ import 'package:rally_mobile/screens/analysis_tab.dart';
 import 'screens/group_tab.dart';
 import 'screens/match_tab.dart';
 import 'screens/login_screen.dart';
+import 'screens/splash_screen.dart';
 import 'screens/admin_member_screen.dart';
 import 'screens/mypage_tab.dart' show MyPageTab;
 import 'services/auth_service.dart';
@@ -36,7 +37,11 @@ class MyApp extends StatelessWidget {
       ],
       child: child ?? const SizedBox.shrink(),
     ),
-    home: LoginScreen(homeBuilder: (_) => const RallyScreen()),
+    // [앱 첫 실행] 2초 스플래시 화면 → 로그인 화면 → 기존 메인 화면.
+    // 로그아웃 시에는 기존처럼 로그인 화면으로 바로 돌아갑니다.
+    home: SplashScreen(
+      loginBuilder: (_) => LoginScreen(homeBuilder: (_) => const RallyScreen()),
+    ),
   );
 }
 
