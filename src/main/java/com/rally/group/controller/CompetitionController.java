@@ -1,6 +1,6 @@
 package com.rally.group.controller;
 
-import com.rally.group.command.CompetitionCommand;
+import com.rally.group.service.CompetitionService;
 import com.rally.group.dto.GroupCompetition.*;
 import com.rally.group.security.GroupActor;
 import java.util.List;
@@ -10,10 +10,10 @@ import org.springframework.web.bind.annotation.*;
 @RestController
 @RequestMapping("/api/groups/competitions")
 public class CompetitionController {
-    private final CompetitionCommand competitions;
+    private final CompetitionService competitions;
     private final GroupActor actors;
 
-    public CompetitionController(CompetitionCommand competitions, GroupActor actors) {
+    public CompetitionController(CompetitionService competitions, GroupActor actors) {
         this.competitions = competitions;
         this.actors = actors;
     }

@@ -1,4 +1,4 @@
-package com.rally.group.command;
+package com.rally.group.service;
 
 import com.rally.group.dao.GroupDao;
 import com.rally.group.dto.GroupDto;
@@ -6,10 +6,10 @@ import org.springframework.stereotype.Service;
 import java.util.List;
 
 @Service
-public class GroupCommand {
+public class GroupService {
     private final GroupDao dao;
 
-    public GroupCommand(GroupDao dao) {
+    public GroupService(GroupDao dao) {
         this.dao = dao;
     }
 

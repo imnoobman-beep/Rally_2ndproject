@@ -1,6 +1,6 @@
 package com.rally.group.controller;
 
-import com.rally.group.command.GroupPersonalCommand;
+import com.rally.group.service.GroupPersonalService;
 import com.rally.group.dao.GroupFavoriteDao.Target;
 import com.rally.group.dto.GroupPersonal.*;
 import com.rally.group.security.GroupActor;
@@ -12,10 +12,10 @@ import org.springframework.web.bind.annotation.*;
 @RestController
 @RequestMapping("/api/groups/mine")
 public class GroupPersonalController {
-    private final GroupPersonalCommand personal;
+    private final GroupPersonalService personal;
     private final GroupActor actors;
 
-    public GroupPersonalController(GroupPersonalCommand personal, GroupActor actors) {
+    public GroupPersonalController(GroupPersonalService personal, GroupActor actors) {
         this.personal = personal;
         this.actors = actors;
     }

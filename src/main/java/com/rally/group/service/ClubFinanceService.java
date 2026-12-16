@@ -1,4 +1,4 @@
-package com.rally.group.command;
+package com.rally.group.service;
 
 import com.rally.group.dao.ClubCommunityDao;
 import com.rally.group.dao.ClubDao;
@@ -19,19 +19,19 @@ import java.util.Map;
 import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.support.TransactionTemplate;
-import static com.rally.group.command.GroupInput.*;
+import static com.rally.group.service.GroupInput.*;
 
 @Service
-public class ClubFinanceCommand {
+public class ClubFinanceService {
     private static final ZoneId CLUB_ZONE = ZoneId.of("Asia/Seoul");
-    private final ClubCommunityCommand clubs;
+    private final ClubCommunityService clubs;
     private final ClubCommunityDao community;
     private final ClubDao directory;
     private final ClubFinanceDao finance;
     private final GroupAlertDao alerts;
     private final TransactionTemplate transactions;
 
-    public ClubFinanceCommand(ClubCommunityCommand clubs, ClubCommunityDao community, ClubDao directory,
+    public ClubFinanceService(ClubCommunityService clubs, ClubCommunityDao community, ClubDao directory,
             ClubFinanceDao finance, GroupAlertDao alerts, @Qualifier("groupTransactions") TransactionTemplate transactions) {
         this.clubs = clubs;
         this.community = community;
@@ -51,7 +51,7 @@ public class ClubFinanceCommand {
         boolean manager = club.membership == Membership.OWNER;
         // Former members and guests can still see their own issued charges.
         List<Charge> charges = finance.charges(clubId, actor, manager);
-        if (!ClubCommunityCommand.isMember(club.membership) && charges.isEmpty()) {
+        if (!ClubCommunityService.isMember(club.membership) && charges.isEmpty()) {
             throw forbidden("회비 또는 정산 내역을 조회할 권한이 없습니다.");
         }
         if (!manager) {

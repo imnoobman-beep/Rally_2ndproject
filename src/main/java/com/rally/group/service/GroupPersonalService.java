@@ -1,4 +1,4 @@
-package com.rally.group.command;
+package com.rally.group.service;
 
 import com.rally.group.dao.ClubDao;
 import com.rally.group.dao.GroupAlertDao;
@@ -9,16 +9,16 @@ import com.rally.group.dto.GroupPersonal.*;
 import com.rally.group.dto.RecruitmentDto.Lifecycle;
 import java.util.List;
 import org.springframework.stereotype.Service;
-import static com.rally.group.command.GroupInput.*;
+import static com.rally.group.service.GroupInput.*;
 
 @Service
-public class GroupPersonalCommand {
+public class GroupPersonalService {
     private final ClubDao clubs;
     private final RecruitmentDao posts;
     private final GroupFavoriteDao favorites;
     private final GroupAlertDao alerts;
 
-    public GroupPersonalCommand(ClubDao clubs, RecruitmentDao posts, GroupFavoriteDao favorites, GroupAlertDao alerts) {
+    public GroupPersonalService(ClubDao clubs, RecruitmentDao posts, GroupFavoriteDao favorites, GroupAlertDao alerts) {
         this.clubs = clubs;
         this.posts = posts;
         this.favorites = favorites;

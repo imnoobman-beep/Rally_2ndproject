@@ -1,4 +1,4 @@
-package com.rally.group.command;
+package com.rally.group.service;
 
 import com.rally.group.dao.ClubCommunityDao;
 import com.rally.group.dao.GroupAlertDao;
@@ -14,18 +14,18 @@ import java.time.Instant;
 import java.util.List;
 import java.util.stream.Collectors;
 import org.springframework.stereotype.Service;
-import static com.rally.group.command.GroupInput.*;
+import static com.rally.group.service.GroupInput.*;
 
 @Service
-public class RecruitmentApplicationCommand {
-    private final RecruitmentCommand posts;
+public class RecruitmentApplicationService {
+    private final RecruitmentService posts;
     private final RecruitmentApplicationDao applications;
-    private final ClubCommunityCommand clubs;
+    private final ClubCommunityService clubs;
     private final ClubCommunityDao community;
     private final GroupAlertDao alerts;
 
-    public RecruitmentApplicationCommand(RecruitmentCommand posts, RecruitmentApplicationDao applications,
-            ClubCommunityCommand clubs, ClubCommunityDao community, GroupAlertDao alerts) {
+    public RecruitmentApplicationService(RecruitmentService posts, RecruitmentApplicationDao applications,
+            ClubCommunityService clubs, ClubCommunityDao community, GroupAlertDao alerts) {
         this.posts = posts;
         this.applications = applications;
         this.clubs = clubs;
@@ -95,7 +95,7 @@ public class RecruitmentApplicationCommand {
     }
 
     private boolean eligibleForGuest(RecruitmentDto post, String actor) {
-        return post.eventId != null && !ClubCommunityCommand.isMember(clubs.status(post.clubId, actor))
+        return post.eventId != null && !ClubCommunityService.isMember(clubs.status(post.clubId, actor))
                 && !clubs.event(post.clubId, post.eventId, actor).attending;
     }
 
@@ -103,7 +103,7 @@ public class RecruitmentApplicationCommand {
         if (post.type == Type.GUEST) return eligibleForGuest(post, actor);
         if (post.type == Type.MEMBER) {
             Membership current = clubs.status(post.clubId, actor);
-            return !ClubCommunityCommand.isMember(current) && current != Membership.PENDING;
+            return !ClubCommunityService.isMember(current) && current != Membership.PENDING;
         }
         return true;
     }

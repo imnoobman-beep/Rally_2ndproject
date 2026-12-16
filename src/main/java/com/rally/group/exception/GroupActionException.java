@@ -1,4 +1,4 @@
-package com.rally.group.command;
+package com.rally.group.exception;
 
 import org.springframework.http.HttpStatus;
 
