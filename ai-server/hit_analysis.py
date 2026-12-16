@@ -346,6 +346,13 @@ def check_rallies(hits, gap):
     accepted = []
     review = []
     for group in groups:
+        if doubles and len(group) == 2:
+            from short_exchange import supported_pair
+            if supported_pair(group, frames, shuttle_data["width"], shuttle_data["height"], fps):
+                for hit in group:
+                    hit["validation"] = "short_exchange"
+                accepted.append(group)
+                continue
         direct = 0
         for hit in group:
             direct = 0 if hit.get("inferred") else direct + 1
@@ -358,11 +365,20 @@ def check_rallies(hits, gap):
 
 
 if doubles:
+<<<<<<< HEAD
+    from flight_hits import resolve_overlap, frozen_returns
+    resolve_overlap(hit_candidates)
+    from overhead_return import overhead_returns
+    hit_candidates = overhead_returns(hit_candidates, frames, contact, fps,
+                                       shuttle_data["width"], shuttle_data["height"])
+    hit_candidates = frozen_returns(hit_candidates, frames, contact, fps, shuttle_data["width"])
+=======
     from flight_hits import resolve_overlap
     resolve_overlap(hit_candidates)
     from overhead_return import overhead_returns
     hit_candidates = overhead_returns(hit_candidates, frames, contact, fps,
                                        shuttle_data["width"], shuttle_data["height"])
+>>>>>>> branch 'main' of https://github.com/imnoobman-beep/Rally_2dproject.git
 candidate_count = len(hit_candidates)
 rallies, review_groups = check_rallies(hit_candidates, rally_gap)
 hit_candidates = [hit for group in rallies for hit in group]

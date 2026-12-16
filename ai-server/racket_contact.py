@@ -1,6 +1,7 @@
 """Require spatial contact in the same image as the observed shuttle."""
 import json
 import math
+from contact_scale import player_scales
 
 
 class RacketContact:
@@ -20,7 +21,13 @@ class RacketContact:
                     or any(f["frameIndex"] != i for i, f in enumerate(data["frames"]))):
                 raise ValueError("Mismatched tracking, shuttle or racket segment")
         self.filtered = filtered["frames"]
-        self.raw = tracking["frames"]
+        self.scales = player_scales(tracking)
+        # Use the same scale for trajectory and overhead checks, without
+        # changing the detector boxes saved in tracking.json.
+        self.raw = [dict(f, players=[
+            dict(p, boxHeight=scale.get(p["playerId"], 0))
+            for p in f["players"]])
+            for f, scale in zip(tracking["frames"], self.scales)]
         self.boxes = rackets["frames"]
         self.radius = max(1, round(tracking["fps"] * .033))
 
@@ -38,9 +45,9 @@ class RacketContact:
                     continue
                 player = players[pid]
                 pose = poses.get(player.get("originalId"))
-                if not pose or player.get("interpolated") or pose.get("poseInterpolated"):
+                if not pose or player.get("interpolated") or player.get("occlusionEstimated") or pose.get("poseInterpolated"):
                     continue
-                height = pose.get("boxHeight") or 0
+                height = self.scales[j].get(pose["playerId"], 0)
                 if height <= 0 or player["side"] not in ("near", "far"):
                     continue
                 x, y = shuttle["x"], shuttle["y"]

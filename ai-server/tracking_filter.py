@@ -1,4 +1,5 @@
 import json
+import os
 import numpy as np
 from analysis_config import get_config
 
@@ -140,11 +141,18 @@ def interpolate_positions(coords, max_gap):
     return filled
 # 선수별 보간 기록
 interpolated = {}
+occlusions = {}
+use_occlusion = doubles and os.environ.get("RALLY_ESTIMATE_OCCLUSION") == "1"
 
 # 누락 좌표 보간 실행
 for side, coords in positions.items():
 
+    if use_occlusion:
+        from occlusion import bridge
+        occlusions[side] = bridge(coords, frames, side, fps, max_gap)
     filled = interpolate_positions(coords, max_gap)
+    if use_occlusion:
+        filled |= occlusions[side]
 
     interpolated[side] = filled
 
@@ -222,6 +230,8 @@ for frame in frames:
             "interpolated": bool(interpolated[side][index])
         }
 
+        if use_occlusion and occlusions[side][index]:
+            player_info["occlusionEstimated"] = True
         players.append(player_info)
 
     # 기존 선수 정보를 보정된 정보로 교체
@@ -235,6 +245,8 @@ tracking_data["filter"] = {
 }
 
 # 보정된 JSON 저장
+if doubles:
+    tracking_data["filter"]["occlusionEstimates"] = int(sum(m.sum() for m in occlusions.values()))
 with open(filtered_path, "w", encoding="utf-8") as f:
 
     json.dump(
