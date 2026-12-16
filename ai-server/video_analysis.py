@@ -322,6 +322,11 @@ for player_id, frames in player_data.items():
 if not np.isfinite(fps) or fps <= 0:
     raise RuntimeError("영상 FPS가 올바르지 않습니다.")
 
+if config["mode"] == "doubles":
+    from doubles_ids import assign_slots
+    player_data = assign_slots(player_data, player_side, fps)
+    player_side = {1: "near", 2: "near", 3: "far", 4: "far"}
+
 # 선수 트래킹 데이터
 tracking_data = {
     "videoName": video_name,
@@ -438,6 +443,8 @@ while not config["limit"] or frame_index < config["limit"]:
                     }
                 }
 
+                if config["mode"] == "doubles":
+                    player_info["trackerId"] = data["trackerId"]
                 # 현재 프레임에 선수 정보 추가
                 frame_data["players"].append(player_info)
 
