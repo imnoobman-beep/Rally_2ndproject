@@ -1,6 +1,6 @@
 package com.rally.group.controller;
 
-import com.rally.group.command.RecruitmentCommand;
+import com.rally.group.service.RecruitmentService;
 import com.rally.group.security.GroupActor;
 import javax.servlet.http.HttpServletRequest;
 import com.rally.group.dto.RecruitmentDto;
@@ -25,44 +25,44 @@ import org.springframework.web.bind.annotation.RestController;
 @RestController
 @RequestMapping("/api/groups/recruitments")
 public class RecruitmentController {
-    private final RecruitmentCommand command;
+    private final RecruitmentService service;
 
     private final GroupActor actors;
 
-    public RecruitmentController(RecruitmentCommand command, GroupActor actors) {
+    public RecruitmentController(RecruitmentService service, GroupActor actors) {
         this.actors = actors;
-        this.command = command;
+        this.service = service;
     }
 
     @GetMapping
     public List<RecruitmentDto> list() {
-        return command.list();
+        return service.list();
     }
 
     @GetMapping("/{id}")
     public ResponseEntity<RecruitmentDto> find(@PathVariable("id") long id) {
-        return ResponseEntity.of(command.find(id));
+        return ResponseEntity.of(service.find(id));
     }
 
     @PostMapping
     @ResponseStatus(HttpStatus.CREATED)
     public RecruitmentDto create(@RequestBody CreateRequest request, HttpServletRequest servletRequest) {
-        return command.create(request, actors.require(servletRequest));
+        return service.create(request, actors.require(servletRequest));
     }
 
     @PutMapping("/{id}")
     public RecruitmentDto edit(@PathVariable("id") long id, @RequestBody CreateRequest body, HttpServletRequest request) {
-        return command.edit(id, body, actors.require(request));
+        return service.edit(id, body, actors.require(request));
     }
 
     @PutMapping("/{id}/state")
     public RecruitmentDto state(@PathVariable("id") long id, @RequestBody ChangeState body, HttpServletRequest request) {
-        return command.changeState(id, body.lifecycle, actors.require(request));
+        return service.changeState(id, body.lifecycle, actors.require(request));
     }
 
     @DeleteMapping("/{id}")
     public RecruitmentDto delete(@PathVariable("id") long id, HttpServletRequest request) {
-        return command.changeState(id, Lifecycle.DELETED, actors.require(request));
+        return service.changeState(id, Lifecycle.DELETED, actors.require(request));
     }
 
     public static class ChangeState {

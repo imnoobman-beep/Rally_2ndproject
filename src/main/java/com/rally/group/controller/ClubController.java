@@ -1,6 +1,6 @@
 package com.rally.group.controller;
 
-import com.rally.group.command.ClubCommand;
+import com.rally.group.service.ClubService;
 import com.rally.group.dto.ClubDto;
 import com.rally.group.security.GroupActor;
 import java.util.List;
@@ -10,11 +10,11 @@ import org.springframework.web.bind.annotation.*;
 @RestController
 @RequestMapping("/api/groups/clubs")
 public class ClubController {
-    private final ClubCommand command;
+    private final ClubService service;
     private final GroupActor actors;
 
-    public ClubController(ClubCommand command, GroupActor actors) {
-        this.command = command;
+    public ClubController(ClubService service, GroupActor actors) {
+        this.service = service;
         this.actors = actors;
     }
 
@@ -26,11 +26,11 @@ public class ClubController {
             @RequestParam(name = "maxFee", required = false) Integer maxFee,
             @RequestParam(name = "recruiting", defaultValue = "false") boolean recruiting,
             @RequestParam(name = "sort", defaultValue = "") String sort, HttpServletRequest request) {
-        return command.search(actors.optional(request), name, region, day, period, maxFee, recruiting, sort);
+        return service.search(actors.optional(request), name, region, day, period, maxFee, recruiting, sort);
     }
 
     @GetMapping("/{id}")
     public ClubDto.Detail detail(@PathVariable("id") long id, HttpServletRequest request) {
-        return command.detail(id, actors.optional(request));
+        return service.detail(id, actors.optional(request));
     }
 }

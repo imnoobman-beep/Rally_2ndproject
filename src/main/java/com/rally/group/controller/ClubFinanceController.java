@@ -1,6 +1,6 @@
 package com.rally.group.controller;
 
-import com.rally.group.command.ClubFinanceCommand;
+import com.rally.group.service.ClubFinanceService;
 import com.rally.group.dto.ClubFinance;
 import com.rally.group.dto.ClubFinance.*;
 import com.rally.group.security.GroupActor;
@@ -11,10 +11,10 @@ import org.springframework.web.bind.annotation.*;
 @RestController
 @RequestMapping("/api/groups/clubs/{clubId}/finance")
 public class ClubFinanceController {
-    private final ClubFinanceCommand finance;
+    private final ClubFinanceService finance;
     private final GroupActor actors;
 
-    public ClubFinanceController(ClubFinanceCommand finance, GroupActor actors) {
+    public ClubFinanceController(ClubFinanceService finance, GroupActor actors) {
         this.finance = finance;
         this.actors = actors;
     }
