@@ -190,6 +190,7 @@ class _RallyScreenState extends State<RallyScreen> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
+      extendBody: true,
       appBar: AppBar(
         backgroundColor: cream,
         foregroundColor: forest,
@@ -232,73 +233,116 @@ class _RallyScreenState extends State<RallyScreen> {
           ),
         ],
       ),
-      body: Center(
-        child: ConstrainedBox(
-          constraints: const BoxConstraints(maxWidth: 560),
-          child: ListView(
-            key: ValueKey(tab),
-            padding: const EdgeInsets.fromLTRB(18, 8, 18, 24),
-            children: [
-              if (tab != 0)
-                Text(
-                  labels[tab],
-                  style: const TextStyle(
-                    color: forest,
-                    fontSize: 30,
-                    fontWeight: FontWeight.w900,
+      body: Builder(
+        builder: (context) => Center(
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 560),
+            child: ListView(
+              key: ValueKey(tab),
+              padding: EdgeInsets.fromLTRB(
+                18,
+                8,
+                18,
+                MediaQuery.paddingOf(context).bottom + 24,
+              ),
+              children: [
+                if (tab != 0)
+                  Text(
+                    labels[tab],
+                    style: const TextStyle(
+                      color: forest,
+                      fontSize: 30,
+                      fontWeight: FontWeight.w900,
+                    ),
                   ),
-                ),
-              if (tab != 0) const SizedBox(height: 14),
-              ...content(),
-            ],
+                if (tab != 0) const SizedBox(height: 14),
+                ...content(),
+              ],
+            ),
           ),
         ),
       ),
-      bottomNavigationBar: Material(
-        color: cream,
-        elevation: 8,
-        child: SafeArea(
-          top: false,
-          child: Row(
-            children: List.generate(
-              labels.length,
-              (index) => Expanded(
-                child: Semantics(
-                  selected: tab == index,
-                  button: true,
-                  child: InkWell(
-                    onTap: () => select(index),
-                    child: SizedBox(
-                      height: 78,
-                      child: Column(
-                        mainAxisAlignment: MainAxisAlignment.center,
-                        children: [
-                          if (index == 2)
-                            CircleAvatar(
-                              radius: 23,
-                              backgroundColor: lime,
-                              foregroundColor: forest,
-                              child: Icon(icons[index]),
-                            )
-                          else
-                            Icon(
-                              icons[index],
-                              color: tab == index ? forest : Colors.black54,
-                            ),
-                          const SizedBox(height: 4),
-                          FittedBox(
-                            child: Text(
-                              labels[index],
-                              style: TextStyle(
-                                fontSize: 11,
-                                color: forest,
-                                fontWeight: tab == index || index == 2
-                                    ? FontWeight.w800
-                                    : FontWeight.w500,
-                              ),
+      bottomNavigationBar: SafeArea(
+        top: false,
+        minimum: const EdgeInsets.fromLTRB(14, 0, 14, 12),
+        child: Center(
+          heightFactor: 1,
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 532),
+            child: Material(
+              key: const ValueKey('rally-floating-nav'),
+              color: forest,
+              elevation: 12,
+              shadowColor: const Color(0x660d3022),
+              borderRadius: BorderRadius.circular(30),
+              clipBehavior: Clip.antiAlias,
+              child: Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 5),
+                child: Row(
+                  children: List.generate(
+                    labels.length,
+                    (index) => Expanded(
+                      child: Semantics(
+                        selected: tab == index,
+                        button: true,
+                        child: InkWell(
+                          key: ValueKey('rally-nav-$index'),
+                          borderRadius: BorderRadius.circular(24),
+                          onTap: () => select(index),
+                          child: SizedBox(
+                            height: 66,
+                            child: Column(
+                              mainAxisAlignment: MainAxisAlignment.center,
+                              children: [
+                                AnimatedContainer(
+                                  duration: const Duration(milliseconds: 230),
+                                  curve: Curves.easeOutCubic,
+                                  width: 46,
+                                  height: 36,
+                                  decoration: BoxDecoration(
+                                    color: tab == index
+                                        ? lime
+                                        : index == 2
+                                        ? const Color(0x26d5f347)
+                                        : Colors.transparent,
+                                    borderRadius: BorderRadius.circular(18),
+                                  ),
+                                  alignment: Alignment.center,
+                                  child: AnimatedScale(
+                                    scale: tab == index ? 1.12 : 1,
+                                    duration: const Duration(milliseconds: 230),
+                                    curve: Curves.easeOutCubic,
+                                    child: Icon(
+                                      icons[index],
+                                      size: 23,
+                                      color: tab == index
+                                          ? forest
+                                          : index == 2
+                                          ? lime
+                                          : Colors.white70,
+                                    ),
+                                  ),
+                                ),
+                                const SizedBox(height: 4),
+                                FittedBox(
+                                  fit: BoxFit.scaleDown,
+                                  child: Text(
+                                    labels[index],
+                                    style: TextStyle(
+                                      fontSize: 11,
+                                      color: tab == index
+                                          ? lime
+                                          : Colors.white70,
+                                      fontWeight: tab == index
+                                          ? FontWeight.w800
+                                          : FontWeight.w500,
+                                    ),
+                                  ),
+                                ),
+                              ],
                             ),
                           ),
-                        ],
+                        ),
                       ),
                     ),
                   ),
