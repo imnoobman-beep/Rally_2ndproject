@@ -15,7 +15,7 @@ public class MemberController {
 
     @Autowired
     private MemberService memberService;
-
+    
     private String readKey(String name) {
         String value = System.getenv(name);
         if (value == null || value.isBlank()) {
@@ -61,6 +61,7 @@ public class MemberController {
         }
         return res;
     }
+    
 
     // 3. 소셜 로그인 (POST /api/members/social)
     @PostMapping("/social")

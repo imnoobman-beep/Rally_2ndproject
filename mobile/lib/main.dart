@@ -5,6 +5,7 @@ import 'screens/group_tab.dart';
 import 'screens/match_tab.dart';
 import 'screens/login_screen.dart';
 import 'screens/admin_member_screen.dart';
+import 'screens/mypage_tab.dart' show MyPageTab;
 import 'services/auth_service.dart';
 
 const forest = Color(0xff123e2c);
@@ -179,34 +180,10 @@ class _RallyScreenState extends State<RallyScreen> {
         return [const AnalysisTab(forest: forest, lime: lime, sand: sand)];
       case 3:
         return [const GroupTab(forest: forest, sand: sand)];
+      case 4:
+        return [const MyPageTab()];
       default:
-        return [
-          tile(
-            '랠리 플레이어',
-            '선호 종목 · 복식',
-            Icons.account_circle_outlined,
-            () => detail('내 프로필', '복식 · 랠리체육관 · 예시 프로필'),
-          ),
-          section('내 기록'),
-          tile(
-            '대회 참가 기록',
-            '구민 대회 · 복식 8강',
-            Icons.emoji_events_outlined,
-            () => detail('대회 참가 기록', '구민 대회 복식 8강 · 예시 기록'),
-          ),
-          tile(
-            '개인 기록',
-            '주말 연습 메모',
-            Icons.edit_note,
-            () => detail('주말 연습 메모', '타구 후 다음 공을 준비하는 동작을 영상으로 돌아보기.'),
-          ),
-          tile(
-            '내 사진과 영상',
-            '경기 하이라이트',
-            Icons.photo_library_outlined,
-            () => detail('내 사진과 영상', '미디어 저장은 Spring 연동 단계에서 제공됩니다.'),
-          ),
-        ];
+        return [];
     }
   }
 

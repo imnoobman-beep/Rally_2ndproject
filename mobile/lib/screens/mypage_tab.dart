@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:convert';
 import 'dart:io' as io;
 import 'dart:math' as math;
 import 'dart:typed_data';
@@ -10,6 +11,10 @@ import 'package:hive_flutter/hive_flutter.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:path_provider/path_provider.dart';
 import 'package:video_player/video_player.dart';
+import 'package:crypto/crypto.dart';
+
+import '../services/auth_service.dart';
+import '../services/mypage_member_api.dart';
 
 const _forest = Color(0xff123e2c);
 const _lime = Color(0xffd5f347);
@@ -55,11 +60,17 @@ void main() {
 
 typedef _Record = Map<String, dynamic>;
 
-Future<Box<dynamic>>? _store;
+Future<void>? _hiveInit;
 
-Future<Box<dynamic>> _openStore() async {
-  await Hive.initFlutter();
-  return Hive.openBox<dynamic>('rally_mypage_v1');
+Future<Box<dynamic>> _openStore(String memberId) async {
+  await (_hiveInit ??= Hive.initFlutter());
+  final key = memberId.isEmpty
+      ? 'demo'
+      : sha256.convert(utf8.encode(memberId)).toString();
+  final name = 'rally_mypage_v2_$key';
+  return Hive.isBoxOpen(name)
+      ? Hive.box<dynamic>(name)
+      : await Hive.openBox<dynamic>(name);
 }
 
 String _dateText(DateTime date) => date.toIso8601String().substring(0, 10);
@@ -82,6 +93,8 @@ class _MyPageTabState extends State<MyPageTab> with WidgetsBindingObserver {
   Box<dynamic>? _box;
   Object? _loadError;
   Timer? _timer;
+  String? _storeMemberId;
+  int _loadVersion = 0;
 
   @override
   void initState() {
@@ -92,16 +105,20 @@ class _MyPageTabState extends State<MyPageTab> with WidgetsBindingObserver {
   }
 
   Future<void> _load() async {
+    final memberId = AuthService.currentId;
+    final version = ++_loadVersion;
+    _storeMemberId = memberId;
     try {
-      final box = await (_store ??= _openStore());
-      if (mounted)
+      final box = await _openStore(memberId);
+      if (mounted && version == _loadVersion && memberId == AuthService.currentId) {
         setState(() {
           _box = box;
           _loadError = null;
         });
+      }
     } catch (error) {
-      _store = null;
-      if (mounted) setState(() => _loadError = error);
+      _hiveInit = null;
+      if (mounted && version == _loadVersion) setState(() => _loadError = error);
     }
   }
 
@@ -121,9 +138,14 @@ class _MyPageTabState extends State<MyPageTab> with WidgetsBindingObserver {
     super.dispose();
   }
 
-  _Record get _profile => Map<String, dynamic>.from(
-    _box!.get('profile', defaultValue: <String, dynamic>{}) as Map,
-  );
+  _Record get _profile {
+    final local = Map<String, dynamic>.from(
+      _box!.get('profile', defaultValue: <String, dynamic>{}) as Map,
+    );
+    final user = AuthService.currentUser;
+    if (user == null || AuthService.currentId.isEmpty) return local;
+    return {...local, ...MyPageMemberApi.profileFromUser(user)};
+  }
 
   List<_Record> _records(String key) {
     final rows = _box!.get(key, defaultValue: <dynamic>[]) as List;
@@ -152,6 +174,14 @@ class _MyPageTabState extends State<MyPageTab> with WidgetsBindingObserver {
 
   @override
   Widget build(BuildContext context) {
+    if (_storeMemberId != AuthService.currentId) {
+      _box = null;
+      _loadError = null;
+      _storeMemberId = AuthService.currentId;
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) _load();
+      });
+    }
     final box = _box;
     if (box == null) {
       return _loadError == null
@@ -173,14 +203,20 @@ class _MyPageTabState extends State<MyPageTab> with WidgetsBindingObserver {
       children: [
         _ProfileFlipCard(
           profile: profile,
-          nickname: _text(profile, 'nickname', '랠리 플레이어'),
+          nickname: _text(profile, 'nickname').isNotEmpty
+              ? _text(profile, 'nickname')
+              : _text(profile, 'name').isNotEmpty
+                  ? _text(profile, 'name')
+                  : '랠리 플레이어',
           intro: _text(profile, 'intro'),
         ),
         Align(
           alignment: Alignment.centerLeft,
           child: TextButton(
             style: TextButton.styleFrom(foregroundColor: _forest),
-            onPressed: () => _show(_ProfilePage(box: box, profile: profile)),
+            onPressed: () => _show(_ProfilePage(
+              box: box, profile: profile, memberId: AuthService.currentId,
+            )),
             child: const Text('프로필 관리'),
           ),
         ),
@@ -268,9 +304,31 @@ enum _RecordKind {
 }
 
 class _ProfilePage extends StatelessWidget {
-  const _ProfilePage({required this.box, required this.profile});
+  const _ProfilePage({required this.box, required this.profile, required this.memberId});
   final Box<dynamic> box;
   final _Record profile;
+  final String memberId;
+
+  Future<String?> _askPassword(BuildContext context) {
+    var password = '';
+    return showDialog<String>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: const Text('회원정보 변경 확인'),
+        content: TextField(
+          obscureText: true,
+          autofocus: true,
+          decoration: const InputDecoration(labelText: '현재 비밀번호'),
+          onChanged: (value) => password = value,
+          onSubmitted: (value) => Navigator.of(dialogContext).pop(value),
+        ),
+        actions: [
+          TextButton(onPressed: () => Navigator.of(dialogContext).pop(), child: const Text('취소')),
+          FilledButton(onPressed: () => Navigator.of(dialogContext).pop(password), child: const Text('확인')),
+        ],
+      ),
+    );
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -284,7 +342,7 @@ class _ProfilePage extends StatelessWidget {
       editAvatar: true,
       // 프로필 관리에 들어오면 사진과 기본 정보보다 먼저 급수 선택을 표시합니다.
       leadingFields: const [
-        _Field('localGrade', '지역 급수 (구)', options: _localProfileGrades),
+        _Field('localGrade', '지역 급수 (구)', options: _localProfileGrades, requiredValue: false),
         _Field(
           'nationalGrade',
           '전국 급수',
@@ -293,7 +351,11 @@ class _ProfilePage extends StatelessWidget {
         ),
       ],
       fields: const [
-        _Field('nickname', '닉네임', limit: 24),
+        _Field('name', '이름', limit: 50, requiredValue: false),
+        _Field('nickname', '닉네임', limit: 50, requiredValue: false),
+        _Field('email', '이메일', limit: 100, requiredValue: false, keyboard: TextInputType.emailAddress),
+        _Field('address', '주소', limit: 255, requiredValue: false),
+        _Field('interests', '관심 분야', limit: 255, requiredValue: false),
         _Field(
           'contact',
           '연락처',
@@ -301,7 +363,7 @@ class _ProfilePage extends StatelessWidget {
           keyboard: TextInputType.phone,
           limit: 25,
         ),
-        _Field('gender', '성별', options: ['여성', '남성', '기타', '선택 안 함']),
+        _Field('gender', '성별', options: ['여성', '남성', '기타', '선택 안 함'], requiredValue: false),
         _Field(
           'birthday',
           '생년월일',
@@ -309,14 +371,31 @@ class _ProfilePage extends StatelessWidget {
           birthday: true,
           requiredValue: false,
         ),
-        _Field('intro', '한 줄 소개', limit: 60, requiredValue: false),
+        _Field('intro', '한 줄 소개', limit: 2000, lines: 3, requiredValue: false),
       ],
-      save: (values) => box.put('profile', {
-        ...profile,
-        ...values,
-        // 이전 코드에서 grade를 읽어도 지역 급수를 볼 수 있게 합니다.
-        'grade': values['localGrade'],
-      }),
+      save: (values) async {
+        if (AuthService.currentId != memberId) {
+          throw const MyPageProfileException('회원이 변경되었습니다. 마이페이지를 다시 열어 주세요.');
+        }
+        if (memberId.isNotEmpty && MyPageMemberApi.hasChanges(profile, values)) {
+          if ((AuthService.currentUser?['provider'] ?? '').toString().toUpperCase() != 'LOCAL') {
+            throw const MyPageProfileException('소셜 회원의 DB 정보 변경은 아직 지원하지 않습니다.');
+          }
+          final password = await _askPassword(context);
+          if (password == null) throw const MyPageProfileCancelled();
+          await MyPageMemberApi.save(memberId, password, values, profile);
+        }
+        if (AuthService.currentId != memberId) {
+          throw const MyPageProfileException('회원이 변경되었습니다. 마이페이지를 다시 열어 주세요.');
+        }
+        // DB 기본 정보는 Hive에 중복 저장하지 않습니다.
+        await box.put('profile', {
+          for (final entry in values.entries)
+            if (memberId.isEmpty || !MyPageMemberApi.profileKeys.contains(entry.key))
+              entry.key: entry.value,
+          'grade': values['localGrade'],
+        });
+      },
     );
   }
 }
@@ -818,6 +897,10 @@ class _EntryFormState extends State<_EntryForm> {
     try {
       await widget.save(values);
       if (mounted) Navigator.of(context).pop();
+    } on MyPageProfileCancelled {
+      // 비밀번호 확인을 취소하면 입력한 내용을 유지합니다.
+    } on MyPageProfileException catch (error) {
+      if (mounted) _message(context, error.message);
     } catch (_) {
       if (mounted) _message(context, '기록을 저장하지 못했습니다.');
     } finally {
