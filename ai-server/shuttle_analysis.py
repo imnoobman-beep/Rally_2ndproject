@@ -9,7 +9,7 @@ config = get_config()
 
 # 영상 정보
 video_name = config["video_name"]
-result_dir = config["result_dir"]
+result_dir = config["tracking_dir"]
 
 # 선수 트래킹 데이터
 tracking_path = result_dir / "tracking_filtered.json"
