@@ -9,7 +9,8 @@ CREATE TABLE IF NOT EXISTS group_demo_seed_state (
 ) ENGINE=InnoDB DEFAULT CHARACTER SET utf8mb4;
 
 DELIMITER $$
-CREATE PROCEDURE IF NOT EXISTS rally_seed_group_demo_v1()
+DROP PROCEDURE IF EXISTS rally_seed_group_demo_v1$$
+CREATE PROCEDURE rally_seed_group_demo_v1()
 SQL SECURITY INVOKER
 seed: BEGIN
     DECLARE inserted_at DATETIME(3);
