@@ -233,7 +233,14 @@ if __name__ == '__main__':
             # Update buffer, keep last predictions for ensemble in next iteration
             y_pred_buffer = y_pred_buffer[-buffer_size:]
 
-    #assert video_len == len(tracknet_pred_dict['Frame']), 'Prediction length mismatch'
+    # Sliding windows can append a repeated index after the last real frame.
+    expected = dataset.video_len if large_video else len(frame_list)
+    ids = tracknet_pred_dict['Frame']
+    if len(ids) > expected:
+        if any(int(f) != i for i, f in enumerate(ids[:expected])):
+            raise ValueError('Discontinuous TrackNet frames')
+        for key, values in tracknet_pred_dict.items():
+            tracknet_pred_dict[key] = values[:expected]
     # Test on TrackNetV3 (TrackNet + InpaintNet)
     if inpaintnet is not None:
         inpaintnet.eval()
