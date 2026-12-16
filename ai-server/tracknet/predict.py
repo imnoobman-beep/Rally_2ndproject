@@ -233,7 +233,14 @@ if __name__ == '__main__':
             # Update buffer, keep last predictions for ensemble in next iteration
             y_pred_buffer = y_pred_buffer[-buffer_size:]
 
-    #assert video_len == len(tracknet_pred_dict['Frame']), 'Prediction length mismatch'
+    # Sliding windows can append a repeated index after the last real frame.
+    expected = dataset.video_len if large_video else len(frame_list)
+    ids = tracknet_pred_dict['Frame']
+    if len(ids) > expected:
+        if any(int(f) != i for i, f in enumerate(ids[:expected])):
+            raise ValueError('Discontinuous TrackNet frames')
+        for key, values in tracknet_pred_dict.items():
+            tracknet_pred_dict[key] = values[:expected]
     # Test on TrackNetV3 (TrackNet + InpaintNet)
     if inpaintnet is not None:
         inpaintnet.eval()
@@ -360,19 +367,17 @@ if __name__ == '__main__':
         
 
     # Write csv file
-    pred_dict = inpaint_pred_dict if inpaintnet is not None else tracknet_pred_dict
+    pred_dict = tracknet_pred_dict
     if inpaintnet is not None:
-        raw_index = {
-            int(f): i
-            for i, f in enumerate(tracknet_pred_dict['Frame'])
-        }
-
-        for j, frame_no in enumerate(pred_dict['Frame']):
-            i = raw_index[int(frame_no)]
-
-            if not tracknet_pred_dict['Inpaint_Mask'][i]:
+        # Use actual TrackNet frames; the ensemble can emit a padding frame.
+        fields = ('Frame', 'X', 'Y', 'Visibility')
+        pred_dict = {key: list(tracknet_pred_dict[key]) for key in fields}
+        filled = {int(f): j for j, f in enumerate(inpaint_pred_dict['Frame'])}
+        for i, frame_no in enumerate(pred_dict['Frame']):
+            j = filled.get(int(frame_no))
+            if j is not None and tracknet_pred_dict['Inpaint_Mask'][i]:
                 for key in ('X', 'Y', 'Visibility'):
-                    pred_dict[key][j] = tracknet_pred_dict[key][i]
+                    pred_dict[key][i] = inpaint_pred_dict[key][j]
     write_pred_csv(pred_dict, save_file=out_csv_file)
 
     # Write video with predicted coordinates

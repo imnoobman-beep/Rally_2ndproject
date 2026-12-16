@@ -18,10 +18,15 @@ import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.multipart.MultipartFile;
 import org.springframework.web.server.ResponseStatusException;
+import org.springframework.web.bind.annotation.CrossOrigin;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.rally.analysis.dto.AnalysisDto;
 import com.rally.analysis.service.AnalysisService;
+@CrossOrigin(originPatterns= {
+		"http://localhost:[*]",
+		"http://127.0.0.1:[*]"
+})
 
 @RestController
 @RequestMapping("/api/analyses")
