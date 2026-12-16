@@ -1,4 +1,4 @@
-package com.rally.group.command;
+package com.rally.group.service;
 
 import com.rally.group.dao.PartnerPreferenceDao;
 import com.rally.group.dao.RecruitmentDao;
@@ -16,15 +16,15 @@ import java.util.Locale;
 import java.util.Set;
 import java.util.stream.Collectors;
 import org.springframework.stereotype.Service;
-import static com.rally.group.command.GroupInput.*;
+import static com.rally.group.service.GroupInput.*;
 
 @Service
-public class PartnerCommand {
+public class PartnerService {
     private static final ZoneId CLUB_ZONE = ZoneId.of("Asia/Seoul");
     private final PartnerPreferenceDao preferences;
     private final RecruitmentDao posts;
 
-    public PartnerCommand(PartnerPreferenceDao preferences, RecruitmentDao posts) {
+    public PartnerService(PartnerPreferenceDao preferences, RecruitmentDao posts) {
         this.preferences = preferences;
         this.posts = posts;
     }

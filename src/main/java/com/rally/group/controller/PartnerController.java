@@ -1,6 +1,6 @@
 package com.rally.group.controller;
 
-import com.rally.group.command.PartnerCommand;
+import com.rally.group.service.PartnerService;
 import com.rally.group.dto.PartnerHome;
 import com.rally.group.dto.PartnerHome.Preference;
 import com.rally.group.security.GroupActor;
@@ -10,10 +10,10 @@ import org.springframework.web.bind.annotation.*;
 @RestController
 @RequestMapping("/api/groups/partners")
 public class PartnerController {
-    private final PartnerCommand partners;
+    private final PartnerService partners;
     private final GroupActor actors;
 
-    public PartnerController(PartnerCommand partners, GroupActor actors) {
+    public PartnerController(PartnerService partners, GroupActor actors) {
         this.partners = partners;
         this.actors = actors;
     }

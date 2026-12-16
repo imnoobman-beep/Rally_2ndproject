@@ -1,6 +1,6 @@
 package com.rally.group.controller;
 
-import com.rally.group.command.GroupActionException;
+import com.rally.group.exception.GroupActionException;
 import java.util.Map;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.ExceptionHandler;

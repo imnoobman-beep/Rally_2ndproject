@@ -1,4 +1,4 @@
-package com.rally.group.command;
+package com.rally.group.service;
 
 import com.rally.group.dao.ClubCommunityDao;
 import com.rally.group.dao.GroupAlertDao;
@@ -21,19 +21,19 @@ import java.util.function.Function;
 import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.support.TransactionTemplate;
-import static com.rally.group.command.GroupInput.*;
+import static com.rally.group.service.GroupInput.*;
 
 @Service
-public class RecruitmentCommand {
+public class RecruitmentService {
     private final RecruitmentDao posts;
     private final RecruitmentApplicationDao applications;
     private final ClubCommunityDao community;
-    private final ClubCommunityCommand clubs;
+    private final ClubCommunityService clubs;
     private final TransactionTemplate transactions;
     private final GroupAlertDao alerts;
 
-    public RecruitmentCommand(RecruitmentDao posts, RecruitmentApplicationDao applications, ClubCommunityDao community,
-            ClubCommunityCommand clubs, GroupAlertDao alerts, @Qualifier("groupTransactions") TransactionTemplate transactions) {
+    public RecruitmentService(RecruitmentDao posts, RecruitmentApplicationDao applications, ClubCommunityDao community,
+            ClubCommunityService clubs, GroupAlertDao alerts, @Qualifier("groupTransactions") TransactionTemplate transactions) {
         this.posts = posts;
         this.applications = applications;
         this.community = community;

@@ -1,4 +1,4 @@
-package com.rally.group.command;
+package com.rally.group.service;
 
 import com.rally.group.dao.ClubDao;
 import com.rally.group.dao.RecruitmentDao;
@@ -6,14 +6,14 @@ import com.rally.group.dto.ClubCommunity.Membership;
 import com.rally.group.dto.ClubDto;
 import java.util.List;
 import org.springframework.stereotype.Service;
-import static com.rally.group.command.GroupInput.*;
+import static com.rally.group.service.GroupInput.*;
 
 @Service
-public class ClubCommand {
+public class ClubService {
     private final ClubDao clubs;
     private final RecruitmentDao posts;
 
-    public ClubCommand(ClubDao clubs, RecruitmentDao posts) {
+    public ClubService(ClubDao clubs, RecruitmentDao posts) {
         this.clubs = clubs;
         this.posts = posts;
     }

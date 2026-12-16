@@ -1,15 +1,15 @@
 package com.rally;
 
-import com.rally.group.command.GroupCommand;
+import com.rally.group.service.GroupService;
 import org.springframework.stereotype.Controller;
 import org.springframework.ui.Model;
 import org.springframework.web.bind.annotation.GetMapping;
 
 @Controller
 public class ApiIndex {
-    private final GroupCommand groups;
+    private final GroupService groups;
 
-    public ApiIndex(GroupCommand groups) {
+    public ApiIndex(GroupService groups) {
         this.groups = groups;
     }
 

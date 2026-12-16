@@ -1,6 +1,6 @@
 package com.rally.group.controller;
 
-import com.rally.group.command.ClubBoardCommand;
+import com.rally.group.service.ClubBoardService;
 import com.rally.group.dto.ClubBoard.*;
 import com.rally.group.security.GroupActor;
 import java.util.List;
@@ -11,10 +11,10 @@ import org.springframework.web.bind.annotation.*;
 @RestController
 @RequestMapping("/api/groups/clubs/{clubId}/board")
 public class ClubBoardController {
-    private final ClubBoardCommand board;
+    private final ClubBoardService board;
     private final GroupActor actors;
 
-    public ClubBoardController(ClubBoardCommand board, GroupActor actors) {
+    public ClubBoardController(ClubBoardService board, GroupActor actors) {
         this.board = board;
         this.actors = actors;
     }
