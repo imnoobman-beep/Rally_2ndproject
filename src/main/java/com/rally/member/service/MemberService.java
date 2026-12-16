@@ -41,4 +41,5 @@ public class MemberService {
     public MemberDto socialLogin(String id, String name, String provider) {
         return memberDao.findOrCreateSocialMember(id, name, provider);
     }
+    
 }

@@ -1,52 +1,91 @@
 package com.rally.match.controller;
 
-import com.rally.match.command.MatchCommand;
-import com.rally.match.dto.MatchDto;
-import org.springframework.web.bind.annotation.*;
-
+import java.util.Collections;
 import java.util.List;
 import java.util.Map;
 
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.web.bind.annotation.CrossOrigin;
+import org.springframework.web.bind.annotation.DeleteMapping;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.PutMapping;
+import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
+import org.springframework.web.bind.annotation.RestController;
+
+import com.rally.match.dto.MatchDto;
+import com.rally.match.dto.VenueReviewDto;
+import com.rally.match.service.MatchService;
+
 @RestController
-@CrossOrigin(origins = "*")
 @RequestMapping("/api/matches")
+@CrossOrigin(origins = "*")
 public class MatchController {
-    private final MatchCommand command;
 
-    public MatchController(MatchCommand command) {
-        this.command = command;
-    }
+    @Autowired
+    private MatchService matchService;
 
-    // 1. 경기 목록 조회: GET /api/matches
     @GetMapping
-    public List<MatchDto> list() {
-        return command.list();
+    public List<MatchDto> listMatches(@RequestParam(value = "memberId", defaultValue = "test") String memberId) {
+        return matchService.getMatches(memberId);
     }
 
-    // 2. 새 경기 등록: POST /api/matches
     @PostMapping
-    public Map<String, Object> create(@RequestBody MatchDto dto) {
-        boolean ok = command.create(dto);
-        return Map.of("success", ok);
+    public Map<String, Object> createMatch(@RequestBody MatchDto dto) {
+        matchService.createMatch(dto);
+        return Collections.singletonMap("ok", true);
     }
 
-    // 3. 경기 결과(스코어) 완료 처리: PUT /api/matches/{id}/result
     @PutMapping("/{id}/result")
-    public Map<String, Object> finish(@PathVariable Long id, @RequestBody MatchDto dto) {
-        boolean ok = command.finish(id, dto.getMyScore(), dto.getOpponentScore());
-        return Map.of("success", ok);
+    public Map<String, Object> completeMatch(@PathVariable("id") Long id, @RequestBody Map<String, Integer> body) {
+        int myScore = body.containsKey("myScore") ? body.get("myScore") : 0;
+        int opponentScore = body.containsKey("opponentScore") ? body.get("opponentScore") : 0;
+        matchService.completeMatch(id, myScore, opponentScore);
+        return Collections.singletonMap("ok", true);
     }
 
-    // 4. 경기 삭제: DELETE /api/matches/{id}
     @DeleteMapping("/{id}")
-    public Map<String, Object> delete(@PathVariable Long id) {
-        boolean ok = command.delete(id);
-        return Map.of("success", ok);
+    public Map<String, Object> deleteMatch(@PathVariable("id") Long id) {
+        matchService.deleteMatch(id);
+        return Collections.singletonMap("ok", true);
     }
 
-    // 5. 장소 검색(카카오 지도 API): GET /api/matches/places?query=체육관
-    @GetMapping(value = "/places", produces = "application/json; charset=UTF-8")
-    public String searchPlaces(@RequestParam("query") String query) {
-        return command.searchPlaces(query);
+    @PostMapping("/{id}/join")
+    public Map<String, Object> joinMatch(
+            @PathVariable("id") Long id,
+            @RequestParam(value = "memberId", defaultValue = "test") String memberId) {
+        matchService.joinMatch(id, memberId);
+        return Collections.singletonMap("ok", true);
+    }
+
+    @DeleteMapping("/{id}/join")
+    public Map<String, Object> cancelJoin(
+            @PathVariable("id") Long id,
+            @RequestParam(value = "memberId", defaultValue = "test") String memberId) {
+        matchService.cancelJoin(id, memberId);
+        return Collections.singletonMap("ok", true);
+    }
+
+    @GetMapping("/places")
+    @SuppressWarnings("rawtypes")
+    public List searchPlaces(
+            @RequestParam(value = "query", defaultValue = "배드민턴") String query,
+            @RequestParam(value = "venueType", defaultValue = "전체") String venueType) {
+        return matchService.searchPlaces(query, venueType);
+    }
+
+    @GetMapping("/reviews")
+    public List<VenueReviewDto> getVenueReviews(
+            @RequestParam(value = "venueType", defaultValue = "전체") String venueType,
+            @RequestParam(value = "keyword", defaultValue = "") String keyword) {
+        return matchService.getVenueReviews(venueType, keyword);
+    }
+
+    @PostMapping("/{id}/reviews")
+    public Map<String, Object> submitReview(@PathVariable("id") Long id, @RequestBody VenueReviewDto review) {
+        return matchService.submitReview(id, review);
     }
 }

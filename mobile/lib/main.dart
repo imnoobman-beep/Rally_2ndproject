@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:material_ui/material_ui.dart';
 import 'package:rally_mobile/screens/analysis_tab.dart';
 
@@ -5,6 +7,7 @@ import 'screens/group_tab.dart';
 import 'screens/match_tab.dart';
 import 'screens/login_screen.dart';
 import 'screens/admin_member_screen.dart';
+import 'screens/mypage_tab.dart' show MyPageTab;
 import 'services/auth_service.dart';
 
 const forest = Color(0xff123e2c);
@@ -44,7 +47,8 @@ class RallyScreen extends StatefulWidget {
   State<RallyScreen> createState() => _RallyScreenState();
 }
 
-class _RallyScreenState extends State<RallyScreen> {
+class _RallyScreenState extends State<RallyScreen>
+    with SingleTickerProviderStateMixin {
   static const labels = ['홈', '경기', '영상분석', '모임', '마이페이지'];
   static const icons = [
     Icons.home_outlined,
@@ -55,7 +59,44 @@ class _RallyScreenState extends State<RallyScreen> {
   ];
   int tab = 0;
 
-  void select(int value) => setState(() => tab = value);
+  late final AnimationController _shuttleFlight = AnimationController(
+    vsync: this,
+    duration: const Duration(milliseconds: 720),
+    value: 1,
+  );
+  double _flightFrom = 0;
+  double _flightFromLift = 0;
+  int _flightTo = 0;
+
+  void select(int value) {
+    if (value == tab) return;
+    // Restart from the shuttle's current position on fast consecutive taps.
+    final airborne = _shuttleFlight.isAnimating;
+    final previous = _ShuttleFlightPainter.flightPosition(
+      _flightFrom,
+      _flightFromLift,
+      _flightTo,
+      _shuttleFlight.value,
+    );
+    _flightFrom = airborne ? previous.dx : tab.toDouble();
+    _flightFromLift = airborne ? previous.dy : 0;
+    _flightTo = value;
+    setState(() => tab = value);
+    if (MediaQuery.disableAnimationsOf(context)) {
+      _shuttleFlight.value = 1;
+      return;
+    }
+    _shuttleFlight.duration = Duration(
+      milliseconds: (550 + 55 * (value - _flightFrom).abs()).round(),
+    );
+    _shuttleFlight.forward(from: 0);
+  }
+
+  @override
+  void dispose() {
+    _shuttleFlight.dispose();
+    super.dispose();
+  }
 
   void detail(String title, String message) {
     showModalBottomSheet<void>(
@@ -179,40 +220,17 @@ class _RallyScreenState extends State<RallyScreen> {
         return [const AnalysisTab(forest: forest, lime: lime, sand: sand)];
       case 3:
         return [const GroupTab(forest: forest, sand: sand)];
+      case 4:
+        return [const MyPageTab()];
       default:
-        return [
-          tile(
-            '랠리 플레이어',
-            '선호 종목 · 복식',
-            Icons.account_circle_outlined,
-            () => detail('내 프로필', '복식 · 랠리체육관 · 예시 프로필'),
-          ),
-          section('내 기록'),
-          tile(
-            '대회 참가 기록',
-            '구민 대회 · 복식 8강',
-            Icons.emoji_events_outlined,
-            () => detail('대회 참가 기록', '구민 대회 복식 8강 · 예시 기록'),
-          ),
-          tile(
-            '개인 기록',
-            '주말 연습 메모',
-            Icons.edit_note,
-            () => detail('주말 연습 메모', '타구 후 다음 공을 준비하는 동작을 영상으로 돌아보기.'),
-          ),
-          tile(
-            '내 사진과 영상',
-            '경기 하이라이트',
-            Icons.photo_library_outlined,
-            () => detail('내 사진과 영상', '미디어 저장은 Spring 연동 단계에서 제공됩니다.'),
-          ),
-        ];
+        return [];
     }
   }
 
   @override
   Widget build(BuildContext context) {
     return Scaffold(
+      extendBody: true,
       appBar: AppBar(
         backgroundColor: cream,
         foregroundColor: forest,
@@ -255,82 +273,304 @@ class _RallyScreenState extends State<RallyScreen> {
           ),
         ],
       ),
-      body: Center(
-        child: ConstrainedBox(
-          constraints: const BoxConstraints(maxWidth: 560),
-          child: ListView(
-            key: ValueKey(tab),
-            padding: const EdgeInsets.fromLTRB(18, 8, 18, 24),
-            children: [
-              if (tab != 0)
-                Text(
-                  labels[tab],
-                  style: const TextStyle(
-                    color: forest,
-                    fontSize: 30,
-                    fontWeight: FontWeight.w900,
+      body: Builder(
+        builder: (context) => Center(
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 560),
+            child: ListView(
+              key: ValueKey(tab),
+              padding: EdgeInsets.fromLTRB(
+                18,
+                8,
+                18,
+                MediaQuery.paddingOf(context).bottom + 24,
+              ),
+              children: [
+                if (tab != 0)
+                  Text(
+                    labels[tab],
+                    style: const TextStyle(
+                      color: forest,
+                      fontSize: 30,
+                      fontWeight: FontWeight.w900,
+                    ),
                   ),
-                ),
-              if (tab != 0) const SizedBox(height: 14),
-              ...content(),
-            ],
+                if (tab != 0) const SizedBox(height: 14),
+                ...content(),
+              ],
+            ),
           ),
         ),
       ),
-      bottomNavigationBar: Material(
-        color: cream,
-        elevation: 8,
-        child: SafeArea(
-          top: false,
-          child: Row(
-            children: List.generate(
-              labels.length,
-              (index) => Expanded(
-                child: Semantics(
-                  selected: tab == index,
-                  button: true,
-                  child: InkWell(
-                    onTap: () => select(index),
-                    child: SizedBox(
-                      height: 78,
-                      child: Column(
-                        mainAxisAlignment: MainAxisAlignment.center,
-                        children: [
-                          if (index == 2)
-                            CircleAvatar(
-                              radius: 23,
-                              backgroundColor: lime,
-                              foregroundColor: forest,
-                              child: Icon(icons[index]),
-                            )
-                          else
-                            Icon(
-                              icons[index],
-                              color: tab == index ? forest : Colors.black54,
-                            ),
-                          const SizedBox(height: 4),
-                          FittedBox(
-                            child: Text(
-                              labels[index],
-                              style: TextStyle(
-                                fontSize: 11,
-                                color: forest,
-                                fontWeight: tab == index || index == 2
-                                    ? FontWeight.w800
-                                    : FontWeight.w500,
+      bottomNavigationBar: SafeArea(
+        top: false,
+        minimum: const EdgeInsets.fromLTRB(14, 0, 14, 12),
+        child: Center(
+          heightFactor: 1,
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 532),
+            child: Stack(
+              clipBehavior: Clip.none,
+              children: [
+                Material(
+                  key: const ValueKey('rally-floating-nav'),
+                  color: forest,
+                  elevation: 12,
+                  shadowColor: const Color(0x660d3022),
+                  borderRadius: BorderRadius.circular(30),
+                  clipBehavior: Clip.antiAlias,
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 6,
+                      vertical: 5,
+                    ),
+                    child: Row(
+                      children: List.generate(
+                        labels.length,
+                        (index) => Expanded(
+                          child: Semantics(
+                            selected: tab == index,
+                            button: true,
+                            child: InkWell(
+                              key: ValueKey('rally-nav-$index'),
+                              borderRadius: BorderRadius.circular(24),
+                              onTap: () => select(index),
+                              child: SizedBox(
+                                height: 66,
+                                child: Column(
+                                  mainAxisAlignment: MainAxisAlignment.center,
+                                  children: [
+                                    AnimatedContainer(
+                                      duration: const Duration(
+                                        milliseconds: 230,
+                                      ),
+                                      curve: Curves.easeOutCubic,
+                                      width: 46,
+                                      height: 36,
+                                      decoration: BoxDecoration(
+                                        color: tab == index
+                                            ? lime
+                                            : index == 2
+                                            ? const Color(0x26d5f347)
+                                            : Colors.transparent,
+                                        borderRadius: BorderRadius.circular(18),
+                                      ),
+                                      alignment: Alignment.center,
+                                      child: AnimatedScale(
+                                        scale: tab == index ? 1.12 : 1,
+                                        duration: const Duration(
+                                          milliseconds: 230,
+                                        ),
+                                        curve: Curves.easeOutCubic,
+                                        child: Icon(
+                                          icons[index],
+                                          size: 23,
+                                          color: tab == index
+                                              ? forest
+                                              : index == 2
+                                              ? lime
+                                              : Colors.white70,
+                                        ),
+                                      ),
+                                    ),
+                                    const SizedBox(height: 4),
+                                    FittedBox(
+                                      fit: BoxFit.scaleDown,
+                                      child: Text(
+                                        labels[index],
+                                        style: TextStyle(
+                                          fontSize: 11,
+                                          color: tab == index
+                                              ? lime
+                                              : Colors.white70,
+                                          fontWeight: tab == index
+                                              ? FontWeight.w800
+                                              : FontWeight.w500,
+                                        ),
+                                      ),
+                                    ),
+                                  ],
+                                ),
                               ),
                             ),
                           ),
-                        ],
+                        ),
                       ),
                     ),
                   ),
                 ),
-              ),
+                Positioned(
+                  top: -96,
+                  left: 0,
+                  right: 0,
+                  bottom: 0,
+                  child: IgnorePointer(
+                    child: AnimatedBuilder(
+                      animation: _shuttleFlight,
+                      builder: (context, _) {
+                        final progress = _shuttleFlight.value;
+                        if (progress == 0 || progress == 1) {
+                          return const SizedBox.expand();
+                        }
+                        return CustomPaint(
+                          key: const ValueKey('rally-shuttle-flight'),
+                          painter: _ShuttleFlightPainter(
+                            progress: progress,
+                            from: _flightFrom,
+                            fromLift: _flightFromLift,
+                            to: _flightTo,
+                            count: labels.length,
+                          ),
+                        );
+                      },
+                    ),
+                  ),
+                ),
+              ],
             ),
           ),
         ),
       ),
     );
   }
+}
+
+/// Paints a shuttlecock along a short arc without loading an image or blocking
+/// taps on the navigation bar. The cork points along the direction of travel.
+class _ShuttleFlightPainter extends CustomPainter {
+  const _ShuttleFlightPainter({
+    required this.progress,
+    required this.from,
+    required this.fromLift,
+    required this.to,
+    required this.count,
+  });
+
+  final double progress;
+  final double from;
+  final double fromLift;
+  final int to;
+  final int count;
+
+  static const double _landingStart = 0.82;
+
+  static Offset flightPosition(
+    double from,
+    double fromLift,
+    int to,
+    double progress,
+  ) {
+    final t = (progress / _landingStart).clamp(0.0, 1.0);
+    final height = 37 + 9 * (to - from).abs();
+    return Offset(
+      from + (to - from) * t,
+      fromLift * (1 - t) + 4 * height * t * (1 - t),
+    );
+  }
+
+  Offset _point(Size size, double time) {
+    final position = flightPosition(from, fromLift, to, time);
+    return Offset(
+      6 + (size.width - 12) * (position.dx + 0.5) / count,
+      96 + 24 - position.dy,
+    );
+  }
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    if (progress >= _landingStart) {
+      final landing = (progress - _landingStart) / (1 - _landingStart);
+      final center = _point(size, 1);
+      canvas.drawCircle(
+        center,
+        16 + landing * 19,
+        Paint()
+          ..color = lime.withValues(alpha: (1 - landing) * 0.85)
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = 2.5 * (1 - landing),
+      );
+      return;
+    }
+
+    final center = _point(size, progress);
+    final ahead = _point(size, progress + 0.006);
+    final behind = _point(size, math.max(0, progress - 0.006));
+    final direction = ahead - behind;
+
+    // Tapered motion trail follows the same trajectory as the shuttlecock.
+    for (var i = 6; i >= 1; i--) {
+      final time = progress - i * 0.027;
+      if (time < 0) continue;
+      final start = _point(size, time);
+      final end = _point(size, time + 0.016);
+      canvas.drawLine(
+        start,
+        end,
+        Paint()
+          ..color = forest.withValues(alpha: (7 - i) * 0.065)
+          ..strokeCap = StrokeCap.round
+          ..strokeWidth = 2.5 + (7 - i) * 0.3,
+      );
+      canvas.drawLine(
+        start,
+        end,
+        Paint()
+          ..color = lime.withValues(alpha: (7 - i) * 0.115)
+          ..strokeCap = StrokeCap.round
+          ..strokeWidth = 1.5 + (7 - i) * 0.28,
+      );
+    }
+
+    canvas.save();
+    canvas.translate(center.dx, center.dy);
+    canvas.rotate(math.atan2(direction.dy, direction.dx));
+    canvas.scale(1.25);
+
+    final feathers = Path()
+      ..moveTo(1, -4.4)
+      ..lineTo(-12, -9)
+      ..quadraticBezierTo(-15, -4.5, -14, 0)
+      ..quadraticBezierTo(-15, 4.5, -12, 9)
+      ..lineTo(1, 4.4)
+      ..close();
+    final cork = RRect.fromRectAndRadius(
+      const Rect.fromLTRB(-1, -5, 9, 5),
+      const Radius.circular(5),
+    );
+    final outline = Paint()
+      ..color = forest
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 1.15
+      ..strokeJoin = StrokeJoin.round;
+
+    canvas.drawPath(feathers, Paint()..color = cream);
+    canvas.drawPath(feathers, outline);
+    for (final rib in [-5.5, 0.0, 5.5]) {
+      canvas.drawLine(
+        Offset(-12.5, rib),
+        Offset(0, rib * 0.28),
+        Paint()
+          ..color = const Color(0xff9cae9d)
+          ..strokeWidth = 0.9,
+      );
+    }
+    canvas.drawRRect(cork, Paint()..color = lime);
+    canvas.drawRRect(cork, outline);
+    canvas.drawLine(
+      const Offset(0, -4.6),
+      const Offset(0, 4.6),
+      Paint()
+        ..color = forest
+        ..strokeWidth = 1.8,
+    );
+    canvas.restore();
+  }
+
+  @override
+  bool shouldRepaint(covariant _ShuttleFlightPainter oldDelegate) =>
+      oldDelegate.progress != progress ||
+      oldDelegate.from != from ||
+      oldDelegate.fromLift != fromLift ||
+      oldDelegate.to != to ||
+      oldDelegate.count != count;
 }

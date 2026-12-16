@@ -9,7 +9,6 @@ class AuthService {
   static const String baseUrl = 'http://localhost:8080/rally-mvc/api/members';
 
   static Map<String, dynamic>? currentUser;
-
   static bool get isLoggedIn => currentUser != null;
   static String get currentId => (currentUser?['id'] ?? '').toString();
   static String get currentName => (currentUser?['name'] ?? '').toString();
