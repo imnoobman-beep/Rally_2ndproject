@@ -15,7 +15,8 @@ result_dir = config["tracking_dir"]
 tracking_path = result_dir / "tracking_filtered.json"
 
 # TrackNet 분석 결과
-csv_path = result_dir / f"{video_name}_ball.csv"
+csv_dir = result_dir / "gap3_raw_v1" if config["mode"] == "doubles" else result_dir
+csv_path = csv_dir / f"{video_name}_ball.csv"
 
 # 셔틀콕 JSON 저장 경로
 shuttle_path = result_dir / "shuttle.json"
