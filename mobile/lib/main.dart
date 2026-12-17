@@ -64,6 +64,20 @@ class _RallyScreenState extends State<RallyScreen>
   ];
   int tab = 0;
 
+  // [좌우 슬라이드] 버튼과 손가락 스와이프가 동일한 PageView를 이동시킵니다.
+  final PageController _pageController = PageController();
+  bool _swiping = false;
+  int _swipeOrigin = 0;
+  double _swipePage = 0;
+  bool _swipeRight = true;
+  bool _buttonScrolling = false;
+  int _buttonScrollVersion = 0;
+
+  // 드래그 중에는 소수점 페이지 위치로 두 메뉴 사이의 강조 정도를 계산합니다.
+  double _menuWeight(int index) => _swiping
+      ? (1 - (_swipePage - index).abs()).clamp(0.0, 1.0)
+      : (tab == index ? 1.0 : 0.0);
+
   late final AnimationController _shuttleFlight = AnimationController(
     vsync: this,
     duration: const Duration(milliseconds: 720),
@@ -74,7 +88,7 @@ class _RallyScreenState extends State<RallyScreen>
   int _flightTo = 0;
 
   void select(int value) {
-    if (value == tab) return;
+    if (value == tab && !_swiping) return;
     // Restart from the shuttle's current position on fast consecutive taps.
     final airborne = _shuttleFlight.isAnimating;
     final previous = _ShuttleFlightPainter.flightPosition(
@@ -83,22 +97,131 @@ class _RallyScreenState extends State<RallyScreen>
       _flightTo,
       _shuttleFlight.value,
     );
-    _flightFrom = airborne ? previous.dx : tab.toDouble();
-    _flightFromLift = airborne ? previous.dy : 0;
+    final swipeFlight = _swipeFlight();
+    final swipePosition = swipeFlight == null
+        ? Offset(_swipePage, 0)
+        : _ShuttleFlightPainter.flightPosition(
+            swipeFlight.from,
+            0,
+            swipeFlight.to,
+            swipeFlight.progress,
+          );
+    _flightFrom = _swiping
+        ? swipePosition.dx
+        : (airborne ? previous.dx : tab.toDouble());
+    _flightFromLift = _swiping
+        ? swipePosition.dy
+        : (airborne ? previous.dy : 0);
     _flightTo = value;
-    setState(() => tab = value);
+    // 버튼을 누르면 수동 드래그 효과를 종료하고 화면과 셔틀콕을 함께 이동합니다.
+    setState(() {
+      _swiping = false;
+      tab = value;
+    });
+    // 버튼으로 여러 페이지를 넘을 때 중간 페이지를 새 선택으로 처리하지 않습니다.
+    final version = ++_buttonScrollVersion;
+    _buttonScrolling = _pageController.hasClients;
     if (MediaQuery.disableAnimationsOf(context)) {
       _shuttleFlight.value = 1;
+      if (_pageController.hasClients) _pageController.jumpToPage(value);
+      _buttonScrolling = false;
       return;
     }
     _shuttleFlight.duration = Duration(
       milliseconds: (550 + 55 * (value - _flightFrom).abs()).round(),
     );
     _shuttleFlight.forward(from: 0);
+    if (_pageController.hasClients) {
+      _pageController
+          .animateToPage(
+            value,
+            duration: _shuttleFlight.duration!,
+            curve: Curves.easeOutCubic,
+          )
+          .whenComplete(() {
+            if (mounted && version == _buttonScrollVersion) {
+              _buttonScrolling = false;
+            }
+          });
+    }
+  }
+
+  // [슬라이드 효과] PageView의 실제 위치를 기존 셔틀콕 비행 경로에 연결합니다.
+  // 왼쪽/오른쪽 어느 방향으로 밀어도 현재 두 메뉴 사이에서 비행합니다.
+  ({double from, int to, double progress})? _swipeFlight() {
+    if (!_swiping || (_swipePage - _swipeOrigin).abs() < 0.001) return null;
+    final right = _swipeRight;
+    final from = right ? _swipePage.floorToDouble() : _swipePage.ceilToDouble();
+    final to = right ? _swipePage.ceil() : _swipePage.floor();
+    if (from == to) return null;
+    return (
+      from: from,
+      to: to,
+      progress: (_swipePage - from).abs() * _ShuttleFlightPainter._landingStart,
+    );
+  }
+
+  // [제스처 연동] 가장 바깥 PageView의 수평 스크롤만 감지합니다.
+  // 경기 필터 등 각 화면 내부의 가로 스크롤/세로 스크롤은 제외합니다.
+  bool _onPageScroll(ScrollNotification notification) {
+    if (notification.depth != 0 || notification.metrics is! PageMetrics) {
+      return false;
+    }
+    final page = (notification.metrics as PageMetrics).page;
+    if (page == null) return false;
+    final position = page.clamp(0.0, labels.length - 1.0);
+    final userDrag =
+        (notification is ScrollStartNotification &&
+            notification.dragDetails != null) ||
+        (notification is ScrollUpdateNotification &&
+            notification.dragDetails != null);
+    if (!_swiping &&
+        (userDrag ||
+            (!_buttonScrolling && notification is ScrollStartNotification))) {
+      // 버튼 애니메이션 도중 직접 화면을 잡아도 현재 위치부터 이어집니다.
+      ++_buttonScrollVersion;
+      _buttonScrolling = false;
+      _shuttleFlight.stop();
+      _shuttleFlight.value = 1;
+      setState(() {
+        _swiping = true;
+        _swipeOrigin = position.round();
+        _swipePage = position;
+        _swipeRight = position >= _swipeOrigin;
+      });
+    } else if (_swiping && notification is ScrollUpdateNotification) {
+      setState(() {
+        // 중간에 손가락을 반대로 움직이면 셔틀콕의 방향도 즉시 반전합니다.
+        if ((position - _swipePage).abs() > 0.001) {
+          _swipeRight = position > _swipePage;
+        }
+        _swipePage = position;
+      });
+    }
+    if (_swiping && notification is ScrollEndNotification) {
+      final destination = position.round();
+      final changed = destination != _swipeOrigin;
+      setState(() {
+        tab = destination;
+        _swiping = false;
+        _swipePage = destination.toDouble();
+      });
+      // 취소된 슬라이드는 원래 메뉴로 복귀하고, 성공한 경우 착지 파문을 표시합니다.
+      if (changed && !MediaQuery.disableAnimationsOf(context)) {
+        _flightFrom = destination.toDouble();
+        _flightFromLift = 0;
+        _flightTo = destination;
+        _shuttleFlight.duration = const Duration(milliseconds: 720);
+        _shuttleFlight.forward(from: _ShuttleFlightPainter._landingStart);
+      }
+    }
+    return false;
   }
 
   @override
   void dispose() {
+    // 페이지 이동 컨트롤러도 화면 종료 시 정리합니다.
+    _pageController.dispose();
     _shuttleFlight.dispose();
     super.dispose();
   }
@@ -200,8 +323,9 @@ class _RallyScreenState extends State<RallyScreen>
     ),
   );
 
-  List<Widget> content() {
-    switch (tab) {
+  // [페이지별 화면] 선택 상태가 아니라 각 페이지의 고유 번호로 콘텐츠를 생성합니다.
+  List<Widget> content(int pageIndex) {
+    switch (pageIndex) {
       case 0:
         return [
           hero(),
@@ -278,31 +402,43 @@ class _RallyScreenState extends State<RallyScreen>
           ),
         ],
       ),
-      body: Builder(
-        builder: (context) => Center(
-          child: ConstrainedBox(
-            constraints: const BoxConstraints(maxWidth: 560),
-            child: ListView(
-              key: ValueKey(tab),
-              padding: EdgeInsets.fromLTRB(
-                18,
-                8,
-                18,
-                MediaQuery.paddingOf(context).bottom + 24,
-              ),
-              children: [
-                if (tab != 0)
-                  Text(
-                    labels[tab],
-                    style: const TextStyle(
-                      color: forest,
-                      fontSize: 30,
-                      fontWeight: FontWeight.w900,
-                    ),
+      // [좌우 슬라이드] 기존 세로 ListView를 페이지별로 유지하고 바깥에 PageView를 배치합니다.
+      body: NotificationListener<ScrollNotification>(
+        onNotification: _onPageScroll,
+        child: PageView.builder(
+          key: const ValueKey('rally-page-view'),
+          controller: _pageController,
+          itemCount: labels.length,
+          itemBuilder: (context, pageIndex) => _RallyTabPage(
+            key: ValueKey('rally-page-$pageIndex'),
+            child: Center(
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(maxWidth: 560),
+                child: ListView(
+                  key: PageStorageKey('rally-scroll-$pageIndex'),
+                  // 페이지마다 독립된 세로 스크롤을 사용합니다.
+                  primary: false,
+                  padding: EdgeInsets.fromLTRB(
+                    18,
+                    8,
+                    18,
+                    MediaQuery.paddingOf(context).bottom + 24,
                   ),
-                if (tab != 0) const SizedBox(height: 14),
-                ...content(),
-              ],
+                  children: [
+                    if (pageIndex != 0)
+                      Text(
+                        labels[pageIndex],
+                        style: const TextStyle(
+                          color: forest,
+                          fontSize: 30,
+                          fontWeight: FontWeight.w900,
+                        ),
+                      ),
+                    if (pageIndex != 0) const SizedBox(height: 14),
+                    ...content(pageIndex),
+                  ],
+                ),
+              ),
             ),
           ),
         ),
@@ -334,7 +470,8 @@ class _RallyScreenState extends State<RallyScreen>
                         labels.length,
                         (index) => Expanded(
                           child: Semantics(
-                            selected: tab == index,
+                            selected:
+                                (_swiping ? _swipePage.round() : tab) == index,
                             button: true,
                             child: InkWell(
                               key: ValueKey('rally-nav-$index'),
@@ -346,35 +483,38 @@ class _RallyScreenState extends State<RallyScreen>
                                   mainAxisAlignment: MainAxisAlignment.center,
                                   children: [
                                     AnimatedContainer(
-                                      duration: const Duration(
-                                        milliseconds: 230,
-                                      ),
+                                      // 스와이프 중에는 손가락 위치에 즉시 반응하고 버튼은 기존 효과를 유지합니다.
+                                      duration: _swiping
+                                          ? Duration.zero
+                                          : const Duration(milliseconds: 230),
                                       curve: Curves.easeOutCubic,
                                       width: 46,
                                       height: 36,
                                       decoration: BoxDecoration(
-                                        color: tab == index
-                                            ? lime
-                                            : index == 2
-                                            ? const Color(0x26d5f347)
-                                            : Colors.transparent,
+                                        color: Color.lerp(
+                                          index == 2
+                                              ? const Color(0x26d5f347)
+                                              : Colors.transparent,
+                                          lime,
+                                          _menuWeight(index),
+                                        ),
                                         borderRadius: BorderRadius.circular(18),
                                       ),
                                       alignment: Alignment.center,
                                       child: AnimatedScale(
-                                        scale: tab == index ? 1.12 : 1,
-                                        duration: const Duration(
-                                          milliseconds: 230,
-                                        ),
+                                        scale: 1 + 0.12 * _menuWeight(index),
+                                        duration: _swiping
+                                            ? Duration.zero
+                                            : const Duration(milliseconds: 230),
                                         curve: Curves.easeOutCubic,
                                         child: Icon(
                                           icons[index],
                                           size: 23,
-                                          color: tab == index
-                                              ? forest
-                                              : index == 2
-                                              ? lime
-                                              : Colors.white70,
+                                          color: Color.lerp(
+                                            index == 2 ? lime : Colors.white70,
+                                            forest,
+                                            _menuWeight(index),
+                                          ),
                                         ),
                                       ),
                                     ),
@@ -385,10 +525,12 @@ class _RallyScreenState extends State<RallyScreen>
                                         labels[index],
                                         style: TextStyle(
                                           fontSize: 11,
-                                          color: tab == index
-                                              ? lime
-                                              : Colors.white70,
-                                          fontWeight: tab == index
+                                          color: Color.lerp(
+                                            Colors.white70,
+                                            lime,
+                                            _menuWeight(index),
+                                          ),
+                                          fontWeight: _menuWeight(index) >= 0.5
                                               ? FontWeight.w800
                                               : FontWeight.w500,
                                         ),
@@ -413,6 +555,24 @@ class _RallyScreenState extends State<RallyScreen>
                     child: AnimatedBuilder(
                       animation: _shuttleFlight,
                       builder: (context, _) {
+                        // [공통 셔틀콕] 스와이프 시 실제 페이지 진행률로 기존 Painter를 그립니다.
+                        if (_swiping) {
+                          final flight = _swipeFlight();
+                          if (flight == null ||
+                              MediaQuery.disableAnimationsOf(context)) {
+                            return const SizedBox.expand();
+                          }
+                          return CustomPaint(
+                            key: const ValueKey('rally-shuttle-flight'),
+                            painter: _ShuttleFlightPainter(
+                              progress: flight.progress,
+                              from: flight.from,
+                              fromLift: 0,
+                              to: flight.to,
+                              count: labels.length,
+                            ),
+                          );
+                        }
                         final progress = _shuttleFlight.value;
                         if (progress == 0 || progress == 1) {
                           return const SizedBox.expand();
@@ -437,6 +597,28 @@ class _RallyScreenState extends State<RallyScreen>
         ),
       ),
     );
+  }
+}
+
+// [페이지 상태 유지] 탭을 다시 방문할 때 기존 화면 입력값과 상태를 유지합니다.
+class _RallyTabPage extends StatefulWidget {
+  const _RallyTabPage({super.key, required this.child});
+
+  final Widget child;
+
+  @override
+  State<_RallyTabPage> createState() => _RallyTabPageState();
+}
+
+class _RallyTabPageState extends State<_RallyTabPage>
+    with AutomaticKeepAliveClientMixin {
+  @override
+  bool get wantKeepAlive => true;
+
+  @override
+  Widget build(BuildContext context) {
+    super.build(context);
+    return widget.child;
   }
 }
 
