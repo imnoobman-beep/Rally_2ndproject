@@ -55,6 +55,7 @@ class _MatchTabState extends State<MatchTab> {
   }
 
   Future<void> loadMatches() async {
+    final request = ++_request;
     setState(() => _loading = true);
     final results = await Future.wait([
       MatchApi.fetchMatches(memberId: _userId),
@@ -63,7 +64,7 @@ class _MatchTabState extends State<MatchTab> {
         keyword: _reviewKeywordCtrl.text.trim(),
       ),
     ]);
-    if (mounted) {
+    if (mounted && request == _request) {
       setState(() {
         _matches = results[0];
         _reviews = results[1];
@@ -149,7 +150,14 @@ class _MatchTabState extends State<MatchTab> {
         forestColor: widget.forestColor,
         match: match,
         userId: _userId,
-        onSubmitted: loadMatches,
+        onSubmitted: () {
+          if (!mounted) return;
+          setState(() {
+            _writing = false;
+            _reviewKeywordCtrl.clear();
+          });
+          loadMatches();
+        },
       ),
     );
   }
@@ -217,9 +225,7 @@ class _MatchTabState extends State<MatchTab> {
                 ))
             .toString();
     final joined = match['joined'] == true;
-    final canReview =
-        (match['canReview'] == true) ||
-        (isCompleted && match['reviewed'] != true);
+    final canReview = match['canReview'] == true;
     final reviewed = match['reviewed'] == true;
 
     final titleText = isCompleted
@@ -380,7 +386,7 @@ class _MatchTabState extends State<MatchTab> {
   }
 
   Widget _buildCategoryBar() {
-    const tabs = ['경기등록', '경기참가', '구장 리뷰'];
+    const tabs = ['내 경기', '경기 참가', '구장 리뷰'];
     return Row(
       children: List.generate(tabs.length, (i) {
         final active = _categoryTab == i;
@@ -399,7 +405,7 @@ class _MatchTabState extends State<MatchTab> {
               ),
               onPressed: () {
                 setState(() => _categoryTab = i);
-                if (i == 2) loadMatches();
+                loadMatches();
               },
               child: Text(
                 tabs[i],
@@ -417,113 +423,143 @@ class _MatchTabState extends State<MatchTab> {
     );
   }
 
-  Widget _buildVenueFilterRow() {
-    const venues = ['전체', '체육관', '학교', '운동장'];
-    return SingleChildScrollView(
-      scrollDirection: Axis.horizontal,
-      child: Row(
-        children: venues.map((v) {
-          final selected = _venueFilter == v;
-          return Padding(
-            padding: const EdgeInsets.only(right: 6),
-            child: ChoiceChip(
-              label: Text(v),
-              selected: selected,
-              selectedColor: widget.limeColor,
-              backgroundColor: widget.sandColor,
-              labelStyle: TextStyle(
-                color: widget.forestColor,
-                fontWeight: FontWeight.w700,
-                fontSize: 12.5,
-              ),
-              onSelected: (_) {
-                setState(() => _venueFilter = v);
-                if (_categoryTab == 2) loadMatches();
-              },
-            ),
-          );
-        }).toList(),
+  bool _writing = false;
+  int _request = 0;
+
+  Widget _filter(
+    String value,
+    List<String> values,
+    String label,
+    ValueChanged<String> change,
+  ) {
+    return DropdownButtonFormField<String>(
+      key: ValueKey('$label$value'),
+      initialValue: value,
+      isExpanded: true,
+      decoration: InputDecoration(
+        labelText: label,
+        filled: true,
+        fillColor: Colors.white,
+        contentPadding: const EdgeInsets.symmetric(
+          horizontal: 12,
+          vertical: 12,
+        ),
+        border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
       ),
+      items: [
+        for (final option in values)
+          DropdownMenuItem(
+            value: option,
+            child: Text(option, style: const TextStyle(fontSize: 14)),
+          ),
+      ],
+      onChanged: (next) {
+        if (next != null) change(next);
+      },
     );
   }
 
-  Widget _buildStatusFilterRow() {
-    const statuses = ['전체', '오늘 경기', '다가오는 경기', '완료된 경기', '리뷰 대기'];
-    return SingleChildScrollView(
-      scrollDirection: Axis.horizontal,
-      child: Row(
-        children: statuses.map((s) {
-          final selected = _statusFilter == s;
-          return Padding(
-            padding: const EdgeInsets.only(right: 6),
-            child: FilterChip(
-              label: Text(s),
-              selected: selected,
-              selectedColor: widget.forestColor,
-              checkmarkColor: Colors.white,
-              backgroundColor: Colors.white,
-              labelStyle: TextStyle(
-                fontSize: 12,
-                fontWeight: FontWeight.w700,
-                color: selected ? Colors.white : widget.forestColor,
-              ),
-              onSelected: (_) => setState(() => _statusFilter = s),
-            ),
-          );
-        }).toList(),
+  Future<void> _preview() async {
+    await showDialog(
+      context: context,
+      builder: (_) => MapSearchDialog(
+        forestColor: widget.forestColor,
+        limeColor: widget.limeColor,
+        initialVenueType: _venueFilter,
+        preview: true,
       ),
     );
   }
 
   @override
   Widget build(BuildContext context) {
-    final byVenue = _matches.where((m) {
-      if (_venueFilter == '전체') return true;
-      final vType =
-          (m['venueType'] ??
-                  _classifyVenueType((m['locationName'] ?? '').toString(), ''))
-              .toString();
-      return vType == _venueFilter;
+    final reviews = _categoryTab == 2;
+    final listing = _matches.where((m) {
+      final type =
+          m['venueType'] ??
+          _classifyVenueType(m['locationName']?.toString() ?? '', '');
+      if (_venueFilter != '전체' && _venueFilter != type) return false;
+      if (reviews) return m['canReview'] == true;
+      if (_categoryTab == 0 && m['hostId'] != _userId) return false;
+      if (_categoryTab == 1 && m['hostId'] == _userId) return false;
+      return _statusFilter != '오늘' || _isToday(m['matchDate']?.toString());
     }).toList();
-
-    final byStatus = byVenue.where((m) {
-      final isDone = m['status'] == 'COMPLETED' || _isMatchTimePassed(m);
-      final matchDate = m['matchDate']?.toString();
-      switch (_statusFilter) {
-        case '오늘 경기':
-          return !isDone && _isToday(matchDate);
-        case '다가오는 경기':
-          return !isDone && !_isToday(matchDate);
-        case '완료된 경기':
-          return isDone;
-        case '리뷰 대기':
-          return isDone && m['reviewed'] != true;
-        default:
-          return true;
-      }
-    }).toList();
-
-    final registerPool = _categoryTab == 0
-        ? byStatus.where((m) => (m['hostId'] ?? 'test') == _userId).toList()
-        : byStatus;
-    final listSource = registerPool.isEmpty && _categoryTab == 0
-        ? byStatus
-        : registerPool;
-
-    final scheduled = listSource
-        .where((m) => m['status'] != 'COMPLETED' && !_isMatchTimePassed(m))
-        .toList();
-    final completed = listSource
-        .where((m) => m['status'] == 'COMPLETED' || _isMatchTimePassed(m))
-        .toList();
-
+    bool done(dynamic m) => m['status'] == 'COMPLETED' || _isMatchTimePassed(m);
+    final upcoming = listing.where((m) => !done(m)).toList();
+    final past = listing.where(done).toList();
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         _buildCategoryBar(),
-        const SizedBox(height: 10),
-        _buildVenueFilterRow(),
-        if (_categoryTab == 2)
+        const SizedBox(height: 16),
+        if (_categoryTab == 0) ...[
+          Row(
+            children: [
+              Expanded(
+                child: FilledButton.icon(
+                  style: FilledButton.styleFrom(
+                    minimumSize: const Size(0, 48),
+                    padding: const EdgeInsets.symmetric(horizontal: 6),
+                    backgroundColor: widget.forestColor,
+                  ),
+                  onPressed: _openMatchFormSheet,
+                  icon: const Icon(Icons.add, size: 20),
+                  label: const Text('새 경기 등록'),
+                ),
+              ),
+              const SizedBox(width: 10),
+              Expanded(
+                child: OutlinedButton.icon(
+                  style: OutlinedButton.styleFrom(
+                    minimumSize: const Size(0, 48),
+                    padding: const EdgeInsets.symmetric(horizontal: 6),
+                  ),
+                  onPressed: _preview,
+                  icon: const Icon(Icons.map_outlined, size: 19),
+                  label: const Text('지도 보기'),
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 18),
+        ],
+        Row(
+          children: [
+            Expanded(
+              child: _filter(
+                _venueFilter,
+                ['전체', '체육관', '학교', '운동장', '기타'],
+                '시설',
+                (v) {
+                  setState(() => _venueFilter = v);
+                  if (reviews) loadMatches();
+                },
+              ),
+            ),
+            const SizedBox(width: 10),
+            Expanded(
+              child: reviews
+                  ? _filter(
+                      _writing ? '리뷰 작성' : '리뷰 조회',
+                      ['리뷰 조회', '리뷰 작성'],
+                      '구장 리뷰',
+                      (v) => setState(() => _writing = v == '리뷰 작성'),
+                    )
+                  : _filter(
+                      _statusFilter,
+                      ['전체', '예정', '오늘', '완료'],
+                      '경기 일정',
+                      (v) => setState(() => _statusFilter = v),
+                    ),
+            ),
+          ],
+        ),
+        if (_loading)
+          const Padding(
+            padding: EdgeInsets.all(24),
+            child: Center(child: CircularProgressIndicator()),
+          )
+        else if (reviews && !_writing)
           VenueReviewListSection(
             forestColor: widget.forestColor,
             sandColor: widget.sandColor,
@@ -531,72 +567,48 @@ class _MatchTabState extends State<MatchTab> {
             keywordCtrl: _reviewKeywordCtrl,
             onSearch: loadMatches,
           )
-        else ...[
-          const SizedBox(height: 6),
-          _buildStatusFilterRow(),
-          if (_categoryTab == 0) ...[
-            const SizedBox(height: 10),
-            FilledButton.icon(
-              style: FilledButton.styleFrom(
-                backgroundColor: widget.forestColor,
-                foregroundColor: Colors.white,
-                padding: const EdgeInsets.symmetric(vertical: 14),
+        else if (reviews) ...[
+          _sectionTitle('작성 가능한 경기 (${listing.length})'),
+          if (listing.isEmpty)
+            const Text('직접 등록하거나 참가한 경기가 끝나면 리뷰를 작성할 수 있어요.'),
+          for (final m in listing)
+            Card(
+              color: widget.sandColor,
+              elevation: 0,
+              child: ListTile(
+                title: Text(m['locationName'] ?? ''),
+                subtitle: Text(m['matchDate'] ?? ''),
+                trailing: TextButton(
+                  onPressed: () => _openReviewSheet(m),
+                  child: const Text('리뷰 작성'),
+                ),
               ),
-              onPressed: _openMatchFormSheet,
-              icon: const Icon(Icons.add),
-              label: const Text('새 경기 등록'),
             ),
-            const SizedBox(height: 6),
-            OutlinedButton.icon(
-              onPressed: () async {
-                final picked = await showDialog(
-                  context: context,
-                  builder: (_) => MapSearchDialog(
-                    forestColor: widget.forestColor,
-                    limeColor: widget.limeColor,
-                    initialVenueType: _venueFilter,
-                  ),
-                );
-                if (picked != null && mounted) {
-                  ScaffoldMessenger.of(context).showSnackBar(
-                    SnackBar(
-                      content: Text(
-                        '선택된 시설: ${picked['name']} (${picked['venueType']})',
-                      ),
-                    ),
-                  );
-                }
-              },
-              icon: const Icon(Icons.map_outlined),
-              label: const Text('지도에서 시설 미리보기'),
-            ),
+        ] else ...[
+          if (_statusFilter != '완료' &&
+              (upcoming.isNotEmpty || _statusFilter == '예정')) ...[
+            _sectionTitle('예정된 경기 (${upcoming.length})'),
+            for (final m in upcoming)
+              _matchTile(m, isRegisterTab: _categoryTab == 0),
           ],
-          _sectionTitle('예정된 경기 (${scheduled.length})'),
-          if (_loading)
+          if (_statusFilter != '예정' &&
+              (past.isNotEmpty || _statusFilter == '완료')) ...[
+            _sectionTitle('완료된 경기 (${past.length})'),
+            for (final m in past)
+              _matchTile(m, isRegisterTab: _categoryTab == 0),
+          ],
+          if ((_statusFilter == '완료'
+                  ? past
+                  : _statusFilter == '예정'
+                  ? upcoming
+                  : listing)
+              .isEmpty)
             const Padding(
-              padding: EdgeInsets.all(20),
-              child: Center(child: CircularProgressIndicator()),
-            )
-          else if (scheduled.isEmpty)
-            const Padding(
-              padding: EdgeInsets.symmetric(vertical: 12),
-              child: Text('예정된 경기가 없습니다. 새 경기를 등록하거나 필터를 확인해 보세요.'),
-            )
-          else
-            ...scheduled.map(
-              (m) => _matchTile(m, isRegisterTab: _categoryTab == 0),
-            ),
-          _sectionTitle('완료된 경기 (${completed.length})'),
-          if (completed.isEmpty)
-            const Padding(
-              padding: EdgeInsets.symmetric(vertical: 12),
-              child: Text('완료된 경기가 아직 없습니다.'),
-            )
-          else
-            ...completed.map(
-              (m) => _matchTile(m, isRegisterTab: _categoryTab == 0),
+              padding: EdgeInsets.symmetric(vertical: 24),
+              child: Text('선택한 조건에 맞는 경기가 없습니다.'),
             ),
         ],
+        const SizedBox(height: 72),
       ],
     );
   }

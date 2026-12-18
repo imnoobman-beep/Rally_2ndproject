@@ -1,17 +1,21 @@
 import 'package:material_ui/material_ui.dart';
 
+import 'package:web/web.dart' as web;
+
 import '../services/match_api.dart';
 
 class MapSearchDialog extends StatefulWidget {
   final Color forestColor;
   final Color limeColor;
   final String initialVenueType;
+  final bool preview;
 
   const MapSearchDialog({
     super.key,
     required this.forestColor,
     required this.limeColor,
     this.initialVenueType = '전체',
+    this.preview = false,
   });
 
   @override
@@ -19,9 +23,10 @@ class MapSearchDialog extends StatefulWidget {
 }
 
 class _MapSearchDialogState extends State<MapSearchDialog> {
-  final TextEditingController _ctrl = TextEditingController(text: '배드민턴');
+  final TextEditingController _ctrl = TextEditingController();
   late String _venueType;
   List<dynamic> _results = [];
+  int _request = 0;
   bool _loading = false;
 
   @override
@@ -39,12 +44,10 @@ class _MapSearchDialogState extends State<MapSearchDialog> {
 
   Future<void> _search() async {
     setState(() => _loading = true);
-    final raw = _ctrl.text.trim();
-    final query = raw.isEmpty
-        ? '배드민턴'
-        : (raw.contains('배드민턴') ? raw : '$raw 배드민턴');
+    final query = _ctrl.text.trim();
+    final request = ++_request;
     final list = await MatchApi.searchPlaces(query, venueType: _venueType);
-    if (mounted) {
+    if (mounted && request == _request) {
       setState(() {
         _results = list;
         _loading = false;
@@ -68,7 +71,7 @@ class _MapSearchDialogState extends State<MapSearchDialog> {
                 children: [
                   Expanded(
                     child: Text(
-                      '지도에서 배드민턴장 검색',
+                      '시설 검색',
                       style: TextStyle(
                         fontSize: 18,
                         fontWeight: FontWeight.w800,
@@ -86,7 +89,7 @@ class _MapSearchDialogState extends State<MapSearchDialog> {
               SingleChildScrollView(
                 scrollDirection: Axis.horizontal,
                 child: Row(
-                  children: ['전체', '체육관', '학교', '운동장'].map((v) {
+                  children: ['전체', '체육관', '학교', '운동장', '기타'].map((v) {
                     final selected = _venueType == v;
                     return Padding(
                       padding: const EdgeInsets.only(right: 6),
@@ -138,13 +141,32 @@ class _MapSearchDialogState extends State<MapSearchDialog> {
                     ? const Center(child: Text('검색 결과가 없습니다.'))
                     : ListView.separated(
                         itemCount: _results.length,
-                        separatorBuilder: (_, __) => const Divider(height: 1),
+                        separatorBuilder: (_, _) => const Divider(height: 1),
                         itemBuilder: (_, idx) {
                           final item = _results[idx];
                           final name = (item['place_name'] ?? '').toString();
                           final addr = (item['address_name'] ?? '').toString();
                           final vType = (item['venue_type'] ?? '체육관')
                               .toString();
+                          void openMap() {
+                            final url = Uri.tryParse(
+                              item['place_url']?.toString() ?? '',
+                            );
+                            final href =
+                                url != null &&
+                                    [
+                                      'place.map.kakao.com',
+                                      'map.kakao.com',
+                                    ].contains(url.host)
+                                ? url.replace(scheme: 'https').toString()
+                                : 'https://map.kakao.com/link/search/${Uri.encodeComponent('$name $addr')}';
+                            web.window.open(
+                              href,
+                              '_blank',
+                              'noopener,noreferrer',
+                            );
+                          }
+
                           return ListTile(
                             title: Text(
                               '$name [$vType]',
@@ -154,16 +176,26 @@ class _MapSearchDialogState extends State<MapSearchDialog> {
                               ),
                             ),
                             subtitle: Text(addr),
-                            trailing: const Icon(Icons.check_circle_outline),
-                            onTap: () {
-                              Navigator.pop(context, {
-                                'name': name,
-                                'address': addr,
-                                'venueType': vType,
-                                'lat': double.tryParse('${item['y'] ?? ''}'),
-                                'lng': double.tryParse('${item['x'] ?? ''}'),
-                              });
-                            },
+                            trailing: IconButton(
+                              tooltip: '카카오맵에서 보기',
+                              icon: const Icon(Icons.map_outlined),
+                              onPressed: openMap,
+                            ),
+                            onTap: widget.preview
+                                ? openMap
+                                : () {
+                                    Navigator.pop(context, {
+                                      'name': name,
+                                      'address': addr,
+                                      'venueType': vType,
+                                      'lat': double.tryParse(
+                                        '${item['y'] ?? ''}',
+                                      ),
+                                      'lng': double.tryParse(
+                                        '${item['x'] ?? ''}',
+                                      ),
+                                    });
+                                  },
                           );
                         },
                       ),

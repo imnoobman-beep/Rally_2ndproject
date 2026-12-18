@@ -36,6 +36,7 @@ class _MatchFormSheetState extends State<MatchFormSheet> {
   TimeOfDay _endTime = const TimeOfDay(hour: 21, minute: 0);
 
   List<dynamic> _placeResults = [];
+  int _request = 0;
   bool _searchingPlace = false;
   String _selectedPlaceName = '';
   String _selectedPlaceAddress = '';
@@ -45,9 +46,7 @@ class _MatchFormSheetState extends State<MatchFormSheet> {
   @override
   void initState() {
     super.initState();
-    _selectedVenueType = widget.initialVenueFilter == '전체'
-        ? '체육관'
-        : widget.initialVenueFilter;
+    _selectedVenueType = widget.initialVenueFilter;
   }
 
   @override
@@ -140,13 +139,11 @@ class _MatchFormSheetState extends State<MatchFormSheet> {
   }
 
   Future<void> _searchPlaceByKeyword(String input) async {
-    final raw = input.trim();
-    final kw = raw.isEmpty
-        ? '배드민턴 $_selectedVenueType'
-        : (raw.contains('배드민턴') ? raw : '$raw 배드민턴');
+    final kw = input.trim();
+    final request = ++_request;
     setState(() => _searchingPlace = true);
     final res = await MatchApi.searchPlaces(kw, venueType: _selectedVenueType);
-    if (mounted) {
+    if (mounted && request == _request) {
       setState(() {
         _placeResults = res;
         _searchingPlace = false;
@@ -273,13 +270,20 @@ class _MatchFormSheetState extends State<MatchFormSheet> {
                         color: forest,
                       ),
                     ),
-                    for (final vType in ['체육관', '학교', '운동장'])
+                    for (final vType in ['전체', '체육관', '학교', '운동장', '기타'])
                       ChoiceChip(
                         label: Text(vType),
                         selected: _selectedVenueType == vType,
                         selectedColor: widget.limeColor,
                         onSelected: (_) {
-                          setState(() => _selectedVenueType = vType);
+                          setState(() {
+                            if (_placeQueryCtrl.text == _selectedPlaceName) {
+                              _placeQueryCtrl.clear();
+                            }
+                            _selectedVenueType = vType;
+                            _selectedPlaceName = '';
+                            _placeResults = [];
+                          });
                           _searchPlaceByKeyword(_placeQueryCtrl.text);
                         },
                       ),
@@ -329,7 +333,9 @@ class _MatchFormSheetState extends State<MatchFormSheet> {
                                 helpText: '시작 시간 선택',
                                 confirmText: 'NEXT',
                               );
-                              if (pickedStart == null || !mounted) return;
+                              if (pickedStart == null || !context.mounted) {
+                                return;
+                              }
                               final autoEnd = TimeOfDay(
                                 hour: (pickedStart.hour + 2) % 24,
                                 minute: pickedStart.minute,
@@ -454,7 +460,7 @@ class _MatchFormSheetState extends State<MatchFormSheet> {
                   }
                 },
                 icon: const Icon(Icons.map_outlined),
-                label: const Text('지도에서 배드민턴장 검색'),
+                label: const Text('지도에서 시설 찾기'),
               ),
               const SizedBox(height: 8),
               if (_searchingPlace)
