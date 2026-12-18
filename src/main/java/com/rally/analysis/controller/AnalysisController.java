@@ -11,22 +11,27 @@ import java.util.UUID;
 
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
+import org.springframework.web.bind.annotation.CrossOrigin;
+import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
+import org.springframework.web.bind.annotation.SessionAttribute;
 import org.springframework.web.multipart.MultipartFile;
 import org.springframework.web.server.ResponseStatusException;
-import org.springframework.web.bind.annotation.CrossOrigin;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.rally.analysis.dto.AnalysisDto;
 import com.rally.analysis.service.AnalysisService;
-@CrossOrigin(originPatterns= {
-		"http://localhost:[*]",
-		"http://127.0.0.1:[*]"
-})
+@CrossOrigin(
+	    origins = {
+	        "http://localhost:5000"
+	    },
+	    allowCredentials = "true"
+	)
 
 @RestController
 @RequestMapping("/api/analyses")
@@ -45,17 +50,52 @@ public class AnalysisController {
 	public JsonNode health() {
 		return service.health();
 	}
+	// 영상 분석 진행 상태 조회
+	@GetMapping("/status/{videoId}")
+	public JsonNode status(
+	        @PathVariable("videoId") UUID videoId) {
 
-	// 목록 조회
+	    return service.status(videoId.toString());
+	}
+
+	// 로그인 회원의 영상 목록 조회
 	@GetMapping(produces = "application/json;charset=UTF-8")
-	public List<AnalysisDto> list() {
-		return service.list();
+	public List<AnalysisDto> list(
+	        @SessionAttribute(
+	            name = "loginId",
+	            required = false
+	        ) String memberId) {
+
+	    // 로그인 여부 확인
+	    if (memberId == null || memberId.isBlank()) {
+
+	        throw new ResponseStatusException(
+	                HttpStatus.UNAUTHORIZED,
+	                "로그인이 필요합니다."
+	        );
+	    }
+
+	    // 회원별 영상 목록 조회
+	    return service.list(memberId);
 	}
 
 	// 영상 정보 등록 테스트
 	@PostMapping(consumes = "multipart/form-data")
-	public ResponseEntity<JsonNode> write(@RequestParam("title") String title, 
-					 					  @RequestParam("file") MultipartFile file) throws IOException {
+	public ResponseEntity<JsonNode> write(
+	        @RequestParam("title") String title,
+	        @RequestParam("file") MultipartFile file,
+	        @SessionAttribute(
+	            name = "loginId",
+	            required = false
+	        ) String memberId) throws IOException {
+
+	    // 로그인 여부 확인
+	    if (memberId == null || memberId.isBlank()) {
+	        throw new ResponseStatusException(
+	                HttpStatus.UNAUTHORIZED,
+	                "로그인이 필요합니다."
+	        );
+	    }
 		// 제목 확인
 		if (title.isBlank() || title.length() > 120) {
 			throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "제목을 확인해주세요.");
@@ -99,6 +139,7 @@ public class AnalysisController {
 		AnalysisDto dto = new AnalysisDto();
 
 		dto.setTitle(title);
+		dto.setMemberId(memberId);  
 		dto.setOriginalName(originalName);
 		dto.setVideoPath(savePath.toString());
 
@@ -130,6 +171,29 @@ public class AnalysisController {
 				Files.deleteIfExists(savePath);
 			}
 		}
-	}
+		}
+		  // 영상 분석 기록 및 파일 삭제
+	    @DeleteMapping("/{videoId}")
+	    public ResponseEntity<Void> delete(
+	            @PathVariable("videoId") UUID videoId,
+	            @SessionAttribute(
+	                    name = "loginId",
+	                    required = false
+	            ) String memberId) {
 
-}
+	        // 로그인 여부 확인
+	        if (memberId == null || memberId.isBlank()) {
+
+	            throw new ResponseStatusException(
+	                    HttpStatus.UNAUTHORIZED,
+	                    "로그인이 필요합니다."
+	            );
+	        }
+
+	        // 영상 및 분석 결과 삭제
+	        service.delete(videoId, memberId);
+
+	        // 삭제 성공
+	        return ResponseEntity.noContent().build();
+	    }
+	}

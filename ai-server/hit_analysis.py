@@ -365,20 +365,12 @@ def check_rallies(hits, gap):
 
 
 if doubles:
-<<<<<<< HEAD
     from flight_hits import resolve_overlap, frozen_returns
     resolve_overlap(hit_candidates)
     from overhead_return import overhead_returns
     hit_candidates = overhead_returns(hit_candidates, frames, contact, fps,
                                        shuttle_data["width"], shuttle_data["height"])
     hit_candidates = frozen_returns(hit_candidates, frames, contact, fps, shuttle_data["width"])
-=======
-    from flight_hits import resolve_overlap
-    resolve_overlap(hit_candidates)
-    from overhead_return import overhead_returns
-    hit_candidates = overhead_returns(hit_candidates, frames, contact, fps,
-                                       shuttle_data["width"], shuttle_data["height"])
->>>>>>> branch 'main' of https://github.com/imnoobman-beep/Rally_2dproject.git
 candidate_count = len(hit_candidates)
 rallies, review_groups = check_rallies(hit_candidates, rally_gap)
 hit_candidates = [hit for group in rallies for hit in group]
