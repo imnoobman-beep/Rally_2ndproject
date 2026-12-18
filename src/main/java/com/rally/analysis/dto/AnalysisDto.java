@@ -1,8 +1,12 @@
 package com.rally.analysis.dto;
 
+import java.nio.file.Paths;
 import java.sql.Timestamp;
+
+import com.fasterxml.jackson.annotation.JsonIgnore;
 public class AnalysisDto {
     private long id;
+    private String memberId;
     private String title;
     private String originalName;
     private String videoPath;
@@ -15,7 +19,16 @@ public class AnalysisDto {
     public AnalysisDto() {
     	
     }
-    public AnalysisDto(long id, String title) {
+    
+    public String getMemberId() {
+		return memberId;
+	}
+
+	public void setMemberId(String memberId) {
+		this.memberId = memberId;
+	}
+
+	public AnalysisDto(long id, String title) {
     	this.id=id;
     	this.title=title;
     }
@@ -37,15 +50,11 @@ public class AnalysisDto {
 	public void setOriginalName(String originalName) {
 		this.originalName = originalName;
 	}
-	public String getVideoPath() {
-		return videoPath;
-	}
+
 	public void setVideoPath(String videoPath) {
 		this.videoPath = videoPath;
 	}
-	public String getResultPath() {
-		return resultPath;
-	}
+	
 	public void setResultPath(String resultPath) {
 		this.resultPath = resultPath;
 	}
@@ -86,5 +95,34 @@ public class AnalysisDto {
 		this.completedAt = completedAt;
 		this.errorMessage = errorMessage;
 	}
-    
+	// 영상 경로에서 영상 UUID 추출
+	public String getVideoId() {
+
+	    if (videoPath == null || videoPath.isBlank()) {
+	        return null;
+	    }
+
+	    // 파일명 추출
+	    String fileName =
+	            Paths.get(videoPath).getFileName().toString();
+
+	    // 확장자 위치 확인
+	    int index = fileName.lastIndexOf(".");
+
+	    // 확장자 제거
+	    if (index > 0) {
+	        return fileName.substring(0, index);
+	    }
+
+	    return fileName;
+	}
+	@JsonIgnore
+	public String getVideoPath() {
+	    return videoPath;
+	}
+
+	@JsonIgnore
+	public String getResultPath() {
+	    return resultPath;
+	}
 }

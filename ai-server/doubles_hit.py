@@ -67,9 +67,8 @@ def run():
         if not valid_csv(csv, total):
             raise RuntimeError("TrackNet CSV 검증 실패")
 
-    for script in ("shuttle_analysis.py", "racket_analysis.py", "hit_analysis.py"):
-        subprocess.run([sys.executable, "-u", script, *sys.argv[1:]],
-                       cwd=base, check=True)
+    subprocess.run([sys.executable, "-u", "shuttle_analysis.py", *sys.argv[1:]],
+                   cwd=base, check=True)
 
 
 if __name__ == "__main__":

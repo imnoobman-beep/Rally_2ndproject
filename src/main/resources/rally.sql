@@ -45,6 +45,7 @@ CREATE TABLE IF NOT EXISTS personal_record (
 -- 6. 영상 분석 작업 테이블
 CREATE TABLE IF NOT EXISTS analysis_job (
   id BIGINT AUTO_INCREMENT PRIMARY KEY,
+  member_id VARCHAR(50),
   title VARCHAR(120) NOT NULL,
   original_name VARCHAR(255),
   video_path VARCHAR(500),

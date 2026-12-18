@@ -3,14 +3,32 @@ package com.rally.member.controller;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+
+import javax.servlet.http.HttpServletRequest;
+import javax.servlet.http.HttpSession;
+
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.web.bind.annotation.*;
+import org.springframework.web.bind.annotation.CrossOrigin;
+import org.springframework.web.bind.annotation.DeleteMapping;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.PutMapping;
+import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RestController;
+
 import com.rally.member.dto.MemberDto;
 import com.rally.member.service.MemberService;
 
 @RestController
 @RequestMapping("/api/members")
-@CrossOrigin(origins = "*")
+@CrossOrigin(
+	    origins = {
+	        "http://localhost:5000"
+	    },
+	    allowCredentials = "true"
+	)
 public class MemberController {
 
     @Autowired
@@ -36,17 +54,65 @@ public class MemberController {
 
     // 1. 일반 로그인 (POST /api/members/login)
     @PostMapping("/login")
-    public Map<String, Object> login(@RequestBody Map<String, String> params) {
+    public Map<String, Object> login(
+            @RequestBody Map<String, String> params,
+            HttpServletRequest request) {
+
         Map<String, Object> res = new HashMap<>();
-        MemberDto user = memberService.login(params.get("id"), params.get("pw"));
+
+        MemberDto user = memberService.login(
+                params.get("id"),
+                params.get("pw")
+        );
 
         if (user != null) {
+
+            // 기존 세션 확인
+            HttpSession oldSession = request.getSession(false);
+
+            // 기존 세션 제거
+            if (oldSession != null) {
+                oldSession.invalidate();
+            }
+
+            // 새로운 세션 생성
+            HttpSession session = request.getSession(true);
+
+            // 로그인한 회원 아이디 저장
+            session.setAttribute("loginId", user.getId());
+
+            // 로그인 성공
             res.put("success", true);
             res.put("user", user);
+
         } else {
+
             res.put("success", false);
-            res.put("message", "아이디 또는 비밀번호가 일치하지 않습니다.");
+            res.put(
+                    "message",
+                    "아이디 또는 비밀번호가 일치하지 않습니다."
+            );
         }
+
+        return res;
+    }
+ // 로그아웃
+    @PostMapping("/logout")
+    public Map<String, Object> logout(
+            HttpServletRequest request) {
+
+        Map<String, Object> res = new HashMap<>();
+
+        // 기존 세션 확인
+        HttpSession session = request.getSession(false);
+
+        // 세션 삭제
+        if (session != null) {
+            session.invalidate();
+        }
+
+        res.put("success", true);
+
         return res;
     }
 

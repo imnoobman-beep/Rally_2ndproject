@@ -74,7 +74,6 @@ def detect_turns(frames, contact, fps, width, unsupported):
     time = 30 / fps
     ids = [i for i,p in enumerate(frames) if p["visible"]]
     pos = {i:np.array([frames[i]["x"],frames[i]["y"]],float) for i in ids}
-<<<<<<< HEAD
     # Remove isolated spikes before measuring either side of a turn.
     spikes = set()
     for a in ids:
@@ -220,86 +219,6 @@ def frozen_returns(hits, frames, contact, fps, width):
                                estimatedContact=True,evidence="frozenReturn",
                                distance=e["wristDistanceRatio"],**e))
     return result + hits[-1:]
-=======
-    candidates = []
-
-    def flight(keys):
-        span = (keys[-1]-keys[0])*time
-        if span > 6 or span < 1:
-            return None
-        delta = pos[keys[-1]]-pos[keys[0]]
-        speed = math.hypot(*delta)*scale/span
-        if not 3 <= speed <= 230:
-            return None
-        # Reject spikes and switches between unrelated detections.
-        length = sum(math.dist(pos[a],pos[b]) for a,b in zip(keys,keys[1:]))
-        if length > 1.22*math.hypot(*delta):
-            return None
-        return delta/span, speed
-
-    for k in range(2,len(ids)-2):
-        a = ids[k]
-        for offset in (0,1):
-            if k+offset+2 >= len(ids):
-                continue
-            b = ids[k+offset]
-            gap = (b-a)*time
-            if offset and (b-a == 1 or gap > 5.1):
-                continue
-            left = flight(ids[k-2:k+1])
-            right = flight(ids[k+offset:k+offset+3])
-            if not left or not right:
-                continue
-            u, incoming = left
-            v, outgoing = right
-            angle = math.degrees(math.atan2(abs(u[0]*v[1]-u[1]*v[0]),u@v))
-            if angle < 40:
-                continue
-            i, xy = a, pos[a]
-            if offset:
-                # Solve for a shared time of contact inside the missing interval.
-                change = u-v
-                dt = float((pos[b]-pos[a]-gap*v)@change/(change@change))
-                if not 0 <= dt <= gap:
-                    continue
-                x1, x2 = pos[a]+dt*u, pos[b]-(gap-dt)*v
-                if math.dist(x1,x2)*scale > 25:
-                    continue
-                xy = (x1+x2)/2
-                i = a+round(dt/time)
-            racket = contact.find(i,frames)
-            # Without a racket, require an established approach before the turn.
-            if not racket and (k < 3 or (a-ids[k-3])*time > 8):
-                continue
-            impulse = math.hypot(*(u-v))*scale
-            # A smooth apex or a slow bounce is not a strike.
-            if (outgoing < 5 or impulse < (10 if racket else 13)
-                    or (not racket and angle < 55)
-                    or (offset and not racket and angle < 75)):
-                continue
-            evidence = racket or owner(contact,i,xy,fps,width)
-            if not racket and impulse < 16 and (angle < 110 or not evidence or evidence["armMotion"] < .25):
-                continue
-            if evidence is None:
-                unsupported.append(dict(frameIndex=i,timeMs=frames[i]["timeMs"],
-                                        angle=round(angle)))
-                continue
-            hit = dict(frameIndex=i, timeMs=frames[i]["timeMs"],
-                       x=round(float(xy[0])), y=round(float(xy[1])),
-                       angle=round(angle), hitter=evidence["side"],
-                       distance=evidence.get("racketDistanceRatio",evidence.get("wristDistanceRatio")),
-                       evidence="racket" if racket else "trajectory",
-                       estimatedContact=bool(offset or frames[i].get("source")=="motion"), **evidence)
-            rank = (bool(racket), impulse, angle)
-            candidates.append((rank,hit))
-
-    # One event per swing. Keep the strongest change instead of the last one.
-    hits = []
-    for _, hit in sorted(candidates,key=lambda item:item[0],reverse=True):
-        if all(abs(hit["timeMs"]-other["timeMs"]) > 230 for other in hits):
-            hits.append(hit)
-    return sorted(hits,key=lambda hit:hit["frameIndex"])
->>>>>>> branch 'main' of https://github.com/imnoobman-beep/Rally_2dproject.git
 
 
 def resolve_overlap(hits):

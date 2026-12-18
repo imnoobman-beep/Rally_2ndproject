@@ -325,13 +325,10 @@ if not np.isfinite(fps) or fps <= 0:
 if config["mode"] == "doubles":
     from doubles_ids import assign_slots
     player_data = assign_slots(player_data, player_side, fps)
-<<<<<<< HEAD
     from far_recovery import recover
     recovered = recover(player_data, config, H_inverse, width, height, fps,
                         frame_index, get_foot_position, convert_to_court, model_path)
     print("상대편 확대 검출 추가 :", recovered)
-=======
->>>>>>> branch 'main' of https://github.com/imnoobman-beep/Rally_2dproject.git
     player_side = {1: "near", 2: "near", 3: "far", 4: "far"}
 
 # 선수 트래킹 데이터
@@ -452,11 +449,8 @@ while not config["limit"] or frame_index < config["limit"]:
 
                 if config["mode"] == "doubles":
                     player_info["trackerId"] = data["trackerId"]
-<<<<<<< HEAD
                     if data.get("farCrop"):
                         player_info["farCrop"] = True
-=======
->>>>>>> branch 'main' of https://github.com/imnoobman-beep/Rally_2dproject.git
                 # 현재 프레임에 선수 정보 추가
                 frame_data["players"].append(player_info)
 

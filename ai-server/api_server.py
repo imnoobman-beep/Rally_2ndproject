@@ -74,7 +74,11 @@ def run_analysis(video_id, video_path):
             analysis_status[video_id] = "FAILED"
 
         print("영상 분석 실패 :", e)
-        # 영상 분석 요청
+    finally:
+        # 분석 등록 시 획득한 잠금만 해제한다.
+        (UPLOAD_DIR / f"{video_id}.lock").unlink(missing_ok=True)
+
+
 @app.post("/analyze", status_code=202)
 def analyze(
     request: AnalysisRequest,
@@ -111,52 +115,83 @@ def analyze(
 
     video_path = videos[0]
 
-    # 중복 분석 요청 확인
-    with status_lock:
+    # Spring 삭제 작업과 같은 파일을 배타적으로 생성한다.
+    lock_path = UPLOAD_DIR / f"{video_id}.lock"
+    try:
+        lock_path.touch(exist_ok=False)
+    except FileExistsError:
+        raise HTTPException(status_code=409, detail="분석 또는 삭제가 진행 중입니다.")
 
-        if analysis_status.get(video_id) in (
-            "PENDING", "PROCESSING"
-        ):
-
-            raise HTTPException(
-                status_code=409,
-                detail="이미 분석 중인 영상입니다."
-            )
-
-        analysis_status[video_id] = "PENDING"
-
-    # 백그라운드 분석 등록
-    background_tasks.add_task(
-        run_analysis,
-        video_id,
-        video_path
-    )
+    try:
+        # 검색과 잠금 획득 사이에 삭제가 끝난 경우를 확인한다.
+        if not video_path.is_file():
+            raise HTTPException(status_code=404, detail="영상 파일이 없습니다.")
+        with status_lock:
+            background_tasks.add_task(run_analysis, video_id, video_path)
+            analysis_status[video_id] = "PENDING"
+    except Exception:
+        lock_path.unlink(missing_ok=True)
+        raise
 
     return {
         "videoId": video_id,
         "status": "PENDING",
         "message": "영상 분석 요청이 등록되었습니다."
     }
-# 영상 분석 상태 조회
+# 분석 상태 조회
 @app.get("/status/{video_id}")
 def get_status(video_id: UUID):
 
     video_id = str(video_id)
 
     with status_lock:
-
         status = analysis_status.get(video_id)
 
     if status is None:
-
         raise HTTPException(
             status_code=404,
             detail="분석 요청 기록이 없습니다."
         )
 
+    # 기본 진행률
+    progress = 0
+    stage = "분석 대기 중"
+
+    # 진행률 파일 경로
+    progress_path = RESULT_DIR / video_id / "progress.json"
+
+    # 분석 진행 중
+    if status == "PROCESSING":
+
+        stage = "분석 시작 중"
+
+        if progress_path.is_file():
+
+            with progress_path.open(
+                "r", encoding="utf-8"
+            ) as f:
+                data = json.load(f)
+
+            progress = min(data.get("progress", 0), 99)
+            stage = data.get("stage", "분석 중")
+
+    # 분석 완료
+    elif status == "COMPLETED":
+
+        progress = 100
+        stage = "분석 완료"
+
+    # 분석 실패
+    elif status == "FAILED":
+
+        stage = "분석 실패"
+
+    # Spring으로 결과 반환
     return {
         "videoId": video_id,
-        "status": status
+        "status": status,
+        "progress": progress,
+        "stage": stage
     }
 # 분석 결과 조회
 @app.get("/result/{video_id}")
@@ -188,11 +223,8 @@ def get_result(video_id: UUID):
     # 통계 파일
     statistics_path = result_dir / "statistics.json"
 
-    # 랠리 파일
-    rally_path = result_dir / "rally.json"
-
     # 결과 파일 존재 확인
-    if not statistics_path.is_file() or not rally_path.is_file():
+    if not statistics_path.is_file():
 
         raise HTTPException(
             status_code=404,
@@ -204,16 +236,10 @@ def get_result(video_id: UUID):
 
         statistics = json.load(f)
 
-    # 랠리 통계 불러오기
-    with open(rally_path, "r", encoding="utf-8") as f:
-
-        rally = json.load(f)
-
     return {
         "videoId": video_id,
         "status": "COMPLETED",
-        "statistics": statistics,
-        "rally": rally
+        "statistics": statistics
     }
 from fastapi import UploadFile
 from fastapi.middleware.cors import CORSMiddleware
