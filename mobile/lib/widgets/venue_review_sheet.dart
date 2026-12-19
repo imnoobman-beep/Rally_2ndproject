@@ -102,17 +102,18 @@ class _VenueReviewWriterSheetState extends State<VenueReviewWriterSheet> {
                         rating: _rating,
                         content: _contentCtrl.text.trim(),
                       );
-                      if (mounted) Navigator.pop(context);
-                      widget.onSubmitted();
-                      if (context.mounted) {
+                      if (!context.mounted) return;
+                      if (res['ok'] != true) {
+                        setState(() => _submitting = false);
                         ScaffoldMessenger.of(context).showSnackBar(
                           SnackBar(
-                            content: Text(
-                              (res['message'] ?? '리뷰가 등록되었습니다.').toString(),
-                            ),
+                            content: Text(res['message'] ?? '저장에 실패했습니다.'),
                           ),
                         );
+                        return;
                       }
+                      Navigator.pop(context);
+                      widget.onSubmitted();
                     },
               child: const Text(
                 '리뷰 등록하기',

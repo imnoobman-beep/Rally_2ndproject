@@ -163,7 +163,7 @@ public class MatchDao {
         }
     }
 
-    public void insertReview(VenueReviewDto review) {
+    public boolean insertReview(VenueReviewDto review) {
         String sql = "INSERT INTO venue_review (match_id, member_id, location_name, location_address, venue_type, rating, content) "
                 + "VALUES (?, ?, ?, ?, ?, ?, ?) "
                 + "ON DUPLICATE KEY UPDATE rating = VALUES(rating), content = VALUES(content)";
@@ -176,9 +176,10 @@ public class MatchDao {
             ps.setString(5, review.getVenueType() != null ? review.getVenueType() : "체육관");
             ps.setInt(6, review.getRating());
             ps.setString(7, review.getContent());
-            ps.executeUpdate();
+            return ps.executeUpdate() > 0;
         } catch (Exception e) {
             e.printStackTrace();
+            return false;
         }
     }
 

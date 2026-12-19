@@ -72,7 +72,7 @@ public class MatchController {
     @GetMapping("/places")
     @SuppressWarnings("rawtypes")
     public List searchPlaces(
-            @RequestParam(value = "query", defaultValue = "배드민턴") String query,
+            @RequestParam(value = "query", defaultValue = "") String query,
             @RequestParam(value = "venueType", defaultValue = "전체") String venueType) {
         return matchService.searchPlaces(query, venueType);
     }

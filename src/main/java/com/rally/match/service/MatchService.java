@@ -89,12 +89,22 @@ public class MatchService {
             return res;
         }
 
+        if ((!userId.equals(match.getHostId()) && !match.isJoined()) || match.isReviewed()) {
+            res.put("ok", false);
+            res.put("message", "참여한 경기마다 한 번만 작성할 수 있습니다.");
+            return res;
+        }
+
         review.setMatchId(matchId);
         review.setMemberId(userId);
         review.setLocationName(match.getLocationName());
         review.setLocationAddress(match.getLocationAddress());
         review.setVenueType(match.getVenueType());
-        matchDao.insertReview(review);
+        if (!matchDao.insertReview(review)) {
+            res.put("ok", false);
+            res.put("message", "리뷰를 저장하지 못했습니다.");
+            return res;
+        }
 
         res.put("ok", true);
         res.put("message", "배드민턴장 리뷰가 등록되었습니다.");
@@ -113,17 +123,21 @@ public class MatchService {
             return results;
         }
 
-        String baseQuery = (query == null || query.trim().isEmpty()) ? "배드민턴" : query.trim();
-        if (!baseQuery.contains("배드민턴") && !"전체".equals(venueTypeFilter) && venueTypeFilter != null && !venueTypeFilter.isEmpty()) {
-            baseQuery = baseQuery + " " + venueTypeFilter;
-        } else if (!baseQuery.contains("배드민턴")) {
-            baseQuery = baseQuery + " 배드민턴";
+        String raw = query == null ? "" : query.trim();
+        String type = venueTypeFilter == null ? "전체" : venueTypeFilter.trim();
+        boolean filtered = List.of("학교", "운동장", "체육관").contains(type);
+        String baseQuery = raw;
+        if (filtered && !matchesType(raw, type)) {
+            baseQuery = (raw + " " + type).trim();
         }
+        if (baseQuery.isEmpty()) baseQuery = "체육시설";
 
         try {
             String encoded = URLEncoder.encode(baseQuery, StandardCharsets.UTF_8.name());
             URL url = new URL("https://dapi.kakao.com/v2/local/search/keyword.json?size=15&query=" + encoded);
             HttpURLConnection conn = (HttpURLConnection) url.openConnection();
+            conn.setConnectTimeout(4000);
+            conn.setReadTimeout(5000);
             conn.setRequestMethod("GET");
             conn.setRequestProperty("Authorization", "KakaoAK " + apiKey.trim());
 
@@ -140,10 +154,10 @@ public class MatchService {
                         }
                         String detectedType = classifyVenueType(placeName, categoryName);
 
-                        if (venueTypeFilter != null && !venueTypeFilter.isEmpty() && !"전체".equals(venueTypeFilter)) {
-                            if (!venueTypeFilter.equals(detectedType)) {
-                                continue;
-                            }
+                        if ("기타".equals(type) && !"기타".equals(detectedType)) continue;
+                        if (filtered) {
+                            if (!matchesType(placeName + " " + categoryName, type)) continue;
+                            detectedType = type;
                         }
 
                         Map<String, Object> item = new LinkedHashMap<>();
@@ -164,15 +178,21 @@ public class MatchService {
         return results;
     }
 
+    private boolean matchesType(String text, String type) {
+        switch (type) {
+            case "학교": return text.matches(".*(학교|초등|중등|고등|대학|캠퍼스|분교).*");
+            case "운동장": return text.matches(".*(운동장|경기장|종합운동|공원|야외|축구장|구장|트랙).*");
+            case "체육관": return text.matches(".*(체육관|체육센터|스포츠센터|실내체육|체육문화|다목적홀|배드민턴장|체육시설).*");
+            default: return false;
+        }
+    }
+
     private String classifyVenueType(String placeName, String categoryName) {
-        String text = (placeName + " " + categoryName);
-        if (text.contains("학교") || text.contains("초등") || text.contains("중학교") || text.contains("고등학교") || text.contains("대학교")) {
-            return "학교";
+        String text = placeName + " " + categoryName;
+        for (String type : List.of("운동장", "체육관", "학교")) {
+            if (matchesType(text, type)) return type;
         }
-        if (text.contains("운동장") || text.contains("공원") || text.contains("야외") || text.contains("공설")) {
-            return "운동장";
-        }
-        return "체육관";
+        return "기타";
     }
 
     private boolean isMatchTimePassed(String matchDate, String endTime) {

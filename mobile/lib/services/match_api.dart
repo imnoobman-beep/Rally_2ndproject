@@ -2,6 +2,7 @@ import 'dart:async' as async;
 import 'dart:convert';
 
 import 'package:http/http.dart' as http;
+import 'package:flutter/foundation.dart' show debugPrint;
 
 class MatchApi {
   static const String baseUrl = 'http://localhost:8080/rally-mvc/api/matches';
@@ -19,7 +20,7 @@ class MatchApi {
         return data is List ? data : <dynamic>[];
       }
     } catch (e) {
-      print('경기 목록 조회 실패: $e');
+      debugPrint('경기 목록 조회 실패: $e');
     }
     return <dynamic>[];
   }
@@ -35,7 +36,7 @@ class MatchApi {
       );
       return res.statusCode == 200;
     } catch (e) {
-      print('경기 등록 실패: $e');
+      debugPrint('경기 등록 실패: $e');
       return false;
     }
   }
@@ -58,7 +59,7 @@ class MatchApi {
       );
       return res.statusCode == 200;
     } catch (e) {
-      print('스코어 저장 실패: $e');
+      debugPrint('스코어 저장 실패: $e');
       return false;
     }
   }
@@ -68,7 +69,7 @@ class MatchApi {
       final res = await http.delete(Uri.parse('$baseUrl/$id'));
       return res.statusCode == 200;
     } catch (e) {
-      print('경기 삭제 실패: $e');
+      debugPrint('경기 삭제 실패: $e');
       return false;
     }
   }
@@ -85,7 +86,7 @@ class MatchApi {
       );
       return res.statusCode == 200;
     } catch (e) {
-      print('경기 참가 신청 실패: $e');
+      debugPrint('경기 참가 신청 실패: $e');
       return false;
     }
   }
@@ -102,7 +103,7 @@ class MatchApi {
       );
       return res.statusCode == 200;
     } catch (e) {
-      print('경기 참가 취소 실패: $e');
+      debugPrint('경기 참가 취소 실패: $e');
       return false;
     }
   }
@@ -111,7 +112,6 @@ class MatchApi {
     String query, {
     String venueType = '전체',
   }) async {
-    if (query.trim().isEmpty) return <dynamic>[];
     try {
       final uri = Uri.parse(
         '$baseUrl/places?query=${Uri.encodeComponent(query)}&venueType=${Uri.encodeComponent(venueType)}',
@@ -125,7 +125,7 @@ class MatchApi {
         }
       }
     } catch (e) {
-      print('장소 검색 실패: $e');
+      debugPrint('장소 검색 실패: $e');
     }
     return <dynamic>[];
   }
@@ -144,7 +144,7 @@ class MatchApi {
         return data is List ? data : <dynamic>[];
       }
     } catch (e) {
-      print('리뷰 조회 실패: $e');
+      debugPrint('리뷰 조회 실패: $e');
     }
     return <dynamic>[];
   }
@@ -172,7 +172,7 @@ class MatchApi {
         if (data is Map<String, dynamic>) return data;
       }
     } catch (e) {
-      print('리뷰 등록 실패: $e');
+      debugPrint('리뷰 등록 실패: $e');
     }
     return <String, dynamic>{'ok': false, 'message': '리뷰 등록 중 오류가 발생했습니다.'};
   }
