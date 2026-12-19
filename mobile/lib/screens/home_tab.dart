@@ -2,12 +2,16 @@ import 'dart:convert';
 
 import 'package:http/http.dart' as http;
 import 'package:material_ui/material_ui.dart';
-import 'package:web/web.dart' as web;
+
+import '../services/home_platform.dart'
+    if (dart.library.js_interop) '../services/home_platform_web.dart'
+    as platform;
 
 import '../services/auth_service.dart';
 
 class HomeTab extends StatefulWidget {
-  const HomeTab({super.key});
+  final bool guest;
+  const HomeTab({super.key, this.guest = false});
 
   @override
   State<HomeTab> createState() => _HomeTabState();
@@ -17,16 +21,35 @@ class _HomeTabState extends State<HomeTab> {
   static const forest = Color(0xff123e2c);
   int index = 0;
   late Future<List<dynamic>> news = fetchNews();
-  String get storageKey => 'rally.attendance.${AuthService.currentId}';
-  late final Set<String> checked = readAttendance();
+  late final String storageKey = widget.guest
+      ? 'rally.guest.attendance'
+      : 'rally.attendance.${AuthService.currentId}';
+  final checked = <String>{};
   DateTime month = DateTime.now();
+  bool saving = false;
+  late Future<void> attendance = readAttendance();
 
-  Set<String> readAttendance() {
+  Future<void> readAttendance() async {
+    final raw = await platform.readDays(storageKey);
+    if (raw != null) checked.addAll((jsonDecode(raw) as List).cast<String>());
+  }
+
+  Future<void> openArticle(String? url) async {
+    final uri = Uri.tryParse(url ?? '');
     try {
-      final raw = web.window.localStorage.getItem(storageKey);
-      if (raw != null) return (jsonDecode(raw) as List).cast<String>().toSet();
-    } catch (_) {}
-    return {};
+      if (uri != null &&
+          ['https', 'http'].contains(uri.scheme) &&
+          uri.host.isNotEmpty &&
+          await platform.openArticle(uri)) {
+        return;
+      }
+    } catch (_) {
+      // The device may not have a browser.
+    }
+    if (mounted) {
+      ScaffoldMessenger.of(context)
+          .showSnackBar(const SnackBar(content: Text('기사 링크를 열 수 없어요.')));
+    }
   }
 
   Future<List<dynamic>> fetchNews() async {
@@ -39,18 +62,23 @@ class _HomeTabState extends State<HomeTab> {
 
   String dayKey(DateTime d) => d.toIso8601String().split('T').first;
 
-  void attend() {
+  Future<void> attend() async {
+    setState(() => saving = true);
     final today = DateTime.now();
     final updated = {...checked, dayKey(today)};
     try {
-      web.window.localStorage.setItem(storageKey, jsonEncode(updated.toList()));
+      await platform.writeDays(storageKey, jsonEncode(updated.toList()));
+      if (!mounted) return;
       setState(() {
         checked.add(dayKey(today));
         month = today;
       });
     } catch (_) {
+      if (!mounted) return;
       ScaffoldMessenger.of(context)
-          .showSnackBar(const SnackBar(content: Text('브라우저 저장 권한을 확인해 주세요.')));
+          .showSnackBar(const SnackBar(content: Text('출석을 저장하지 못했어요.')));
+    } finally {
+      if (mounted) setState(() => saving = false);
     }
   }
 
@@ -144,7 +172,7 @@ class _HomeTabState extends State<HomeTab> {
         ),
         const SizedBox(height: 18),
         FilledButton.icon(
-          onPressed: done ? null : attend,
+          onPressed: done || saving ? null : attend,
           icon: const Icon(Icons.check),
           label: Text(done ? '오늘 출석 완료' : '오늘 출석하기'),
         ),
@@ -192,7 +220,23 @@ class _HomeTabState extends State<HomeTab> {
       ),
       const SizedBox(height: 20),
       if (index == 2)
-        calendar()
+        FutureBuilder<void>(
+          future: attendance,
+          builder: (_, snapshot) {
+            if (snapshot.hasError) {
+              return TextButton(
+                onPressed: () => setState(() => attendance = readAttendance()),
+                child: const Text('출석 기록을 읽지 못했어요. 다시 시도'),
+              );
+            }
+            if (snapshot.connectionState != ConnectionState.done) {
+              return const Text('출석 기록을 불러오는 중…');
+            }
+            return calendar();
+          },
+        )
+      else if (index == 0 && widget.guest)
+        const Text('로그인하면 최근 배드민턴 소식을 볼 수 있어요.')
       else if (index == 0) ...[
         Row(
           children: [
@@ -235,11 +279,7 @@ class _HomeTabState extends State<HomeTab> {
                     ),
                     subtitle: Text("${item['source']} · ${item['date']}"),
                     trailing: const Icon(Icons.north_east, size: 18),
-                    onTap: () => web.window.open(
-                      item['url'],
-                      '_blank',
-                      'noopener,noreferrer',
-                    ),
+                    onTap: () => openArticle(item['url']),
                   ),
               ],
             );
@@ -250,4 +290,3 @@ class _HomeTabState extends State<HomeTab> {
     ],
   );
 }
-

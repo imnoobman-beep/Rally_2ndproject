@@ -1,5 +1,6 @@
 import 'analysis_result_screen.dart';
 import '../widgets/guest_history.dart';
+import '../widgets/background_status.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:image_picker/image_picker.dart';
 
@@ -618,8 +619,10 @@ class _AnalysisTabState extends State<AnalysisTab> {
         const SizedBox(height: 12),
 
         // 분석 목록 로딩 중
-        if (widget.guest)
-          const GuestHistory()
+        if (widget.guest) ...[
+          const BackgroundStatus(),
+          const GuestHistory(),
+        ]
         else if (isLoading)
           Padding(
             padding: const EdgeInsets.all(32),

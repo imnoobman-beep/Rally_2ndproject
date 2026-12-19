@@ -114,7 +114,10 @@ class _GuestHistoryState extends State<GuestHistory> {
                 child: Center(
                   child: ConstrainedBox(
                     constraints: const BoxConstraints(maxWidth: 920),
-                    child: TrackResults(tracker: tracker),
+                    child: TrackResults(
+                      tracker: tracker,
+                      durationMs: jsonDecode(key)[2] as int,
+                    ),
                   ),
                 ),
               ),
@@ -206,7 +209,7 @@ class _GuestHistoryState extends State<GuestHistory> {
           final keys = box.keys.cast<String>().toList()
             ..sort((a, b) => b.compareTo(a));
           if (keys.isEmpty) {
-            return const Text('전체 영상 분석 후 결과 화면에서 기록을 저장해 보세요.');
+            return const Text('아직 기록이 없어요. 자동 저장을 켜고 전체 영상을 분석하면 여기에 표시돼요.');
           }
           return Column(
             children: [

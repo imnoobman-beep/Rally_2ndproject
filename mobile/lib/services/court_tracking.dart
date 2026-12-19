@@ -7,16 +7,20 @@ class CourtMap {
   final List<double> h;
   CourtMap._(this.h);
 
-  static CourtMap? fit(List<Offset> corners, {bool inner = false}) {
-    if (corners.length != 4) return null;
+  static List<Offset> referencePoints(bool inner) {
     final a = inner ? 0.46 : 0.0;
     final b = inner ? 4.72 : 0.0;
-    final world = [
+    return [
       Offset(a, b),
       Offset(6.1 - a, b),
       Offset(6.1 - a, 13.4 - b),
       Offset(a, 13.4 - b),
     ];
+  }
+
+  static CourtMap? fit(List<Offset> corners, {bool inner = false}) {
+    if (corners.length != 4) return null;
+    final world = referencePoints(inner);
     final rows = <List<double>>[];
     for (var i = 0; i < 4; i++) {
       final p = corners[i], q = corners[(i + 1) % 4], r = corners[(i + 2) % 4];
@@ -149,7 +153,11 @@ Future<CourtTracker> trackVideo(
       if (cancelled()) break;
       final data = await poseChannel.invokeMapMethod<String, dynamic>(
         'sample',
-        {'path': path, 'ms': ms},
+        {
+          'path': path,
+          'ms': ms,
+          if (ms + stepMs < duration) 'nextMs': ms + stepMs,
+        },
       );
       if (cancelled()) break;
       result.add([
