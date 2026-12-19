@@ -4,6 +4,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:rally_mobile/screens/analysis_tab.dart';
 
 import 'screens/group_tab.dart';
+import 'screens/home_tab.dart';
 import 'screens/match_tab.dart';
 import 'screens/login_screen.dart';
 import 'screens/splash_screen.dart';
@@ -226,124 +227,18 @@ class _RallyScreenState extends State<RallyScreen>
     super.dispose();
   }
 
-  void detail(String title, String message) {
-    showModalBottomSheet<void>(
-      context: context,
-      showDragHandle: true,
-      builder: (context) => SafeArea(
-        child: Padding(
-          padding: const EdgeInsets.fromLTRB(24, 0, 24, 28),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              Text(title, style: Theme.of(context).textTheme.headlineSmall),
-              const SizedBox(height: 12),
-              Text(message),
-            ],
-          ),
-        ),
-      ),
-    );
-  }
-
-  Widget tile(String title, String subtitle, IconData icon, VoidCallback tap) {
-    return Card(
-      color: sand,
-      elevation: 0,
-      margin: const EdgeInsets.only(bottom: 10),
-      child: ListTile(
-        leading: Icon(icon, color: forest),
-        title: Text(title, style: const TextStyle(fontWeight: FontWeight.w700)),
-        subtitle: Text(subtitle),
-        trailing: const Icon(Icons.chevron_right),
-        onTap: tap,
-      ),
-    );
-  }
-
-  Widget hero() => ClipRRect(
-    borderRadius: BorderRadius.circular(24),
-    child: SizedBox(
-      height: 250,
-      width: double.infinity,
-      child: Stack(
-        fit: StackFit.expand,
-        children: [
-          Image.asset('assets/rally-hero.png', fit: BoxFit.cover),
-          const DecoratedBox(
-            decoration: BoxDecoration(
-              gradient: LinearGradient(
-                colors: [Color(0xf5113628), Color(0x30113628)],
-              ),
-            ),
-          ),
-          Padding(
-            padding: const EdgeInsets.all(24),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              mainAxisAlignment: MainAxisAlignment.end,
-              children: [
-                const Text(
-                  '영상분석',
-                  style: TextStyle(
-                    color: Colors.white,
-                    fontSize: 34,
-                    fontWeight: FontWeight.w900,
-                  ),
-                ),
-                const Text('내 경기, 다시보기', style: TextStyle(color: Colors.white)),
-                const SizedBox(height: 14),
-                FilledButton.icon(
-                  style: FilledButton.styleFrom(
-                    backgroundColor: lime,
-                    foregroundColor: forest,
-                  ),
-                  onPressed: () => select(2),
-                  icon: const Icon(Icons.play_arrow),
-                  label: const Text('분석 화면 열기'),
-                ),
-              ],
-            ),
-          ),
-        ],
-      ),
-    ),
-  );
-
-  Widget section(String title) => Padding(
-    padding: const EdgeInsets.only(top: 18, bottom: 9),
-    child: Text(
-      title,
-      style: const TextStyle(
-        color: forest,
-        fontSize: 20,
-        fontWeight: FontWeight.w800,
-      ),
-    ),
-  );
-
-  // [페이지별 화면] 선택 상태가 아니라 각 페이지의 고유 번호로 콘텐츠를 생성합니다.
   List<Widget> content(int pageIndex) {
     switch (pageIndex) {
       case 0:
-        return [
-          hero(),
-          section('바로가기'),
-          tile('경기', '다음 경기 일정 확인', icons[1], () => select(1)),
-          tile('모임', '복식 파트너와 동호회 찾기', icons[3], () => select(3)),
-          tile(
-            '웜업',
-            '경기 전 준비운동',
-            Icons.self_improvement,
-            () => detail('웜업', '어깨와 손목을 가볍게 돌리고, 발목과 종아리를 풀어 주세요.'),
-          ),
-          section('다음 일정'),
-          tile('토요 복식 연습', '토요일 오후 7시 · 예시 일정', Icons.event, () => select(1)),
-        ];
+        return [const HomeTab()];
       case 1:
         return [
-          const MatchTab(forestColor: forest, limeColor: lime, sandColor: sand),
+          MatchTab(
+            currentUserId: AuthService.currentId,
+            forestColor: forest,
+            limeColor: lime,
+            sandColor: sand,
+          ),
         ];
       case 2:
         return [const AnalysisTab(forest: forest, lime: lime, sand: sand)];
@@ -761,3 +656,4 @@ class _ShuttleFlightPainter extends CustomPainter {
       oldDelegate.to != to ||
       oldDelegate.count != count;
 }
+
