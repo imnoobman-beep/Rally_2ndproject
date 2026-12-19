@@ -1,3 +1,5 @@
+import 'analysis_result_screen.dart';
+import '../widgets/guest_history.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:image_picker/image_picker.dart';
 
@@ -6,12 +8,14 @@ import '../models/analysis_model.dart';
 import '../services/analysis_api.dart';
 
 class AnalysisTab extends StatefulWidget {
+  final bool guest;
   final Color forest;
   final Color lime;
   final Color sand;
 
   const AnalysisTab({
     super.key,
+    this.guest = false,
     required this.forest,
     required this.lime,
     required this.sand,
@@ -63,11 +67,16 @@ class _AnalysisTabState extends State<AnalysisTab> {
   void initState() {
     super.initState();
 
-    loadAnalysisList();
+    if (widget.guest) {
+      isLoading = false;
+    } else {
+      loadAnalysisList();
+    }
   }
 
   // DB 분석 목록 불러오기
   Future<void> loadAnalysisList() async {
+    if (widget.guest) return;
     setState(() {
       isLoading = true;
       hasLoadError = false;
@@ -261,6 +270,8 @@ class _AnalysisTabState extends State<AnalysisTab> {
           ),
           const SizedBox(height: 16),
           // 영상 선택 전
+          if (widget.guest)
+            const Text('게스트는 업로드 없이 이 기기에서 영상을 재생할 수 있어요.'),
           if (selectedVideo == null)
             FilledButton.icon(
               onPressed: pickVideo,
@@ -277,7 +288,15 @@ class _AnalysisTabState extends State<AnalysisTab> {
 
             const SizedBox(height: 16),
 
-            // 분석 시작 버튼
+            if (widget.guest)
+              AnalysisVideoPlayer(
+                key: ObjectKey(selectedVideo),
+                localDetection: true,
+                video: selectedVideo!,
+                forest: forest,
+                lime: lime,
+              )
+            else
             FilledButton.icon(
               onPressed: isUploading ? null : startAnalysis,
               style: FilledButton.styleFrom(
@@ -510,6 +529,25 @@ class _AnalysisTabState extends State<AnalysisTab> {
               padding: EdgeInsets.all(24),
               child: Text('서버 영상 재생 기능 준비 중'),
             ),
+          if (analysis.status == 'COMPLETED')
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 16),
+              child: FilledButton.icon(
+                icon: const Icon(Icons.insights),
+                label: const Text('분석 결과 보기'),
+                onPressed: () => Navigator.of(context).push(
+                  MaterialPageRoute(
+                    builder: (_) => AnalysisResultScreen(
+                      videoId: analysis.videoId,
+                      title: analysis.title,
+                      forest: forest,
+                      lime: lime,
+                      sand: sand,
+                    ),
+                  ),
+                ),
+              ),
+            ),
           // 분석 기록 삭제 버튼
           Align(
             alignment: Alignment.centerRight,
@@ -569,7 +607,7 @@ class _AnalysisTabState extends State<AnalysisTab> {
         const SizedBox(height: 24),
 
         Text(
-          '최근 분석',
+          widget.guest ? '이 기기의 분석 기록' : '최근 분석',
           style: TextStyle(
             fontSize: 20,
             fontWeight: FontWeight.bold,
@@ -580,7 +618,9 @@ class _AnalysisTabState extends State<AnalysisTab> {
         const SizedBox(height: 12),
 
         // 분석 목록 로딩 중
-        if (isLoading)
+        if (widget.guest)
+          const GuestHistory()
+        else if (isLoading)
           Padding(
             padding: const EdgeInsets.all(32),
             child: Center(child: CircularProgressIndicator(color: forest)),

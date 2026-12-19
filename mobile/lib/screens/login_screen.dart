@@ -1,17 +1,16 @@
-import 'dart:js_interop';
+import '../services/social_login.dart'
+    if (dart.library.js_interop) '../services/social_login_web.dart';
 
 import 'package:material_ui/material_ui.dart';
 
 import '../services/auth_service.dart';
 import 'join_screen.dart';
 
-@JS('triggerSocialLogin')
-external void _triggerSocialLogin(JSString provider, JSFunction callback);
-
 class LoginScreen extends StatefulWidget {
   final WidgetBuilder homeBuilder;
+  final WidgetBuilder guestBuilder;
 
-  const LoginScreen({super.key, required this.homeBuilder});
+  const LoginScreen({super.key, required this.homeBuilder, required this.guestBuilder});
 
   @override
   State<LoginScreen> createState() => _LoginScreenState();
@@ -57,12 +56,11 @@ class _LoginScreenState extends State<LoginScreen> {
   }
 
   void _startSocial(String provider) {
-    _triggerSocialLogin(
-      provider.toJS,
-      ((JSString id, JSString name, JSString prov) {
-        _handleSocialCallback(id.toDart, name.toDart, prov.toDart);
-      }).toJS,
-    );
+    if (!startSocialLogin(provider, _handleSocialCallback)) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('앱에서는 아이디와 비밀번호로 로그인해 주세요.')),
+      );
+    }
   }
 
   Future<void> _handleSocialCallback(
@@ -178,6 +176,16 @@ class _LoginScreenState extends State<LoginScreen> {
                     ),
                   ),
                   const SizedBox(height: 12),
+                  OutlinedButton.icon(
+                    onPressed: _loading ? null : () {
+                      FocusScope.of(context).unfocus();
+                      Navigator.of(context).push(
+                        MaterialPageRoute(builder: widget.guestBuilder),
+                      );
+                    },
+                    icon: const Icon(Icons.person_outline),
+                    label: const Text('게스트로 시작하기'),
+                  ),
                   TextButton(
                     onPressed: () {
                       Navigator.push(

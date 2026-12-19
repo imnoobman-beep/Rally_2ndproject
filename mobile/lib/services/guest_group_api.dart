@@ -1,0 +1,32 @@
+import 'group_client.dart';
+import 'recruitment_api.dart';
+
+class GuestGroupApi extends RecruitmentApi {
+  const GuestGroupApi();
+
+  @override
+  GroupClient get transport => const _OfflineGroups();
+}
+
+class _OfflineGroups extends GroupClient {
+  const _OfflineGroups();
+
+  @override
+  Future<T> request<T>(
+    String method,
+    List<String> path,
+    T Function(Object?) parse, {
+    Map<String, Object?>? body,
+    Map<String, String>? query,
+    int expectedStatus = 200,
+  }) async {
+    if (method == 'GET') {
+      try {
+        return parse(const []);
+      } on FormatException {
+        // A member-only detail view needs an account.
+      }
+    }
+    throw const GroupRequestException('로그인 후 이용할 수 있어요.');
+  }
+}

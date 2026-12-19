@@ -10,6 +10,7 @@ import '../widgets/match_form_sheet.dart';
 import '../widgets/venue_review_sheet.dart';
 
 class MatchTab extends StatefulWidget {
+  final bool guest;
   final Color forestColor;
   final Color limeColor;
   final Color sandColor;
@@ -17,6 +18,7 @@ class MatchTab extends StatefulWidget {
 
   const MatchTab({
     super.key,
+    this.guest = false,
     this.forestColor = const Color(0xff123e2c),
     this.limeColor = const Color(0xffd5f347),
     this.sandColor = const Color(0xfff1ead7),
@@ -54,7 +56,14 @@ class _MatchTabState extends State<MatchTab> {
     super.dispose();
   }
 
+  void _loginNotice() {
+    ScaffoldMessenger.of(context).showSnackBar(
+      const SnackBar(content: Text('로그인 후 이용할 수 있어요.')),
+    );
+  }
+
   Future<void> loadMatches() async {
+    if (widget.guest) return;
     setState(() => _loading = true);
     final results = await Future.wait([
       MatchApi.fetchMatches(memberId: _userId),
@@ -542,13 +551,13 @@ class _MatchTabState extends State<MatchTab> {
                 foregroundColor: Colors.white,
                 padding: const EdgeInsets.symmetric(vertical: 14),
               ),
-              onPressed: _openMatchFormSheet,
+              onPressed: widget.guest ? _loginNotice : _openMatchFormSheet,
               icon: const Icon(Icons.add),
               label: const Text('새 경기 등록'),
             ),
             const SizedBox(height: 6),
             OutlinedButton.icon(
-              onPressed: () async {
+              onPressed: widget.guest ? _loginNotice : () async {
                 final picked = await showDialog(
                   context: context,
                   builder: (_) => MapSearchDialog(
