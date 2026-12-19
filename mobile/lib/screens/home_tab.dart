@@ -7,8 +7,7 @@ import 'package:web/web.dart' as web;
 import '../services/auth_service.dart';
 
 class HomeTab extends StatefulWidget {
-  final VoidCallback onVideo;
-  const HomeTab({super.key, required this.onVideo});
+  const HomeTab({super.key});
 
   @override
   State<HomeTab> createState() => _HomeTabState();
@@ -167,13 +166,7 @@ class _HomeTabState extends State<HomeTab> {
           for (final (i, name) in ['소식', '영상', '달력'].indexed)
             Expanded(
               child: InkWell(
-                onTap: () {
-                  if (i == 1) {
-                    widget.onVideo();
-                  } else {
-                    setState(() => index = i);
-                  }
-                },
+                onTap: () => setState(() => index = i),
                 child: Container(
                   height: 48,
                   alignment: Alignment.center,
@@ -200,7 +193,7 @@ class _HomeTabState extends State<HomeTab> {
       const SizedBox(height: 20),
       if (index == 2)
         calendar()
-      else ...[
+      else if (index == 0) ...[
         Row(
           children: [
             const Expanded(
@@ -257,3 +250,4 @@ class _HomeTabState extends State<HomeTab> {
     ],
   );
 }
+

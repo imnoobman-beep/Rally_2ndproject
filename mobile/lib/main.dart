@@ -230,7 +230,7 @@ class _RallyScreenState extends State<RallyScreen>
   List<Widget> content(int pageIndex) {
     switch (pageIndex) {
       case 0:
-        return [HomeTab(onVideo: () => select(2))];
+        return [const HomeTab()];
       case 1:
         return [
           MatchTab(
@@ -656,3 +656,4 @@ class _ShuttleFlightPainter extends CustomPainter {
       oldDelegate.to != to ||
       oldDelegate.count != count;
 }
+

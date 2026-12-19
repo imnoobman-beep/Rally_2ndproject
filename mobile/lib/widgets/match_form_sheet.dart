@@ -442,6 +442,8 @@ class _MatchFormSheetState extends State<MatchFormSheet> {
                   );
                   if (picked != null && mounted) {
                     setState(() {
+                      _request++;
+                      _searchingPlace = false;
                       _selectedPlaceName = (picked['name'] ?? '').toString();
                       _selectedPlaceAddress = (picked['address'] ?? '')
                           .toString();
@@ -548,3 +550,4 @@ class _MatchFormSheetState extends State<MatchFormSheet> {
     );
   }
 }
+

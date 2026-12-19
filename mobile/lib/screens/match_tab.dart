@@ -135,7 +135,14 @@ class _MatchTabState extends State<MatchTab> {
         sandColor: widget.sandColor,
         userId: _userId,
         initialVenueFilter: _venueFilter,
-        onSaved: loadMatches,
+        onSaved: () {
+          if (!mounted) return;
+          setState(() {
+            _venueFilter = '전체';
+            _statusFilter = '전체';
+          });
+          loadMatches();
+        },
       ),
     );
   }
@@ -224,7 +231,8 @@ class _MatchTabState extends State<MatchTab> {
                   '',
                 ))
             .toString();
-    final joined = match['joined'] == true;
+    final isHost = match['hostId'] == _userId;
+    final joined = match['joined'] == true || isHost;
     final canReview = match['canReview'] == true;
     final reviewed = match['reviewed'] == true;
 
@@ -307,7 +315,10 @@ class _MatchTabState extends State<MatchTab> {
                 ),
               ),
             ),
-            if (!isCompleted && !isRegisterTab) ...[
+            if (!isRegisterTab && isHost)
+              const Text('✓ 내가 등록한 경기 · 참가 확정',
+                  style: TextStyle(fontWeight: FontWeight.w700)),
+            if (!isCompleted && !isRegisterTab && !isHost) ...[
               const SizedBox(height: 6),
               FilledButton(
                 style: FilledButton.styleFrom(
@@ -481,7 +492,6 @@ class _MatchTabState extends State<MatchTab> {
       if (_venueFilter != '전체' && _venueFilter != type) return false;
       if (reviews) return m['canReview'] == true;
       if (_categoryTab == 0 && m['hostId'] != _userId) return false;
-      if (_categoryTab == 1 && m['hostId'] == _userId) return false;
       return _statusFilter != '오늘' || _isToday(m['matchDate']?.toString());
     }).toList();
     bool done(dynamic m) => m['status'] == 'COMPLETED' || _isMatchTimePassed(m);
@@ -613,3 +623,4 @@ class _MatchTabState extends State<MatchTab> {
     );
   }
 }
+
