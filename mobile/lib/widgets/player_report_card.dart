@@ -1,0 +1,153 @@
+import 'package:material_ui/material_ui.dart';
+
+import '../services/player_report.dart';
+import '../services/court_tracking.dart';
+
+class PlayerReportCard extends StatefulWidget {
+  final CourtTracker tracker;
+  const PlayerReportCard({super.key, required this.tracker});
+  @override
+  State<PlayerReportCard> createState() => _PlayerReportCardState();
+}
+
+class _PlayerReportCardState extends State<PlayerReportCard> {
+  late final reports = List.generate(
+    widget.tracker.playerCount,
+    (i) => PlayerReport(widget.tracker, i + 1),
+  );
+  late int selected = reports
+      .indexWhere((r) => r.observed > 0)
+      .clamp(0, reports.length - 1);
+  @override
+  Widget build(BuildContext context) {
+    final r = reports[selected];
+    final style = Theme.of(context).textTheme;
+    return Card(
+      child: Padding(
+        padding: const EdgeInsets.all(16),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Text('선수별 분석', style: style.titleLarge),
+            Wrap(
+              spacing: 8,
+              children: [
+                for (final item in reports)
+                  ChoiceChip(
+                    label: Text('P${item.id}'),
+                    selected: item == r,
+                    onSelected: (_) => setState(() => selected = item.id - 1),
+                  ),
+              ],
+            ),
+            const SizedBox(height: 12),
+            Text(
+              '${r.far ? "먼 쪽" : "가까운 쪽"} 코트 · 유효 위치 ${r.observed} / ${r.total}개',
+            ),
+            if (r.observed == 0)
+              const Text('이 선수의 코트 안 위치가 기록되지 않았어요.')
+            else ...[
+              Text(
+                r.segments == 0
+                    ? '연속 감지 기록이 없어 거리를 계산할 수 없어요.'
+                    : '추정 이동거리  ${r.meters.toStringAsFixed(1)} m',
+                style: style.titleMedium,
+              ),
+              const Text('코트 안에서 연속으로 감지한 구간만 합산했어요.'),
+              const SizedBox(height: 16),
+              Text('위치 히트맵', style: style.titleMedium),
+              const Center(child: Text('네트')),
+              Center(
+                child: ConstrainedBox(
+                  constraints: const BoxConstraints(maxWidth: 260),
+                  child: AspectRatio(
+                    aspectRatio: 6.1 / 6.7,
+                    child: CustomPaint(painter: _HeatPainter(r)),
+                  ),
+                ),
+              ),
+              const Center(child: Text('베이스라인')),
+              const Text('좌우는 영상 기준이에요. 밝은 노란색일수록 자주 머문 곳이에요.'),
+              const SizedBox(height: 12),
+              for (int i = 0; i < 3; i++)
+                Row(
+                  children: [
+                    Text(PlayerReport.zones[i]),
+                    const SizedBox(width: 12),
+                    Expanded(
+                      child: LinearProgressIndicator(
+                        value: r.share(i),
+                        minHeight: 8,
+                      ),
+                    ),
+                    SizedBox(
+                      width: 54,
+                      child: Text(
+                        '${(100 * r.share(i)).round()}%',
+                        textAlign: TextAlign.end,
+                      ),
+                    ),
+                  ],
+                ),
+              const Divider(height: 28),
+              Text(
+                r.eligible ? 'AI 추적 기반 연습 제안' : '코칭 보류',
+                style: style.titleMedium,
+              ),
+              const SizedBox(height: 6),
+              Text(r.advice),
+            ],
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _HeatPainter extends CustomPainter {
+  final PlayerReport report;
+  _HeatPainter(this.report);
+  @override
+  void paint(Canvas canvas, Size size) {
+    final peak = report.bins.reduce((a, b) => a > b ? a : b);
+    final w = size.width / PlayerReport.cols,
+        h = size.height / PlayerReport.rows;
+    final paint = Paint();
+    for (int i = 0; i < report.bins.length; i++) {
+      final f = peak == 0 ? 0.0 : report.bins[i] / peak;
+      paint.color = Color.lerp(
+        const Color(0xff123e2c),
+        const Color(0xffffec54),
+        f,
+      )!;
+      canvas.drawRect(
+        Rect.fromLTWH(
+          i % PlayerReport.cols * w,
+          (i ~/ PlayerReport.cols) * h,
+          w,
+          h,
+        ),
+        paint,
+      );
+    }
+    final line = Paint()
+      ..color = Colors.white70
+      ..strokeWidth = 1.5;
+    for (final y in [1.98, 5.94]) {
+      final dy = size.height * y / 6.7;
+      canvas.drawLine(Offset(0, dy), Offset(size.width, dy), line);
+    }
+    for (final x in [0.46, 5.64]) {
+      final dx = size.width * x / 6.1;
+      canvas.drawLine(Offset(dx, 0), Offset(dx, size.height), line);
+    }
+    canvas.drawLine(
+      Offset(size.width / 2, size.height * 1.98 / 6.7),
+      Offset(size.width / 2, size.height),
+      line,
+    );
+  }
+
+  @override
+  bool shouldRepaint(_HeatPainter old) => report != old.report;
+}

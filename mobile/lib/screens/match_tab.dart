@@ -10,6 +10,7 @@ import '../widgets/match_form_sheet.dart';
 import '../widgets/venue_review_sheet.dart';
 
 class MatchTab extends StatefulWidget {
+  final bool guest;
   final Color forestColor;
   final Color limeColor;
   final Color sandColor;
@@ -17,6 +18,7 @@ class MatchTab extends StatefulWidget {
 
   const MatchTab({
     super.key,
+    this.guest = false,
     this.forestColor = const Color(0xff123e2c),
     this.limeColor = const Color(0xffd5f347),
     this.sandColor = const Color(0xfff1ead7),
@@ -54,7 +56,14 @@ class _MatchTabState extends State<MatchTab> {
     super.dispose();
   }
 
+  void _loginNotice() {
+    ScaffoldMessenger.of(context).showSnackBar(
+      const SnackBar(content: Text('로그인 후 이용할 수 있어요.')),
+    );
+  }
+
   Future<void> loadMatches() async {
+    if (widget.guest) return;
     final request = ++_request;
     setState(() => _loading = true);
     final results = await Future.wait([

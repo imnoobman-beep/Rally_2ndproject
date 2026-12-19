@@ -1,4 +1,5 @@
 import csv
+import os
 import json
 import subprocess
 import sys
@@ -103,7 +104,9 @@ def main():
             if step[1] != "court_auto.py"
         ]
         # 전체 분석 반복 실행
-    preview = config["mode"] == "doubles" or config["limit"] > 0
+    # Optional movement-only run. Keep the full pipeline as default.
+    movement_only = os.getenv("RALLY_MOVEMENT_ONLY") == "1"
+    preview = movement_only or config["mode"] == "doubles" or config["limit"] > 0
     if preview:
         steps = steps[:steps.index(("경기 통계", "tracking_statistics.py")) + 1]
         print("경기 통계까지만 실행합니다.")

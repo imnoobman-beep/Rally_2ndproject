@@ -1,3 +1,4 @@
+import 'services/guest_group_api.dart';
 import 'dart:math' as math;
 
 import 'package:material_ui/material_ui.dart';
@@ -41,13 +42,14 @@ class MyApp extends StatelessWidget {
     // [앱 첫 실행] 2초 스플래시 화면 → 로그인 화면 → 기존 메인 화면.
     // 로그아웃 시에는 기존처럼 로그인 화면으로 바로 돌아갑니다.
     home: SplashScreen(
-      loginBuilder: (_) => LoginScreen(homeBuilder: (_) => const RallyScreen()),
+      loginBuilder: (_) => LoginScreen(homeBuilder: (_) => const RallyScreen(), guestBuilder: (_) => const RallyScreen(guest: true)),
     ),
   );
 }
 
 class RallyScreen extends StatefulWidget {
-  const RallyScreen({super.key});
+  final bool guest;
+  const RallyScreen({super.key, this.guest = false});
 
   @override
   State<RallyScreen> createState() => _RallyScreenState();
@@ -233,17 +235,18 @@ class _RallyScreenState extends State<RallyScreen>
         return [const HomeTab()];
       case 1:
         return [
-          MatchTab(
-            currentUserId: AuthService.currentId,
-            forestColor: forest,
-            limeColor: lime,
-            sandColor: sand,
-          ),
+  MatchTab(
+  guest: widget.guest,
+  currentUserId: AuthService.currentId,
+  forestColor: forest,
+  limeColor: lime,
+  sandColor: sand,
+  ),
         ];
       case 2:
-        return [const AnalysisTab(forest: forest, lime: lime, sand: sand)];
+        return [AnalysisTab(guest: widget.guest, forest: forest, lime: lime, sand: sand)];
       case 3:
-        return [const GroupTab(forest: forest, sand: sand)];
+        return [widget.guest ? const GroupTab(api: GuestGroupApi(), forest: forest, sand: sand) : const GroupTab(forest: forest, sand: sand)];
       case 4:
         return [const MyPageTab()];
       default:
@@ -267,7 +270,8 @@ class _RallyScreenState extends State<RallyScreen>
           ),
         ),
         actions: [
-          if (AuthService.isAdmin)
+          if (widget.guest) const Center(child: Text('게스트')),
+          if (!widget.guest && AuthService.isAdmin)
             IconButton(
               tooltip: '관리자 회원관리',
               icon: const Icon(Icons.admin_panel_settings),
@@ -282,15 +286,19 @@ class _RallyScreenState extends State<RallyScreen>
             icon: const Icon(Icons.account_circle_outlined),
           ),
           IconButton(
-            tooltip: '로그아웃',
+            tooltip: widget.guest ? '로그인 화면으로 돌아가기' : '로그아웃',
             icon: const Icon(Icons.logout),
             onPressed: () {
+              if (widget.guest) {
+                Navigator.pop(context);
+                return;
+              }
               AuthService.logout();
               Navigator.pushReplacement(
                 context,
                 MaterialPageRoute(
                   builder: (_) =>
-                      LoginScreen(homeBuilder: (_) => const RallyScreen()),
+                      LoginScreen(homeBuilder: (_) => const RallyScreen(), guestBuilder: (_) => const RallyScreen(guest: true)),
                 ),
               );
             },

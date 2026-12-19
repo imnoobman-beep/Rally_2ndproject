@@ -1,15 +1,21 @@
+import 'local_detection.dart';
+import 'package:flutter/foundation.dart';
+import '../services/local_video.dart'
+    if (dart.library.js_interop) '../services/local_video_web.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:video_player/video_player.dart';
 import 'package:image_picker/image_picker.dart';
 
 class AnalysisVideoPlayer extends StatefulWidget {
   final XFile video;
+  final bool localDetection;
   final Color forest;
   final Color lime;
 
   const AnalysisVideoPlayer({
     super.key,
     required this.video,
+    this.localDetection = false,
     required this.forest,
     required this.lime,
   });
@@ -35,7 +41,7 @@ class _AnalysisVideoPlayerState extends State<AnalysisVideoPlayer> {
     super.initState();
 
     // 원본 영상 불러오기
-    controller = VideoPlayerController.networkUrl(Uri.parse(widget.video.path));
+    controller = openVideo(widget.video.path);
 
     initializeVideo();
   }
@@ -210,6 +216,8 @@ class _AnalysisVideoPlayerState extends State<AnalysisVideoPlayer> {
                 ),
               ],
             ),
+            if (widget.localDetection && !kIsWeb && defaultTargetPlatform == TargetPlatform.android)
+              LocalDetection(path: widget.video.path, controller: controller),
           ],
         );
       },

@@ -1,0 +1,164 @@
+import 'package:flutter/services.dart';
+
+const poseChannel = MethodChannel('rally/pose');
+const stepMs = 250;
+
+class CourtMap {
+  final List<double> h;
+  CourtMap._(this.h);
+
+  static CourtMap? fit(List<Offset> corners, {bool inner = false}) {
+    if (corners.length != 4) return null;
+    final a = inner ? 0.46 : 0.0;
+    final b = inner ? 4.72 : 0.0;
+    final world = [
+      Offset(a, b),
+      Offset(6.1 - a, b),
+      Offset(6.1 - a, 13.4 - b),
+      Offset(a, 13.4 - b),
+    ];
+    final rows = <List<double>>[];
+    for (var i = 0; i < 4; i++) {
+      final p = corners[i], q = corners[(i + 1) % 4], r = corners[(i + 2) % 4];
+      if ((q - p).dx * (r - q).dy - (q - p).dy * (r - q).dx < 0.001) {
+        return null;
+      }
+      final x = p.dx, y = p.dy, u = world[i].dx, v = world[i].dy;
+      rows.add([x, y, 1, 0, 0, 0, -x * u, -y * u, u]);
+      rows.add([0, 0, 0, x, y, 1, -x * v, -y * v, v]);
+    }
+    // Solve the eight projective coefficients with partial pivoting.
+    for (var i = 0; i < 8; i++) {
+      var pivot = i;
+      for (var j = i + 1; j < 8; j++) {
+        if (rows[j][i].abs() > rows[pivot][i].abs()) pivot = j;
+      }
+      final row = rows[pivot];
+      rows[pivot] = rows[i];
+      rows[i] = row;
+      final scale = row[i];
+      if (scale.abs() < 1e-10) return null;
+      for (var k = i; k < 9; k++) {
+        row[k] /= scale;
+      }
+      for (var j = 0; j < 8; j++) {
+        if (i == j) continue;
+        final f = rows[j][i];
+        for (var k = i; k < 9; k++) {
+          rows[j][k] -= f * row[k];
+        }
+      }
+    }
+    return CourtMap._(rows.map((r) => r.last).toList());
+  }
+
+  Offset project(Offset p) {
+    double dot(int i) => h[i] * p.dx + h[i + 1] * p.dy;
+    return Offset(dot(0) + h[2], dot(3) + h[5]) / (dot(6) + 1);
+  }
+}
+
+class CourtTracker {
+  final int perSide;
+  final bool nearOnly;
+  CourtTracker(this.perSide, {this.nearOnly = false});
+  int get playerCount => nearOnly ? perSide : perSide * 2;
+  final frames = <Map<int, Offset>>[];
+  final _last = <int, int>{};
+  final _velocity = <int, Offset>{};
+
+  void add(List<Offset> feet) {
+    final now = frames.length;
+    final current = <int, Offset>{};
+    for (var side = nearOnly ? 1 : 0; side < 2; side++) {
+      final points = feet
+          .where(
+            (p) =>
+                p.isFinite &&
+                p.dx >= -0.75 &&
+                p.dx <= 6.85 &&
+                p.dy >= -1 &&
+                p.dy <= 14.4 &&
+                (p.dy < 6.7 ? 0 : 1) == side,
+          )
+          .toList();
+      final center = Offset(3.05, side == 0 ? 3.35 : 10.05);
+      points.sort(
+        (a, b) => (a - center).distance.compareTo((b - center).distance),
+      );
+      if (points.length > 8) points.length = 8;
+      points.sort((a, b) => a.dx.compareTo(b.dx));
+      var best = double.infinity;
+      var chosen = <int, Offset>{};
+      final used = <int>{};
+      final trial = <int, Offset>{};
+      void match(int slot, double cost) {
+        if (cost >= best) return;
+        if (slot == perSide) {
+          best = cost;
+          chosen = Map.of(trial);
+          return;
+        }
+        final id = (nearOnly ? 0 : side * perSide) + slot + 1;
+        final last = _last[id];
+        final gap = last == null ? 999 : now - last;
+        final previous = last == null ? center : frames[last][id]!;
+        final prediction =
+            previous + (_velocity[id] ?? Offset.zero) * (gap <= 2 ? 1.0 : 0.0);
+        for (var j = 0; j < points.length; j++) {
+          if (used.contains(j)) continue;
+          final p = points[j];
+          if (gap <= 4 && (p - previous).distance > 0.75 + 2.0 * gap) continue;
+          final score = gap > 4
+              ? 3.0 + (p - center).distance * 0.15
+              : (p - prediction).distance;
+          trial[id] = p;
+          used.add(j);
+          match(slot + 1, cost + score);
+          trial.remove(id);
+          used.remove(j);
+        }
+        match(slot + 1, cost + 6);
+      }
+
+      match(0, 0);
+      current.addAll(chosen);
+    }
+    current.forEach((id, p) {
+      final last = _last[id];
+      _velocity[id] = last == now - 1
+          ? (p - frames[last!][id]!) * 0.65
+          : Offset.zero;
+      _last[id] = now;
+    });
+    frames.add(current);
+  }
+}
+
+Future<CourtTracker> trackVideo(
+  String path,
+  int duration,
+  CourtMap map,
+  int perSide,
+  bool Function() cancelled,
+  void Function(double) progress,
+) async {
+  final result = CourtTracker(perSide, nearOnly: true);
+  try {
+    for (int ms = 0; ms < duration; ms += stepMs) {
+      if (cancelled()) break;
+      final data = await poseChannel.invokeMapMethod<String, dynamic>(
+        'sample',
+        {'path': path, 'ms': ms},
+      );
+      if (cancelled()) break;
+      result.add([
+        for (final p in data!['feet'] as List) map.project(Offset(p[0], p[1])),
+      ]);
+      progress(((ms + stepMs) / duration).clamp(0.0, 1.0));
+    }
+  } finally {
+    await poseChannel.invokeMethod('release', {'path': path, 'ms': 0});
+  }
+  return result;
+}

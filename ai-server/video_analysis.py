@@ -1,4 +1,5 @@
 import cv2
+import os
 import numpy as np
 import json
 from analysis_config import get_config
@@ -6,6 +7,9 @@ from ultralytics import YOLO
 
 # 공통 설정 불러오기
 config = get_config()
+pose_size = int(os.getenv("RALLY_POSE_SIZE", "1280"))
+if pose_size not in (960, 1280):
+    raise ValueError("RALLY_POSE_SIZE must be 960 or 1280")
 
 # 원본 영상 정보
 video_path = config["video_path"]
@@ -179,7 +183,7 @@ while not config["limit"] or frame_index < config["limit"]:
         persist=True,
         tracker="bytetrack.yaml",
         device="cpu",
-        imgsz=1280,
+        imgsz=pose_size,
         conf=0.15,
         verbose=False
     )
