@@ -73,6 +73,13 @@ void main() {
       await t.pumpAndSettle();
       expect(find.text('연습 경기'), findsNothing);
       expect(find.text('이전 경기'), findsOneWidget);
+      await t.runAsync(() async {
+        final track = CourtTracker(1, nearOnly: true)
+          ..add(const [Offset(2, 10)]);
+        await GuestRecords.save(box, track, 250, '새로 완료된 경기');
+      });
+      await t.pumpAndSettle();
+      expect(find.text('새로 완료된 경기'), findsOneWidget);
     },
   );
 }

@@ -1,5 +1,7 @@
 package com.example.rally_mobile
 
+import android.content.Intent
+import android.os.Build
 import io.flutter.embedding.android.FlutterActivity
 
 import io.flutter.embedding.engine.FlutterEngine
@@ -8,13 +10,91 @@ import java.util.concurrent.Executors
 
 class MainActivity : FlutterActivity() {
     private val worker = Executors.newSingleThreadExecutor()
-    private val model = lazy { PoseDetector(applicationContext) }
+    // Access only on worker so switching backends cannot race an inference.
+    private var fallbackAllowed = false
+    private var model: PoseDetector? = null
+    private val detector get() = model ?: PoseDetector(applicationContext).also { model = it }
 
-    private val detector get() = model.value
+
+    private var permissionReply: MethodChannel.Result? = null
+
+    override fun onRequestPermissionsResult(code: Int, permissions: Array<out String>, results: IntArray) {
+        super.onRequestPermissionsResult(code, permissions, results)
+        if (code == 717) {
+            permissionReply?.success(results.firstOrNull() == 0)
+            permissionReply = null
+        }
+    }
 
     override fun configureFlutterEngine(engine: FlutterEngine) {
         super.configureFlutterEngine(engine)
+        MethodChannel(engine.dartExecutor.binaryMessenger, "rally/background").setMethodCallHandler { call, result ->
+            val service = Intent(this, AnalysisService::class.java)
+            when (call.method) {
+                "permission" -> {
+                    val permission = "android.permission.POST_NOTIFICATIONS"
+                    if (Build.VERSION.SDK_INT >= 33 && checkSelfPermission(permission) != 0) {
+                        permissionReply = result
+                        requestPermissions(arrayOf(permission), 717)
+                    } else result.success(true)
+                }
+                "start" -> {
+                    if (Build.VERSION.SDK_INT >= 26) startForegroundService(service) else startService(service)
+                    result.success(null)
+                }
+                "progress" -> {
+                    AnalysisService.active?.update((call.arguments as Number).toInt())
+                    result.success(null)
+                }
+                "finish" -> {
+                    AnalysisService.active?.finish(call.arguments as String?) ?: stopService(service)
+                    result.success(null)
+                }
+                else -> result.notImplemented()
+            }
+        }
         MethodChannel(engine.dartExecutor.binaryMessenger, "rally/pose").setMethodCallHandler { call, result ->
+            if (call.method == "backend" || call.method == "configure") {
+                val accelerated = call.argument<Boolean>("accelerated") == true
+                val lite = !accelerated && call.argument<Boolean>("lite") == true
+                worker.execute {
+                    fallbackAllowed = call.method == "configure"
+                    if (fallbackAllowed && (model?.accelerated == true) == accelerated && (model?.lite == true) == lite) {
+                        runOnUiThread { result.success(accelerated) }
+                        return@execute
+                    }
+                    try {
+                        model?.close()
+                        model = null
+                        model = PoseDetector(applicationContext, accelerated,
+                            call.argument<Boolean>("sequential") ?: fallbackAllowed, !fallbackAllowed,
+                            call.argument<Boolean>("parallel") ?: fallbackAllowed, lite)
+                        runOnUiThread { result.success(accelerated) }
+                    } catch (e: Throwable) {
+                        if (e !is Exception && e !is LinkageError) throw e
+                        model = null
+                        if (fallbackAllowed && accelerated) {
+                            runOnUiThread { result.success(false) }
+                        } else runOnUiThread { result.error("backend", e.message, null) }
+                    }
+                }
+                return@setMethodCallHandler
+            }
+            if (call.method == "readTiming") {
+                worker.execute {
+                    val elapsed = detector.readNanos
+                    runOnUiThread { result.success(elapsed) }
+                }
+                return@setMethodCallHandler
+            }
+            if (call.method == "timing") {
+                worker.execute {
+                    val elapsed = detector.inferenceNanos
+                    detector.resetTiming()
+                    runOnUiThread { result.success(elapsed) }
+                }
+                return@setMethodCallHandler
+            }
             if (call.method !in listOf("frame", "sample", "preview", "release")) {
                 result.notImplemented()
                 return@setMethodCallHandler
@@ -23,17 +103,26 @@ class MainActivity : FlutterActivity() {
             val ms = call.argument<Number>("ms")!!.toLong()
             worker.execute {
                 try {
-                    val data = detector.frame(path, ms, call.method)
+                    val data = try {
+                        detector.frame(path, ms, call.method, call.argument<Number>("nextMs")?.toLong())
+                    } catch (e: IllegalStateException) {
+                        if (!fallbackAllowed || model?.accelerated != true) throw e
+                        model?.close()
+                        model = null
+                        android.util.Log.w("RallyGpu", "Retrying on CPU", e)
+                        detector.frame(path, ms, call.method, call.argument<Number>("nextMs")?.toLong())
+                    }
                     runOnUiThread { result.success(data) }
                 } catch (e: Exception) {
-                    runOnUiThread { result.error("pose", "Frame analysis failed", null) }
+                    runOnUiThread { result.error("pose", e.message, null) }
                 }
             }
         }
     }
 
     override fun onDestroy() {
-        worker.execute { if (model.isInitialized()) detector.close() }
+        stopService(Intent(this, AnalysisService::class.java))
+        worker.execute { model?.close() }
         worker.shutdown()
         super.onDestroy()
     }
