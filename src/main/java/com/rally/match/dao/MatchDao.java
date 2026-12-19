@@ -1,9 +1,18 @@
 package com.rally.match.dao;
 
-import java.sql.*;
+import java.sql.Connection;
+import java.sql.DriverManager;
+import java.sql.PreparedStatement;
+import java.sql.ResultSet;
+import java.sql.SQLException;
+import java.sql.Statement;
+import java.sql.Timestamp;
+import java.sql.Types;
 import java.util.ArrayList;
 import java.util.List;
+
 import org.springframework.stereotype.Repository;
+
 import com.rally.match.dto.MatchDto;
 import com.rally.match.dto.VenueReviewDto;
 
@@ -154,7 +163,7 @@ public class MatchDao {
         }
     }
 
-    public void insertReview(VenueReviewDto review) {
+    public boolean insertReview(VenueReviewDto review) {
         String sql = "INSERT INTO venue_review (match_id, member_id, location_name, location_address, venue_type, rating, content) "
                 + "VALUES (?, ?, ?, ?, ?, ?, ?) "
                 + "ON DUPLICATE KEY UPDATE rating = VALUES(rating), content = VALUES(content)";
@@ -167,9 +176,10 @@ public class MatchDao {
             ps.setString(5, review.getVenueType() != null ? review.getVenueType() : "체육관");
             ps.setInt(6, review.getRating());
             ps.setString(7, review.getContent());
-            ps.executeUpdate();
+            return ps.executeUpdate() > 0;
         } catch (Exception e) {
             e.printStackTrace();
+            return false;
         }
     }
 

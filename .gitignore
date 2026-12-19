@@ -16,3 +16,4 @@ __pycache__/
 
 # Analysis results
 ai-server/runs/
+/.metadata/

@@ -53,16 +53,16 @@
     For more details:
     * https://docs.flutter.dev/platform-integration/web/initialization
   -->
-  <div id="naverIdLogin" style="position:absolute; left:-9999px; top:-9999px;"></div>
   <script src="https://developers.kakao.com/sdk/js/kakao.min.js"></script>
   <script src="https://static.nid.naver.com/js/naveridlogin_js_sdk_2.0.2.js"></script>
   <script src="https://accounts.google.com/gsi/client" async defer></script>
   <script>
     let _socialKeys = null;
-    let _naverLogin = null;
+    let naverPopup = null;
+    let naverRequest = null;
 
     async function initSocialSdks() {
-      if (_socialKeys && _socialKeys.kakao && _socialKeys.naver && _socialKeys.google) {
+      if (_socialKeys) {
         return _socialKeys;
       }
       const res = await fetch('http://localhost:8080/rally-mvc/api/members/oauth/keys');
@@ -74,40 +74,122 @@
       if (_socialKeys.kakao && window.Kakao && !Kakao.isInitialized()) {
         Kakao.init(_socialKeys.kakao);
       }
-      if (_socialKeys.naver && window.naver && !_naverLogin) {
-        _naverLogin = new naver.LoginWithNaverId({
-          clientId: _socialKeys.naver,
-          callbackUrl: window.location.origin + '/',
-          isPopup: true,
-          loginButton: { color: 'green', type: 1, height: 40 }
-        });
-        _naverLogin.init();
-      }
       return _socialKeys;
     }
 
-    // 네이버 팝업 콜백 처리
-    if (window.opener && window.location.hash.includes('access_token')) {
-      initSocialSdks().then(() => {
-        _naverLogin.getLoginStatus(function(status) {
-          if (status && window.opener.__onSocialSuccess) {
-            window.opener.__onSocialSuccess(
-              'naver_' + _naverLogin.user.id,
-              _naverLogin.user.name || _naverLogin.user.nickname || '네이버회원',
-              'NAVER'
-            );
-          }
-          window.close();
-        });
-      });
-    } else {
-      initSocialSdks().catch(err => console.warn('소셜 SDK 초기 대기:', err));
-    }
+    async function startNaverLogin(callback) {
+      if (naverPopup && !naverPopup.closed) {
+        naverPopup.focus();
+        return;
+      }
 
-    window.triggerSocialLogin = async function(provider, callback) {
+      // 키 요청을 기다리기 전에 클릭 이벤트에서 팝업을 연다.
+      const popup = window.open('about:blank', '_blank', 'popup,width=600,height=800');
+      if (!popup) {
+        alert('네이버 로그인 팝업을 허용한 뒤 다시 시도해 주세요.');
+        return;
+      }
+      naverPopup = popup;
       try {
         const keys = await initSocialSdks();
-        window.__onSocialSuccess = callback;
+        if (!keys.naver || !window.naver) {
+          throw new Error('네이버 로그인 SDK 또는 NAVER_LOGIN_ID를 확인해 주세요.');
+        }
+        const login = new naver.LoginWithNaverId({
+          clientId: keys.naver,
+          callbackUrl: new URL('.', document.baseURI).href,
+          isPopup: true,
+        });
+        const authorizeUrl = new URL(login.generateAuthorizeUrl());
+        naverRequest = { state: authorizeUrl.searchParams.get('state'), callback };
+        popup.location.replace(authorizeUrl.href);
+      } catch (error) {
+        popup.close();
+        naverPopup = null;
+        naverRequest = null;
+        alert(error.message);
+      }
+    }
+
+    window.addEventListener('message', function (event) {
+      if (!naverRequest || event.origin !== window.location.origin || event.source !== naverPopup) {
+        return;
+      }
+
+      const result = event.data;
+      if (!result || result.type !== 'rally:naver-login' || result.state !== naverRequest.state) {
+        return;
+      }
+
+      const callback = naverRequest.callback;
+      naverRequest = null;
+      naverPopup = null;
+      if (result.error) {
+        alert(result.error);
+        return;
+      }
+      callback(result.id, result.name, 'NAVER');
+    });
+
+    async function finishNaverLogin(params) {
+      if (!window.opener) {
+        const message = document.createElement('p');
+        message.textContent = '원래 로그인 창에서 네이버 로그인을 다시 시도해 주세요.';
+        document.body.appendChild(message);
+        return;
+      }
+
+      const result = { type: 'rally:naver-login', state: params.get('state') };
+      try {
+        if (params.has('error') || !params.has('access_token')) {
+          throw new Error('네이버 로그인이 취소되었거나 실패했습니다.');
+        }
+        const keys = await initSocialSdks();
+        if (!keys.naver || !window.naver) {
+          throw new Error('네이버 로그인 SDK 또는 NAVER_LOGIN_ID를 확인해 주세요.');
+        }
+        const login = new naver.LoginWithNaverId({ clientId: keys.naver, isPopup: false });
+        login.init();
+        if (!login.accessToken) {
+          throw new Error('네이버 로그인 요청을 확인할 수 없습니다. 다시 시도해 주세요.');
+        }
+        const authorized = await new Promise(resolve => login.getLoginStatus(resolve));
+        if (!authorized || !login.user || !login.user.id) {
+          throw new Error('네이버 프로필을 가져올 수 없습니다. 다시 시도해 주세요.');
+        }
+        result.id = 'naver_' + login.user.id;
+        result.name = login.user.name || login.user.nickname || '네이버회원';
+      } catch (error) {
+        result.error = error.message;
+      }
+
+      window.opener.postMessage(result, window.location.origin);
+      window.close();
+    }
+
+    const naverHash = new URLSearchParams(window.location.hash.slice(1));
+    const naverQuery = new URLSearchParams(window.location.search);
+    const naverResponse = naverHash.has('state') && (naverHash.has('access_token') || naverHash.has('error'))
+      ? naverHash
+      : naverQuery.has('state') && naverQuery.has('error') ? naverQuery : null;
+
+    if (naverResponse) {
+      void finishNaverLogin(naverResponse);
+    } else {
+      initSocialSdks().catch(err => console.warn('소셜 SDK 초기 대기:', err));
+      const bootstrap = document.createElement('script');
+      bootstrap.src = 'flutter_bootstrap.js';
+      bootstrap.async = true;
+      document.body.appendChild(bootstrap);
+    }
+    window.triggerSocialLogin = async function(provider, callback) {
+      if (provider === 'NAVER') {
+        await startNaverLogin(callback);
+        return;
+      }
+
+      try {
+        const keys = await initSocialSdks();
 
         if (provider === 'KAKAO') {
           if (!keys.kakao) {
@@ -129,17 +211,6 @@
               alert('카카오 로그인 오류: ' + JSON.stringify(err));
             }
           });
-        } else if (provider === 'NAVER') {
-          if (!keys.naver) {
-            alert('Tomcat 환경변수 NAVER_LOGIN_ID가 비어 있습니다.');
-            return;
-          }
-          const btn = document.querySelector('#naverIdLogin a');
-          if (btn) {
-            btn.click();
-          } else {
-            alert('네이버 로그인 SDK가 아직 초기화되지 않았습니다.');
-          }
         } else if (provider === 'GOOGLE') {
           if (!keys.google) {
             alert('Tomcat 환경변수 GOOGLE_LOGIN_ID가 비어 있습니다.');
@@ -166,6 +237,5 @@
       }
     };
   </script>
-  <script src="flutter_bootstrap.js" async></script>
 </body>
 </html>

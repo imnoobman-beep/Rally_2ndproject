@@ -256,7 +256,7 @@ class _MatchDetailSheetState extends State<MatchDetailSheet> {
                     ),
                   ),
                 ),
-                if (widget.match['reviewed'] != true) ...[
+                if (widget.match['canReview'] == true) ...[
                   const SizedBox(height: 10),
                   FilledButton.icon(
                     style: FilledButton.styleFrom(
@@ -331,7 +331,7 @@ class _MatchDetailSheetState extends State<MatchDetailSheet> {
                     final my = int.tryParse(_myScoreCtrl.text) ?? 0;
                     final opp = int.tryParse(_oppScoreCtrl.text) ?? 0;
                     final ok = await MatchApi.finishMatch(matchId, my, opp);
-                    if (ok && mounted) {
+                    if (ok && context.mounted) {
                       Navigator.pop(context);
                       widget.onChanged();
                     }
@@ -347,7 +347,7 @@ class _MatchDetailSheetState extends State<MatchDetailSheet> {
                 style: TextButton.styleFrom(foregroundColor: Colors.red),
                 onPressed: () async {
                   final ok = await MatchApi.deleteMatch(matchId);
-                  if (ok && mounted) {
+                  if (ok && context.mounted) {
                     Navigator.pop(context);
                     widget.onChanged();
                   }
