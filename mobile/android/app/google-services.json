@@ -1,0 +1,29 @@
+{
+  "project_info": {
+    "project_number": "582013569720",
+    "project_id": "rally-87ef4",
+    "storage_bucket": "rally-87ef4.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:582013569720:android:fe333bc0fe9487983b424d",
+        "android_client_info": {
+          "package_name": "com.example.rally_mobile"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyCmO6Hu8uNPLOqe2psH5BHEYXXamDjJHrU"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}
