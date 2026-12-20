@@ -14,16 +14,16 @@ import java.util.concurrent.atomic.AtomicBoolean
 import javax.net.ssl.HttpsURLConnection
 
 class LocalCoach(context: Context, messenger: BinaryMessenger) {
-    private val file = File(context.noBackupFilesDir, "coach-q3.gguf")
+    private val file = File(context.noBackupFilesDir, "coach-q3-17.gguf")
     private val channel = MethodChannel(messenger, "rally/coach")
     private val main = Handler(Looper.getMainLooper())
     @Volatile private var closed = false
     private external fun infer(path: String, prompt: ByteArray): ByteArray?
 
     companion object {
-        private const val SIZE = 639446688L
-        private const val SHA = "9465e63a22add5354d9bb4b99e90117043c7124007664907259bd16d043bb031"
-        private const val SOURCE = "https://huggingface.co/Qwen/Qwen3-0.6B-GGUF/resolve/23749fefcc72300e3a2ad315e1317431b06b590a/Qwen3-0.6B-Q8_0.gguf"
+        private const val SIZE = 1834426016L
+        private const val SHA = "061b54daade076b5d3362dac252678d17da8c68f07560be70818cace6590cb1a"
+        private const val SOURCE = "https://huggingface.co/Qwen/Qwen3-1.7B-GGUF/resolve/90862c4b9d2787eaed51d12237eafdfe7c5f6077/Qwen3-1.7B-Q8_0.gguf"
         private val busy = AtomicBoolean()
         private val worker = Executors.newSingleThreadExecutor()
     }
@@ -62,7 +62,7 @@ class LocalCoach(context: Context, messenger: BinaryMessenger) {
     }
 
     private fun download() {
-        val tmp = File(file.parentFile,"coach-q3.part")
+        val tmp = File(file.parentFile,"coach-q3-17.part")
         val digest=MessageDigest.getInstance("SHA-256")
         val conn=URL(SOURCE).openConnection() as HttpsURLConnection
         try {

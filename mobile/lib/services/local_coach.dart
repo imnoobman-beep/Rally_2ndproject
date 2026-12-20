@@ -1,3 +1,5 @@
+import 'coach_drills.dart';
+
 import 'package:flutter/services.dart';
 
 import 'movement_coach.dart';
@@ -10,21 +12,7 @@ class LocalCoach {
   static String prompt(MovementCoach m) {
     final r = m.report;
     if (!r.eligible) throw StateError('insufficient data');
-    final drill = m.pairReliable && m.closePercent >= 25
-        ? '파트너와 좌우로 서기, 가운데 공을 맡을 사람이 먼저 소리로 알리기, 다른 사람은 빈 쪽으로 이동'
-        : r.doubles && m.returns >= 3
-        ? '앞쪽에서 중앙으로 돌아오기, 파트너 위치를 보고 빈 쪽으로 이동하기'
-        : r.doubles && m.switches >= 2
-        ? '파트너와 나란히 서서 시작, 한 명은 네트 앞으로 이동, 다른 한 명은 뒤를 맡기, 역할 교대'
-        : r.share(0) >= .5
-        ? '네트 앞에서 뒤로 한 걸음 물러나기, 양발로 균형을 잡고 다시 앞으로 출발'
-        : r.share(2) >= .5
-        ? '코트 뒤에서 출발해 앞으로 이동, 라켓을 들고 네트 앞에서 멈추기'
-        : r.doubles
-        ? '파트너와 좌우로 서서 같은 방향으로 옆걸음, 두 사람 사이 간격 유지'
-        : m.returns >= 3
-        ? '앞쪽 모서리를 번갈아 찍은 뒤 중앙으로 복귀, 다음 출발 전 준비 자세'
-        : '중앙에서 좌우로 번갈아 이동, 발을 교차하지 않고 중앙으로 돌아오기';
+    final drill = Drill.focus(m).guide;
     return '''<|im_start|>system
 당신은 배드민턴 코치입니다. 주어진 동작을 쉽게 설명하세요. 짧은 한국어 두 문장만 작성하세요.<|im_end|>
 <|im_start|>user
@@ -42,13 +30,15 @@ ${r.doubles ? '복식' : '단식'} 훈련: $drill<|im_end|>
   }
 
   static bool accept(String text) {
-    if (text.length < 12 ||
+    if (text.length < 8 ||
+        RegExp(r'약점|부족|잘못|원인|기록|비율|평균|필수|반드시|무조건|실수|정확히|미터|퍼센트|�|(.{5,})\1')
+            .hasMatch(text) ||
         text.length > 240 ||
         RegExp(r'[0-9a-zA-Z<>\u4e00-\u9fff]|관찰:|목표:|승률|득점|패배|부상|통증|진단')
             .hasMatch(text)) {
       return false;
     }
-    return RegExp('[가-힣]').allMatches(text).length >= 10 &&
+    return RegExp('[가-힣]').allMatches(text).length >= 6 &&
         RegExp(r'[다요죠][.!]?$').hasMatch(text);
   }
 
@@ -60,9 +50,10 @@ ${r.doubles ? '복식' : '단식'} 훈련: $drill<|im_end|>
       'prompt': prompt(m),
       'install': install,
     });
-    return (output ?? '').trim().replaceAll(
+    final text = (output ?? '').trim().replaceAll(
       RegExp(r'^[12][.)] +', multiLine: true),
       '',
     );
+    return accept(text) ? text : Drill.focus(m).guide;
   }
 }

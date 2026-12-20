@@ -1,9 +1,8 @@
-import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../services/coach_chat.dart';
-import '../services/local_coach.dart';
-import 'coach_install.dart';
+import '../services/gemini_coach.dart';
+import 'gemini_consent.dart';
 
 class CoachConversation extends StatefulWidget {
   final CoachChat chat;
@@ -16,7 +15,7 @@ class CoachConversation extends StatefulWidget {
 class _ConversationState extends State<CoachConversation> {
   final input = TextEditingController();
   String? pending, warning;
-  int? progress;
+  bool consented = false;
   @override
   void dispose() {
     input.dispose();
@@ -29,45 +28,24 @@ class _ConversationState extends State<CoachConversation> {
     final chat = widget.chat;
     coachBusy.value = true;
     setState(() {
-      pending = q;
       warning = null;
-      progress = null;
     });
     try {
       var a = chat.measured(q);
       if (a == null) {
-        final status = await LocalCoach.status();
-        if (!mounted) return;
-        if (status == 'unsupported') {
-          warning = '이 기기에서는 기록 질문만 가능해요.';
-          return;
+        if (!consented) {
+          if (await confirmGemini(context) != true || !mounted) return;
+          consented = true;
         }
-        final install = status == 'download';
-        if (install) {
-          final ok = await confirmCoachInstall(context);
-          if (!mounted || ok != true) return;
-          setState(() => progress = 0);
-        }
-        LocalCoach.channel.setMethodCallHandler((call) async {
-          if (mounted && call.method == 'progress') {
-            setState(() => progress = call.arguments as int);
-          }
-        });
-        a = await chat.generate(q, install: install);
+        setState(() => pending = q);
+        a = await GeminiCoach.answer(chat, q);
       }
       if (!mounted) return;
       chat.turns.add((question: q, answer: a));
       if (suggestion == null) input.clear();
-    } on PlatformException catch (e) {
-      warning = e.code == 'install'
-          ? '다운로드에 실패했어요. 연결과 저장 공간을 확인해 주세요.'
-          : '답변을 만들지 못했어요. 질문을 짧게 바꿔 보세요.';
-    } on FormatException {
-      warning = '답변을 읽기 어려워요. 질문을 다르게 표현해 주세요.';
-    } on MissingPluginException {
-      warning = '이 환경에서는 기록 질문만 가능해요.';
+    } on CoachFailure catch (e) {
+      warning = e.message;
     } finally {
-      LocalCoach.channel.setMethodCallHandler(null);
       coachBusy.value = false;
       if (mounted) setState(() => pending = null);
     }
@@ -103,7 +81,7 @@ class _ConversationState extends State<CoachConversation> {
   Widget build(BuildContext context) {
     final chat = widget.chat;
     final turns = chat.turns;
-    final p = progress;
+
     final waiting = pending != null;
     return Scaffold(
       appBar: AppBar(
@@ -161,14 +139,8 @@ class _ConversationState extends State<CoachConversation> {
                           children: [
                             if (waiting) ...[
                               bubble(pending!, true),
-                              LinearProgressIndicator(
-                                value: p == null || p > 100 ? null : p / 100,
-                              ),
-                              Text(
-                                p != null && p <= 100
-                                    ? '모델 다운로드 $p%'
-                                    : '기기에서 답변을 만들고 있어요…',
-                              ),
+                              const LinearProgressIndicator(),
+                              const Text('Gemini가 답변을 만들고 있어요…'),
                             ],
                             if (warning != null) Text(warning!),
                           ],
@@ -221,7 +193,7 @@ class _ConversationState extends State<CoachConversation> {
                   child: Column(
                     children: [
                       Text(
-                        '기기 내 AI · 생성한 답변은 실제 기록과 다를 수 있어요.',
+                        'Gemini · 온라인 코칭 · 생성한 답변은 실제 기록과 다를 수 있어요.',
                         style: Theme.of(context).textTheme.bodySmall,
                       ),
                       Row(

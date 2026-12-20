@@ -1,3 +1,4 @@
+import 'package:rally_mobile/services/gemini_coach.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:rally_mobile/services/local_coach.dart';
@@ -19,23 +20,15 @@ void main() {
     expect(LocalCoach.accept('관찰: 전위에 자주 머물렀어요.'), false);
     expect(LocalCoach.accept('파트너와 함께 옆으로 이동하세요.'), true);
   });
-  testWidgets('generate offline, or decline the optional download', (
-    tester,
-  ) async {
+  testWidgets('decline or consent before Gemini coaching', (tester) async {
     const answer = '파트너와 함께 옆으로 이동하세요.';
-    var status = 'download';
     var count = 0;
-    final messenger =
-        TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
-    messenger.setMockMethodCallHandler(LocalCoach.channel, (call) async {
-      if (call.method == 'status') return status;
+    GeminiCoach.mockSend = (payload) async {
       count++;
-      expect(call.arguments['install'], false);
+      expect(payload, contains('참고 동작'));
       return answer;
-    });
-    addTearDown(
-      () => messenger.setMockMethodCallHandler(LocalCoach.channel, null),
-    );
+    };
+    addTearDown(() => GeminiCoach.mockSend = null);
     await tester.pumpWidget(
       MaterialApp(
         home: Scaffold(body: CoachPanel(coach: m)),
@@ -47,8 +40,9 @@ void main() {
     await tester.tap(find.text('취소'));
     await tester.pumpAndSettle();
     expect(count, 0);
-    status = 'ready';
     await tester.tap(find.text('AI 코치에게 연습 방법 받기'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('동의하고 전송'));
     await tester.pumpAndSettle();
     expect(count, 1);
     expect(find.text(answer), findsOneWidget);

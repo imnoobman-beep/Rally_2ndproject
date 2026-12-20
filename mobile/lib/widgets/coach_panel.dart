@@ -1,12 +1,12 @@
-import 'coach_install.dart';
+import 'gemini_consent.dart';
 import 'coach_conversation.dart';
 import '../services/coach_chat.dart';
 
 import 'package:flutter/foundation.dart';
-import 'package:flutter/services.dart';
+
 import 'package:material_ui/material_ui.dart';
 
-import '../services/local_coach.dart';
+import '../services/gemini_coach.dart';
 import '../services/movement_coach.dart';
 
 class CoachPanel extends StatefulWidget {
@@ -30,7 +30,7 @@ class _CoachPanelState extends State<CoachPanel> {
   static final busy = coachBusy;
   static final chats = Expando<Map<int, CoachChat>>();
   String? message;
-  int? percent;
+
   bool running = false;
 
   Future<void> run() async {
@@ -38,46 +38,24 @@ class _CoachPanelState extends State<CoachPanel> {
     busy.value = true;
     final coach = widget.coach;
     setState(() {
-      running = true;
+      running = false;
       message = null;
     });
     try {
-      final status = await LocalCoach.status();
-      if (!mounted) return;
-      if (status == 'unsupported') {
-        message = '이 기기에서는 위의 기본 코칭을 이용해 주세요. 생성 기능은 ARM64 안드로이드 전용이에요.';
-        return;
-      }
-      final install = status == 'download';
-      if (install) {
-        final ok = await confirmCoachInstall(context);
-        if (!mounted || ok != true) return;
-        setState(() => percent = 0);
-      }
-      LocalCoach.channel.setMethodCallHandler((call) async {
-        if (mounted && call.method == 'progress') {
-          setState(() => percent = call.arguments as int);
-        }
-      });
-      final answer = await LocalCoach.generate(coach, install: install);
-      if (LocalCoach.accept(answer)) {
-        answers[coach] = answer;
-      } else {
-        message = '생성한 문장을 확인하기 어려워 위의 기본 제안을 유지했어요.';
-      }
-    } on PlatformException catch (e) {
-      message = e.code == 'install'
-          ? '모델을 받지 못했어요. 네트워크와 여유 공간을 확인해 주세요.'
-          : '코칭을 생성하지 못했어요. 위의 기본 제안을 참고해 주세요.';
-    } on MissingPluginException {
-      message = '이 기기에서는 기본 코칭을 이용해 주세요.';
+      if (await confirmGemini(context) != true || !mounted) return;
+      setState(() => running = true);
+      final answer = await GeminiCoach.answer(
+        CoachChat(coach),
+        '내 기록을 바탕으로 다음에 연습할 동작 하나를 추천해 주세요.',
+      );
+      answers[coach] = answer;
+    } on CoachFailure catch (e) {
+      message = e.message;
     } finally {
-      LocalCoach.channel.setMethodCallHandler(null);
       busy.value = false;
       if (mounted) {
         setState(() {
           running = false;
-          percent = null;
         });
       }
     }
@@ -89,7 +67,7 @@ class _CoachPanelState extends State<CoachPanel> {
       return const SizedBox.shrink();
     }
     final answer = answers[widget.coach];
-    final p = percent;
+
     return Padding(
       padding: const EdgeInsets.only(top: 16),
       child: Column(
@@ -132,10 +110,8 @@ class _CoachPanelState extends State<CoachPanel> {
             const SizedBox(height: 6),
             Text(answer),
           ] else if (running) ...[
-            LinearProgressIndicator(
-              value: p != null && p < 101 ? p / 100 : null,
-            ),
-            Text(p != null && p < 101 ? '모델 다운로드 $p%' : '기기에서 연습 방법을 만들고 있어요…'),
+            const LinearProgressIndicator(),
+            const Text('Gemini가 연습 방법을 만들고 있어요…'),
           ] else
             ValueListenableBuilder<bool>(
               valueListenable: busy,
@@ -147,7 +123,7 @@ class _CoachPanelState extends State<CoachPanel> {
             ),
           if (message != null) Text(message!),
           Text(
-            'Qwen3 0.6B · 기기 내 생성 · AI 제안은 부정확할 수 있어요.',
+            'Gemini · 온라인 코칭 · AI 제안은 부정확할 수 있어요.',
             style: Theme.of(context).textTheme.bodySmall,
           ),
         ],

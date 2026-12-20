@@ -28,7 +28,11 @@ Future<void> main() async {
     }
     debugPrint('LLM_STATUS ${await LocalCoach.status()}');
     final chat = CoachChat(MovementCoach(t, PlayerReport(t, 1)));
-    for (final q in ['복식에서 앞뒤로 자리를 바꾸는 방법은?', '그걸 혼자 연습하려면 어떻게 해?']) {
+    for (final q in [
+      '내 기록에서 개선할 점을 알려줘',
+      '파트너와 간격을 어떻게 맞춰야 해?',
+      '그걸 혼자 연습하려면 어떻게 해?',
+    ]) {
       final sw = Stopwatch()..start();
       final answer = await chat.generate(q, install: false);
       chat.turns.add((question: q, answer: answer));

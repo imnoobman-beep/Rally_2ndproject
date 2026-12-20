@@ -6,7 +6,7 @@ Future<bool?> confirmCoachInstall(BuildContext context) => showDialog<bool>(
   builder: (ctx) => AlertDialog(
     title: const Text('AI 코치 모델 받기'),
     content: const Text(
-      'Qwen3 0.6B 모델을 Hugging Face에서 한 번 다운로드해요(약 639MB). Wi-Fi 연결을 권장해요. 이후에는 오프라인으로 사용할 수 있어요. 영상과 선수 기록은 전송하지 않아요.',
+      'Qwen3 1.7B 모델을 Hugging Face에서 한 번 다운로드해요(약 1.83GB). Wi-Fi 연결을 권장해요. 이후에는 오프라인으로 사용할 수 있어요. 영상과 선수 기록은 전송하지 않아요.',
     ),
     actions: [
       TextButton(
