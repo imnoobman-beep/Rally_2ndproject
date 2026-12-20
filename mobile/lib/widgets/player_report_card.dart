@@ -1,3 +1,6 @@
+import 'coach_panel.dart';
+import '../services/movement_coach.dart';
+
 import 'package:material_ui/material_ui.dart';
 
 import '../services/player_report.dart';
@@ -5,7 +8,14 @@ import '../services/court_tracking.dart';
 
 class PlayerReportCard extends StatefulWidget {
   final CourtTracker tracker;
-  const PlayerReportCard({super.key, required this.tracker});
+  final String scope;
+  final VoidCallback? onChat;
+  const PlayerReportCard({
+    super.key,
+    required this.tracker,
+    this.scope = '전체 영상',
+    this.onChat,
+  });
   @override
   State<PlayerReportCard> createState() => _PlayerReportCardState();
 }
@@ -15,12 +25,16 @@ class _PlayerReportCardState extends State<PlayerReportCard> {
     widget.tracker.playerCount,
     (i) => PlayerReport(widget.tracker, i + 1),
   );
+  late final coaches = [
+    for (final r in reports) MovementCoach(widget.tracker, r),
+  ];
   late int selected = reports
       .indexWhere((r) => r.observed > 0)
       .clamp(0, reports.length - 1);
   @override
   Widget build(BuildContext context) {
     final r = reports[selected];
+    final coach = coaches[selected];
     final style = Theme.of(context).textTheme;
     return Card(
       child: Padding(
@@ -90,12 +104,47 @@ class _PlayerReportCardState extends State<PlayerReportCard> {
                   ],
                 ),
               const Divider(height: 28),
+              Text('움직임 분석', style: style.titleMedium),
+              Text('전위 ↔ 후위 전환  ${coach.switches}회'),
+              Text(
+                coach.returns == 0
+                    ? '중앙 복귀  ·  완료된 왕복 없음'
+                    : '중앙 복귀 중앙값  ${coach.medianSeconds!.toStringAsFixed(2)}초 · ${coach.returns}회',
+              ),
+              if (r.doubles) ...[
+                if (coach.pairReliable) ...[
+                  Text('파트너 평균 간격  ${coach.spacing!.toStringAsFixed(2)} m'),
+                  Text(
+                    '1.5m 미만 근접 비율  ${coach.closePercent}% · 동시 감지 ${(coach.paired * stepMs / 1000).toStringAsFixed(1)}초',
+                  ),
+                ] else
+                  const Text('두 선수의 연속 위치를 충분히 확인할 수 없어 간격 분석을 보류했어요.'),
+              ],
+              ExpansionTile(
+                title: const Text('계산 기준'),
+                children: [
+                  const Text(
+                    '각 선수의 코트 절반을 앞·중간·뒤로 나눠요. 전위와 후위에서 각각 두 시점 이상 연속으로 확인된 이동을 전환으로 세요. 중앙 1m 안에서 출발해 2m 밖에 도달한 뒤 다시 1m 안으로 돌아올 때까지의 시간을 재요. 감지가 끊기면 이어 세지 않아요.',
+                  ),
+                  if (r.doubles)
+                    const Text(
+                      '간격은 두 사람이 함께 감지된 시점 기준이에요. 1.5m 미만은 가까이 있었음을 뜻해요. 수비 범위가 겹쳤는지, 어떤 전술이 적절했는지는 영상에서 확인해 주세요.',
+                    ),
+                ],
+              ),
               Text(
                 r.eligible ? 'AI 추적 기반 연습 제안' : '코칭 보류',
                 style: style.titleMedium,
               ),
               const SizedBox(height: 6),
-              Text(r.advice),
+              Text(coach.cue),
+              CoachPanel(
+                scope: widget.scope,
+                session: widget.tracker,
+                onChat: widget.onChat,
+                key: ObjectKey(coach),
+                coach: coach,
+              ),
             ],
           ],
         ),

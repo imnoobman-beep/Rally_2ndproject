@@ -26,8 +26,10 @@ class MainActivity : FlutterActivity() {
         }
     }
 
+    private var coach: LocalCoach? = null
     override fun configureFlutterEngine(engine: FlutterEngine) {
         super.configureFlutterEngine(engine)
+        coach = LocalCoach(applicationContext,engine.dartExecutor.binaryMessenger)
         MethodChannel(engine.dartExecutor.binaryMessenger, "rally/background").setMethodCallHandler { call, result ->
             val service = Intent(this, AnalysisService::class.java)
             when (call.method) {
@@ -123,6 +125,7 @@ class MainActivity : FlutterActivity() {
     override fun onDestroy() {
         stopService(Intent(this, AnalysisService::class.java))
         worker.execute { model?.close() }
+        coach?.close()
         worker.shutdown()
         super.onDestroy()
     }
