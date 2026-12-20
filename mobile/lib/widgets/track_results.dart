@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:image_picker/image_picker.dart';
 import 'package:video_player/video_player.dart';
 
@@ -111,7 +113,6 @@ class TrackResults extends StatelessWidget {
         Text(
           '전체 ${frames.length}개 시점 중 ${frames.where((f) => f.isNotEmpty).length}개에서 감지',
         ),
-        PlayerReportCard(key: ValueKey(tracker), tracker: tracker),
       ],
     );
   }
@@ -132,6 +133,24 @@ class _Replay extends StatefulWidget {
 }
 
 class _ReplayState extends State<_Replay> {
+  Widget report() {
+    final data = widget.tracker;
+    return Column(
+      children: [
+        Text(
+          '전체 영상 · 분석 시간 ${(math.min(end, data.frames.length * stepMs) / 1000).toStringAsFixed(1)}초',
+        ),
+        PlayerReportCard(
+          key: ObjectKey(data),
+          tracker: data,
+          onChat: () {
+            player?.pause();
+          },
+        ),
+      ],
+    );
+  }
+
   VideoPlayerController? player;
   bool busy = false;
   bool seeking = false;
@@ -194,7 +213,8 @@ class _ReplayState extends State<_Replay> {
       return;
     }
     if (drag != null || seeking) return;
-    setState(() => ms = c.value.position.inMilliseconds.clamp(0, end));
+    final position = c.value.position.inMilliseconds.clamp(0, end);
+    setState(() => ms = position);
   }
 
   Future<void> seek(int target) async {
@@ -344,6 +364,7 @@ class _ReplayState extends State<_Replay> {
             return Column(children: [video, controls, court]);
           },
         ),
+
         const Text('최근 3초 이동 경로'),
         if (frames[index].isEmpty) const Text('이 시점에는 감지된 선수가 없어요.'),
         for (final e in frames[index].entries)
@@ -351,6 +372,7 @@ class _ReplayState extends State<_Replay> {
             'P${e.key}   가로 ${e.value.dx.toStringAsFixed(2)} m   세로 ${e.value.dy.toStringAsFixed(2)} m',
           ),
         const Text('먼 쪽 왼쪽 모서리 기준 추정값이에요. 선수가 겹치면 번호가 바뀔 수 있어요.'),
+        report(),
       ],
     );
   }

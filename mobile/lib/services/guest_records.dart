@@ -4,6 +4,7 @@ import 'dart:ui';
 import 'package:hive_flutter/hive_flutter.dart';
 
 import 'court_tracking.dart';
+import 'guest_video_stub.dart' if (dart.library.io) 'guest_video.dart';
 
 class GuestRecords {
   static const boxName = 'rally_guest_tracks_v1';
@@ -24,18 +25,57 @@ class GuestRecords {
     return Hive.openLazyBox<String>(boxName);
   }
 
+  static Future<bool> saveWithVideo(
+    LazyBox<String> box,
+    CourtTracker tracker,
+    int duration,
+    String path,
+  ) async {
+    final id = DateTime.now().microsecondsSinceEpoch;
+    var copied = false;
+    try {
+      await saveVideo(box.path!, id, path);
+      copied = true;
+    } on Exception {
+      // Keep the analysis even when the device cannot store the clip.
+    }
+    try {
+      await save(box, tracker, duration, '', timestamp: id, video: copied);
+      return copied;
+    } catch (_) {
+      if (copied) await deleteVideo(box.path!, id);
+      rethrow;
+    }
+  }
+
+  static Future<String?> videoPath(LazyBox<String> box, String key) async {
+    final meta = jsonDecode(key) as List;
+    if (meta.length < 6 || meta[5] != 'video') return null;
+    return findVideo(box.path!, meta[0] as int);
+  }
+
+  static Future<void> remove(LazyBox<String> box, String key) async {
+    if (await videoPath(box, key) != null) {
+      await deleteVideo(box.path!, jsonDecode(key)[0] as int);
+    }
+    await box.delete(key);
+  }
+
   static Future<String> save(
     LazyBox<String> box,
     CourtTracker tracker,
     int duration,
-    String title,
-  ) async {
+    String title, {
+    int? timestamp,
+    bool video = false,
+  }) async {
     final key = jsonEncode([
-      DateTime.now().microsecondsSinceEpoch,
+      timestamp ?? DateTime.now().microsecondsSinceEpoch,
       tracker.perSide,
       duration,
       base64Url.encode(utf8.encode(title)),
-      if (tracker.nearOnly) 'near',
+      if (tracker.nearOnly) 'near' else if (video) 'full',
+      if (video) 'video',
     ]);
     final payload = jsonEncode([
       stepMs,

@@ -67,6 +67,7 @@ class CourtTracker {
   final bool nearOnly;
   CourtTracker(this.perSide, {this.nearOnly = false});
   int get playerCount => nearOnly ? perSide : perSide * 2;
+  final breaks = <int>{};
   final frames = <Map<int, Offset>>[];
   final _last = <int, int>{};
   final _velocity = <int, Offset>{};

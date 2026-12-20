@@ -72,15 +72,17 @@ class BackgroundAnalysis extends ChangeNotifier {
       notifyListeners();
       try {
         final box = await GuestRecords.shared.open();
-        await GuestRecords.save(box, t, duration, '');
+        final copied = await GuestRecords.saveWithVideo(box, t, duration, path);
         saved = true;
-        message = '분석 완료 · 영상분석 탭에 기록을 저장했어요.';
+        message = copied
+            ? '분석 완료 · 이 기기에 영상과 기록을 저장했어요.'
+            : '기록만 저장됐어요. 영상 복사에 실패해 원본을 다시 연결해야 해요.';
       } on Exception {
         message = '자동 저장에 실패했어요. 결과 화면에서 다시 저장해 주세요.';
       }
       return t;
     } on Exception {
-      message = '백그라운드 분석에 실패했어요. 옵션을 끄고 다시 시도해 주세요.';
+      message = '백그라운드 분석에 실패했어요. 다시 시도해 주세요.';
       return null;
     } finally {
       if (cancelled) message = '분석을 중단했어요.';
