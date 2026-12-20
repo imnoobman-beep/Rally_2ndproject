@@ -24,7 +24,11 @@ class PlayerReport {
       run = 0;
     }
 
-    for (final frame in tracker.frames) {
+    for (final (index, frame) in tracker.frames.indexed) {
+      if (tracker.breaks.contains(index)) {
+        finish();
+        last = null;
+      }
       final p = frame[id];
       final depth = p == null ? -1.0 : (far ? 6.7 - p.dy : p.dy - 6.7);
       if (p == null ||

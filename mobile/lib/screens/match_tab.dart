@@ -4,6 +4,8 @@ import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../services/match_api.dart';
+import '../widgets/shuttle_icon.dart';
+import 'shuttle_draw.dart';
 import '../widgets/map_search_dialog.dart';
 import '../widgets/match_detail_sheet.dart';
 import '../widgets/match_form_sheet.dart';
@@ -509,6 +511,15 @@ class _MatchTabState extends State<MatchTab> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
+        if (!reviews)
+          ListTile(
+            contentPadding: EdgeInsets.zero,
+            leading: const ShuttleIcon(),
+            title: const Text('셔틀콕 돌림판', style: TextStyle(fontWeight: FontWeight.bold)),
+            subtitle: const Text('단식·복식 팀 배정과 첫 서브 추첨'),
+            trailing: const Icon(Icons.chevron_right),
+            onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const ShuttleDraw())),
+          ),
         _buildCategoryBar(),
         const SizedBox(height: 16),
         if (_categoryTab == 0) ...[
@@ -521,7 +532,7 @@ class _MatchTabState extends State<MatchTab> {
                     padding: const EdgeInsets.symmetric(horizontal: 6),
                     backgroundColor: widget.forestColor,
                   ),
-                  onPressed: _openMatchFormSheet,
+                  onPressed: widget.guest ? _loginNotice : _openMatchFormSheet,
                   icon: const Icon(Icons.add, size: 20),
                   label: const Text('새 경기 등록'),
                 ),
@@ -533,7 +544,7 @@ class _MatchTabState extends State<MatchTab> {
                     minimumSize: const Size(0, 48),
                     padding: const EdgeInsets.symmetric(horizontal: 6),
                   ),
-                  onPressed: _preview,
+                  onPressed: widget.guest ? _loginNotice : _preview,
                   icon: const Icon(Icons.map_outlined, size: 19),
                   label: const Text('지도 보기'),
                 ),

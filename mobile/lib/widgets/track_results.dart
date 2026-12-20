@@ -1,3 +1,11 @@
+import 'dart:math' as math;
+
+import 'package:image_picker/image_picker.dart';
+import 'package:video_player/video_player.dart';
+
+import '../services/local_video.dart'
+    if (dart.library.js_interop) '../services/local_video_web.dart';
+
 import 'package:material_ui/material_ui.dart';
 
 import '../services/court_tracking.dart';
@@ -78,51 +86,293 @@ class _MapPainter extends CustomPainter {
       old.nearOnly != nearOnly || old.index != index || old.frames != frames;
 }
 
-class TrackResults extends StatefulWidget {
+class TrackResults extends StatelessWidget {
   final CourtTracker tracker;
-  const TrackResults({super.key, required this.tracker});
-  @override
-  State<TrackResults> createState() => _TrackResultsState();
-}
+  final String? videoPath;
+  final int durationMs;
+  const TrackResults({
+    super.key,
+    required this.tracker,
+    this.videoPath,
+    required this.durationMs,
+  });
 
-class _TrackResultsState extends State<TrackResults> {
-  late int index = widget.tracker.frames
-      .indexWhere((f) => f.isNotEmpty)
-      .clamp(0, widget.tracker.frames.length - 1);
   @override
   Widget build(BuildContext context) {
-    final frames = widget.tracker.frames;
+    final frames = tracker.frames;
+    if (frames.isEmpty) return const Text('표시할 분석 기록이 없어요.');
     return Column(
       children: [
-        PlayerReportCard(
-          key: ObjectKey(widget.tracker),
-          tracker: widget.tracker,
+        _Replay(
+          key: ObjectKey(tracker),
+          tracker: tracker,
+          path: videoPath,
+          durationMs: durationMs,
         ),
         const SizedBox(height: 16),
         Text(
           '전체 ${frames.length}개 시점 중 ${frames.where((f) => f.isNotEmpty).length}개에서 감지',
         ),
-        SizedBox(
-          height: MediaQuery.sizeOf(context).height * 0.49,
-          child: AspectRatio(
-            aspectRatio: 6.1 / (widget.tracker.nearOnly ? 6.7 : 13.4),
-            child: CustomPaint(
-              painter: _MapPainter(frames, index, widget.tracker.nearOnly),
-            ),
-          ),
+      ],
+    );
+  }
+}
+
+class _Replay extends StatefulWidget {
+  final CourtTracker tracker;
+  final String? path;
+  final int durationMs;
+  const _Replay({
+    super.key,
+    required this.tracker,
+    required this.path,
+    required this.durationMs,
+  });
+  @override
+  State<_Replay> createState() => _ReplayState();
+}
+
+class _ReplayState extends State<_Replay> {
+  Widget report() {
+    final data = widget.tracker;
+    return Column(
+      children: [
+        Text(
+          '전체 영상 · 분석 시간 ${(math.min(end, data.frames.length * stepMs) / 1000).toStringAsFixed(1)}초',
         ),
+        PlayerReportCard(
+          key: ObjectKey(data),
+          tracker: data,
+          onChat: () {
+            player?.pause();
+          },
+        ),
+      ],
+    );
+  }
+
+  VideoPlayerController? player;
+  bool busy = false;
+  bool seeking = false;
+  String? error;
+  int ms = 0;
+  int? drag;
+  int get end => widget.durationMs > 0
+      ? widget.durationMs
+      : widget.tracker.frames.length * stepMs;
+
+  @override
+  void initState() {
+    super.initState();
+    if (widget.path != null) load(widget.path);
+  }
+
+  Future<void> load(String? path) async {
+    if (busy) return;
+    setState(() {
+      busy = true;
+      error = null;
+    });
+    VideoPlayerController? candidate;
+    try {
+      if (path == null) {
+        final picked = await ImagePicker().pickVideo(
+          source: ImageSource.gallery,
+        );
+        if (!mounted || picked == null) return;
+        path = picked.path;
+      }
+      final c = candidate = openVideo(path);
+      await c.initialize();
+      if (!mounted) return;
+      if ((c.value.duration.inMilliseconds - end).abs() > stepMs) {
+        error = '영상 길이가 기록과 달라요. 분석한 원본을 선택해 주세요.';
+        return;
+      }
+      if (ms > 0) await c.seekTo(Duration(milliseconds: ms));
+      if (!mounted) return;
+      player = c;
+      candidate = null;
+      c.addListener(sync);
+    } catch (_) {
+      error = '영상을 열 수 없어요. 원본을 다시 선택해 주세요.';
+    } finally {
+      await candidate?.dispose();
+      if (mounted) setState(() => busy = false);
+    }
+  }
+
+  void sync() {
+    final c = player;
+    if (!mounted || c == null) return;
+    if (c.value.hasError) {
+      c.removeListener(sync);
+      player = null;
+      c.dispose();
+      setState(() => error = '영상 재생이 중단됐어요. 원본을 다시 선택해 주세요.');
+      return;
+    }
+    if (drag != null || seeking) return;
+    final position = c.value.position.inMilliseconds.clamp(0, end);
+    setState(() => ms = position);
+  }
+
+  Future<void> seek(int target) async {
+    if (seeking || busy) return;
+    final c = player;
+    setState(() {
+      drag = null;
+      ms = target.clamp(0, end);
+      seeking = true;
+    });
+    try {
+      await c?.seekTo(Duration(milliseconds: ms));
+    } catch (_) {
+      if (mounted) error = '이 시점으로 이동할 수 없어요.';
+    } finally {
+      if (mounted) setState(() => seeking = false);
+    }
+  }
+
+  @override
+  void dispose() {
+    player?.removeListener(sync);
+    player?.dispose();
+    super.dispose();
+  }
+
+  String clock(int t) =>
+      '${(t ~/ 60000).toString().padLeft(2, "0")}:${(t ~/ 1000 % 60).toString().padLeft(2, "0")}';
+
+  @override
+  Widget build(BuildContext context) {
+    final frames = widget.tracker.frames;
+    final t = drag ?? ms;
+    final index = (t ~/ stepMs).clamp(0, frames.length - 1);
+    final c = player;
+    final enabled = !busy && !seeking;
+    final map = AspectRatio(
+      aspectRatio: 6.1 / (widget.tracker.nearOnly ? 6.7 : 13.4),
+      child: CustomPaint(
+        painter: _MapPainter(frames, index, widget.tracker.nearOnly),
+      ),
+    );
+    final controls = Column(
+      children: [
         Slider(
-          value: index.toDouble(),
-          max: (frames.length - 1).toDouble(),
-          onChanged: (v) => setState(() => index = v.round()),
+          value: t.toDouble(),
+          max: end.toDouble(),
+          onChanged: enabled ? (v) => setState(() => drag = v.round()) : null,
+          onChangeEnd: (v) => seek(v.round()),
         ),
-        Text('${(index * stepMs / 1000).toStringAsFixed(2)}초 · 최근 3초 이동 경로'),
+        Wrap(
+          crossAxisAlignment: WrapCrossAlignment.center,
+          children: [
+            IconButton(
+              tooltip: '10초 전',
+              icon: const Icon(Icons.replay_10),
+              onPressed: enabled ? () => seek(t - 10000) : null,
+            ),
+            if (c != null)
+              IconButton(
+                tooltip: c.value.isPlaying ? '일시정지' : '재생',
+                icon: Icon(
+                  c.value.isPlaying ? Icons.pause_circle : Icons.play_circle,
+                  size: 32,
+                ),
+                onPressed: enabled
+                    ? () async {
+                        try {
+                          if (c.value.isPlaying) {
+                            await c.pause();
+                          } else {
+                            await c.play();
+                          }
+                        } catch (_) {
+                          if (mounted) setState(() => error = '재생할 수 없어요.');
+                        }
+                      }
+                    : null,
+              ),
+            IconButton(
+              tooltip: '10초 후',
+              icon: const Icon(Icons.forward_10),
+              onPressed: enabled ? () => seek(t + 10000) : null,
+            ),
+            Text('${clock(t)} / ${clock(end)}'),
+          ],
+        ),
+      ],
+    );
+    return Column(
+      children: [
+        if (busy) const LinearProgressIndicator(),
+        if (error != null) Text(error!),
+        if (c == null && !busy)
+          OutlinedButton.icon(
+            icon: const Icon(Icons.video_library_outlined),
+            onPressed: () => load(null),
+            label: const Text('원본 영상 연결'),
+          ),
+        LayoutBuilder(
+          builder: (_, box) {
+            final wide = box.maxWidth >= 620 && c != null;
+            final height = (MediaQuery.sizeOf(context).height * .39).clamp(
+              160.0,
+              340.0,
+            );
+            final court = SizedBox(
+              height: height,
+              child: Center(child: map),
+            );
+            if (c == null) return Column(children: [controls, court]);
+            final video = ClipRRect(
+              borderRadius: BorderRadius.circular(12),
+              child: ColoredBox(
+                color: Colors.black,
+                child: SizedBox(
+                  width: double.infinity,
+                  height: wide
+                      ? height
+                      : (box.maxWidth / c.value.aspectRatio).clamp(
+                          100.0,
+                          height,
+                        ),
+                  child: Center(
+                    child: AspectRatio(
+                      aspectRatio: c.value.aspectRatio,
+                      child: VideoPlayer(c),
+                    ),
+                  ),
+                ),
+              ),
+            );
+            if (wide) {
+              return Column(
+                children: [
+                  Row(
+                    children: [
+                      Expanded(flex: 2, child: video),
+                      const SizedBox(width: 12),
+                      Expanded(child: court),
+                    ],
+                  ),
+                  controls,
+                ],
+              );
+            }
+            return Column(children: [video, controls, court]);
+          },
+        ),
+
+        const Text('최근 3초 이동 경로'),
         if (frames[index].isEmpty) const Text('이 시점에는 감지된 선수가 없어요.'),
-        for (final entry in frames[index].entries)
+        for (final e in frames[index].entries)
           Text(
-            'P${entry.key}   가로 ${entry.value.dx.toStringAsFixed(2)} m   세로 ${entry.value.dy.toStringAsFixed(2)} m',
+            'P${e.key}   가로 ${e.value.dx.toStringAsFixed(2)} m   세로 ${e.value.dy.toStringAsFixed(2)} m',
           ),
         const Text('먼 쪽 왼쪽 모서리 기준 추정값이에요. 선수가 겹치면 번호가 바뀔 수 있어요.'),
+        report(),
       ],
     );
   }

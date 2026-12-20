@@ -3,6 +3,9 @@ import 'package:material_ui/material_ui.dart';
 
 import '../services/court_tracking.dart';
 import 'track_results.dart';
+import 'court_guide.dart';
+import 'background_status.dart';
+import '../services/background_analysis.dart';
 import 'guest_history.dart';
 
 class CourtScreen extends StatefulWidget {
@@ -24,7 +27,8 @@ class _CourtScreenState extends State<CourtScreen> {
     'path': widget.path,
     'ms': widget.ms,
   });
-  bool doubles = true, inner = true, stop = false;
+  bool doubles = true, inner = true;
+  bool configuring = false, autoSaved = false;
   double? progress;
   String? error;
   CourtTracker? result;
@@ -101,32 +105,39 @@ class _CourtScreenState extends State<CourtScreen> {
   }
 
   Future<void> run(CourtMap map) async {
+    final job = BackgroundAnalysis.shared;
+    if (job.running) {
+      setState(() => error = '이미 분석 중인 영상이 있어요. 영상분석 탭에서 확인하세요.');
+      return;
+    }
+    if (configuring) return;
+    setState(() => configuring = true);
+    try {
+      await poseChannel.invokeMethod<bool>('configure', const {
+        'accelerated': false,
+        'lite': true,
+      });
+      if (!mounted) return;
+    } on PlatformException catch (e) {
+      if (mounted) setState(() => error = e.message ?? '분석 준비에 실패했어요.');
+      return;
+    } finally {
+      if (mounted) setState(() => configuring = false);
+    }
+    autoSaved = false;
+
     setState(() {
       progress = 0;
-      stop = false;
       error = null;
     });
-    try {
-      final t = await trackVideo(
-        widget.path,
-        widget.duration,
-        map,
-        doubles ? 2 : 1,
-        () => !mounted || stop,
-        (p) => setState(() => progress = p),
-      );
-      if (!mounted || stop) return;
-      final index = t.frames.indexWhere((f) => f.isNotEmpty);
-      if (index < 0) {
-        error = '가까운 쪽에서 선수를 찾지 못했어요. 기준점을 확인해 주세요.';
-      } else {
-        result = t;
-      }
-    } on Exception {
-      error = '영상을 읽거나 분석하지 못했어요. 다시 시도해 주세요.';
-    } finally {
-      if (mounted) setState(() => progress = null);
-    }
+    final t = await job.run(widget.path, widget.duration, map, doubles ? 2 : 1);
+    if (!mounted) return;
+    setState(() {
+      progress = null;
+      result = t;
+      autoSaved = job.saved;
+      error = job.cancelled ? null : job.message;
+    });
   }
 
   @override
@@ -144,25 +155,27 @@ class _CourtScreenState extends State<CourtScreen> {
               child: Column(
                 children: [
                   if (frames != null) ...[
-                    SaveGuestRecord(
+                    if (autoSaved)
+                      Text(error ?? '기기에 저장했어요.')
+                    else ...[
+                      if (error != null) Text(error!),
+                      SaveGuestRecord(
+                        tracker: result!,
+                        duration: widget.duration,
+                      ),
+                    ],
+                    TrackResults(
                       tracker: result!,
-                      duration: widget.duration,
+                      videoPath: widget.path,
+                      durationMs: widget.duration,
                     ),
-                    TrackResults(tracker: result!),
                     TextButton(
                       onPressed: () => setState(() => result = null),
                       child: const Text('코트 다시 맞추기'),
                     ),
                   ] else if (progress != null) ...[
                     const SizedBox(height: 32),
-                    LinearProgressIndicator(value: progress),
-                    Text('기기에서 분석 중 ${(progress! * 100).floor()}%'),
-                    TextButton(
-                      onPressed: stop
-                          ? null
-                          : () => setState(() => stop = true),
-                      child: const Text('분석 중단'),
-                    ),
+                    const BackgroundStatus(),
                   ] else ...[
                     Wrap(
                       spacing: 8,
@@ -187,13 +200,8 @@ class _CourtScreenState extends State<CourtScreen> {
                     Text(
                       doubles ? '카메라에 가까운 쪽 2명을 추적해요.' : '카메라에 가까운 쪽 1명을 추적해요.',
                     ),
-                    Text(
-                      inner
-                          ? '단식 사이드라인과 양쪽 짧은 서비스라인이 만나는 네 점을 찍어 주세요.'
-                          : '복식 코트 바깥쪽 모서리 네 점을 찍어 주세요.',
-                    ),
-                    const Text('먼 왼쪽 → 먼 오른쪽 → 가까운 오른쪽 → 가까운 왼쪽'),
-                    const Text('고정 카메라 영상용 · 점을 끌어 위치를 조절할 수 있어요.'),
+                    const SizedBox(height: 8),
+                    CourtGuide(inner: inner, placed: corners.length),
                     const SizedBox(height: 12),
                     FutureBuilder<Map<String, dynamic>?>(
                       future: preview,
@@ -261,6 +269,12 @@ class _CourtScreenState extends State<CourtScreen> {
                     ),
                     if (corners.length == 4 && map == null)
                       const Text('점이 겹치거나 순서가 달라요. 시계 방향으로 찍어 주세요.'),
+                    const Padding(
+                      padding: EdgeInsets.symmetric(vertical: 12),
+                      child: Text(
+                        '빠른 분석은 다른 앱을 사용해도 계속돼요. 완료되면 영상 사본과 기록이 이 기기에 저장되며 다른 게스트도 볼 수 있어요.',
+                      ),
+                    ),
                     if (error != null) Text(error!),
                     Wrap(
                       children: [
@@ -273,11 +287,15 @@ class _CourtScreenState extends State<CourtScreen> {
                           child: const Text('한 점 취소'),
                         ),
                         OutlinedButton(
-                          onPressed: map == null ? null : () => inspect(map),
+                          onPressed: map == null || configuring
+                              ? null
+                              : () => inspect(map),
                           child: const Text('현재 장면 확인'),
                         ),
                         FilledButton(
-                          onPressed: map == null ? null : () => run(map),
+                          onPressed: map == null || configuring
+                              ? null
+                              : () => run(map),
                           child: Text('전체 영상 분석 (${corners.length}/4)'),
                         ),
                       ],

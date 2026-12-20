@@ -7,18 +7,47 @@ import android.net.Uri
 import ai.onnxruntime.*
 import java.io.ByteArrayOutputStream
 import java.nio.FloatBuffer
+import java.util.concurrent.Executors
+import java.util.concurrent.Future
+import java.util.concurrent.ExecutionException
 
-class PoseDetector(private val context: Context) {
+class PoseDetector(private val context: Context, val accelerated: Boolean = false, private val sequential: Boolean = true, private val strict: Boolean = false, private val parallel: Boolean = true, val lite: Boolean = false) {
+    var inferenceNanos = 0L
+        private set
+    fun resetTiming() { inferenceNanos = 0L; readNanos = 0L }
+
+    private val gpu = if (accelerated) VulkanPose(context.assets) else null
     private val env = OrtEnvironment.getEnvironment()
-    private val session = OrtSession.SessionOptions().use { options ->
+    private val session = if (gpu != null) null else OrtSession.SessionOptions().use { options ->
         options.setIntraOpNumThreads(3)
-        env.createSession(context.assets.open("pose.onnx").use { it.readBytes() }, options)
+        env.createSession(context.assets.open(if (lite) "pose_lite.onnx" else "pose.onnx").use { it.readBytes() }, options)
     }
 
+    // Only one frame ahead. Join before closing the codec or changing sources.
+    private val decoder = Executors.newSingleThreadExecutor()
+    private var pending: Future<Bitmap>? = null
+    private var pendingMs = -1L
+
+    private fun discardPending() {
+        val task = pending ?: return
+        pending = null
+        try {
+            task.get().recycle()
+        } catch (_: ExecutionException) {
+            // The abandoned frame is no longer needed.
+        }
+    }
+
+    private var reader: SequentialVideo? = null
+    var readNanos = 0L
+        private set
     private var active: MediaMetadataRetriever? = null
     private var activePath: String? = null
 
     private fun releaseVideo() {
+        discardPending()
+        reader?.close()
+        reader = null
         active?.release()
         active = null
         activePath = null
@@ -26,17 +55,48 @@ class PoseDetector(private val context: Context) {
 
     fun close() {
         releaseVideo()
-        session.close()
+        decoder.shutdown()
+        session?.close()
+        gpu?.close()
     }
 
-    fun frame(path: String, ms: Long, mode: String): Map<String, Any> {
+    fun frame(path: String, ms: Long, mode: String, nextMs: Long?): Map<String, Any> {
         if (mode == "release") {
             if (activePath == path) releaseVideo()
             return emptyMap()
         }
-        if (activePath != path) releaseVideo()
+        if (activePath != path || (pending != null && (mode != "sample" || ms != pendingMs))) {
+            releaseVideo()
+        }
+        val startedRead = System.nanoTime()
+        val source = readFrame(path, ms, mode)
+        readNanos += System.nanoTime() - startedRead
+        val video = reader
+        if (parallel && video != null && mode == "sample" && nextMs != null && nextMs > ms) {
+            pendingMs = nextMs
+            pending = decoder.submit<Bitmap> { video.read(nextMs) }
+        }
+        return process(source, mode)
+    }
+
+    private fun readFrame(path: String, ms: Long, mode: String): Bitmap {
+        if (sequential && mode == "sample" && active == null) {
+            try {
+                val video = reader ?: SequentialVideo(context, path).also {
+                    reader = it
+                    activePath = path
+                }
+                val task = pending
+                pending = null
+                return task?.get() ?: video.read(ms)
+            } catch (e: Exception) {
+                releaseVideo()
+                if (strict) throw e
+                android.util.Log.w("RallyCodec", "Using retriever", e)
+            }
+        }
         val retriever = active ?: MediaMetadataRetriever()
-        val source = try {
+        return try {
             if (active == null) {
                 if (path.startsWith("content:")) retriever.setDataSource(context, Uri.parse(path))
                 else retriever.setDataSource(path)
@@ -50,6 +110,9 @@ class PoseDetector(private val context: Context) {
             if (active == null) retriever.release()
             else if (mode != "sample") releaseVideo()
         }
+    }
+
+    private fun process(source: Bitmap, mode: String): Map<String, Any> {
         if (mode == "preview") {
             val bytes = ByteArrayOutputStream()
             source.compress(Bitmap.CompressFormat.JPEG, 90, bytes)
@@ -57,7 +120,7 @@ class PoseDetector(private val context: Context) {
             source.recycle()
             return mapOf("image" to bytes.toByteArray(), "ratio" to ratio)
         }
-        val size = 640
+        val size = if (lite) 480 else 640
         val scale = size.toFloat() / maxOf(source.width, source.height)
         val dx = (size - source.width * scale) / 2
         val dy = (size - source.height * scale) / 2
@@ -75,8 +138,15 @@ class PoseDetector(private val context: Context) {
             input[i + area] = Color.green(pixels[i]) / 255f
             input[i + 2 * area] = Color.blue(pixels[i]) / 255f
         }
-        val boxes = OnnxTensor.createTensor(env, FloatBuffer.wrap(input), longArrayOf(1,3,640,640)).use { tensor ->
-            session.run(mapOf("images" to tensor)).use { result ->
+        val boxes = if (gpu != null) {
+            val started = System.nanoTime()
+            val rows = gpu.run(input)
+            inferenceNanos += System.nanoTime() - started
+            selectPeople(rows)
+        } else OnnxTensor.createTensor(env, FloatBuffer.wrap(input), longArrayOf(1,3,size.toLong(),size.toLong())).use { tensor ->
+            val started = System.nanoTime()
+            session!!.run(mapOf("images" to tensor)).use { result ->
+                inferenceNanos += System.nanoTime() - started
                 @Suppress("UNCHECKED_CAST")
                 val rows = (result[0].value as Array<Array<FloatArray>>)[0]
                 selectPeople(rows)

@@ -1,5 +1,7 @@
 import 'dart:convert';
 
+import 'api_endpoint.dart';
+
 import 'package:flutter/foundation.dart';
 import 'package:http/http.dart' as http;
 
@@ -9,7 +11,7 @@ import 'session_client.dart'
 typedef AuthResult = Map<String, dynamic>;
 
 class AuthService {
-  static const String baseUrl = 'http://localhost:8080/rally-mvc/api/members';
+  static String get baseUrl => '$rallyApi/members';
 
   static Map<String, dynamic>? currentUser;
   static bool get isLoggedIn => currentUser != null;
@@ -26,7 +28,7 @@ class AuthService {
         Uri.parse('$baseUrl/login'),
         headers: {'Content-Type': 'application/json; charset=UTF-8'},
         body: jsonEncode({'id': id.trim(), 'pw': pw.trim()}),
-      );
+      ).timeout(const Duration(seconds: 12));
       if (res.statusCode == 200) {
         final data = jsonDecode(utf8.decode(res.bodyBytes));
         if (data['success'] == true && data['user'] != null) {

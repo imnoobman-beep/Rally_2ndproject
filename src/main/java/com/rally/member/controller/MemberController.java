@@ -23,12 +23,7 @@ import com.rally.member.service.MemberService;
 
 @RestController
 @RequestMapping("/api/members")
-@CrossOrigin(
-	    origins = {
-	        "http://localhost:5000"
-	    },
-	    allowCredentials = "true"
-	)
+@CrossOrigin(originPatterns = {"http://localhost:[*]", "http://127.0.0.1:[*]"}, allowCredentials = "true")
 public class MemberController {
 
     @Autowired

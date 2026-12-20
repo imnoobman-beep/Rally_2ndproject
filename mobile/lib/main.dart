@@ -232,7 +232,7 @@ class _RallyScreenState extends State<RallyScreen>
   List<Widget> content(int pageIndex) {
     switch (pageIndex) {
       case 0:
-        return [const HomeTab()];
+        return [HomeTab(guest: widget.guest)];
       case 1:
         return [
   MatchTab(

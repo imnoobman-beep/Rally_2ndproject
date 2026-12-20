@@ -1,13 +1,17 @@
 import 'dart:convert';
 
-import 'package:http/http.dart' as http;
 import 'package:material_ui/material_ui.dart';
-import 'package:web/web.dart' as web;
+
+import '../services/home_platform.dart'
+    if (dart.library.js_interop) '../services/home_platform_web.dart'
+    as platform;
 
 import '../services/auth_service.dart';
+import '../widgets/home_news.dart';
 
 class HomeTab extends StatefulWidget {
-  const HomeTab({super.key});
+  final bool guest;
+  const HomeTab({super.key, this.guest = false});
 
   @override
   State<HomeTab> createState() => _HomeTabState();
@@ -16,41 +20,38 @@ class HomeTab extends StatefulWidget {
 class _HomeTabState extends State<HomeTab> {
   static const forest = Color(0xff123e2c);
   int index = 0;
-  late Future<List<dynamic>> news = fetchNews();
-  String get storageKey => 'rally.attendance.${AuthService.currentId}';
-  late final Set<String> checked = readAttendance();
+  late final String storageKey = widget.guest
+      ? 'rally.guest.attendance'
+      : 'rally.attendance.${AuthService.currentId}';
+  final checked = <String>{};
   DateTime month = DateTime.now();
+  bool saving = false;
+  late Future<void> attendance = readAttendance();
 
-  Set<String> readAttendance() {
-    try {
-      final raw = web.window.localStorage.getItem(storageKey);
-      if (raw != null) return (jsonDecode(raw) as List).cast<String>().toSet();
-    } catch (_) {}
-    return {};
-  }
-
-  Future<List<dynamic>> fetchNews() async {
-    final response = await http
-        .get(Uri.parse('http://localhost:8080/rally-mvc/api/news'))
-        .timeout(const Duration(seconds: 12));
-    if (response.statusCode != 200) throw Exception('news');
-    return jsonDecode(utf8.decode(response.bodyBytes)) as List;
+  Future<void> readAttendance() async {
+    final raw = await platform.readDays(storageKey);
+    if (raw != null) checked.addAll((jsonDecode(raw) as List).cast<String>());
   }
 
   String dayKey(DateTime d) => d.toIso8601String().split('T').first;
 
-  void attend() {
+  Future<void> attend() async {
+    setState(() => saving = true);
     final today = DateTime.now();
     final updated = {...checked, dayKey(today)};
     try {
-      web.window.localStorage.setItem(storageKey, jsonEncode(updated.toList()));
+      await platform.writeDays(storageKey, jsonEncode(updated.toList()));
+      if (!mounted) return;
       setState(() {
         checked.add(dayKey(today));
         month = today;
       });
     } catch (_) {
+      if (!mounted) return;
       ScaffoldMessenger.of(context)
-          .showSnackBar(const SnackBar(content: Text('브라우저 저장 권한을 확인해 주세요.')));
+          .showSnackBar(const SnackBar(content: Text('출석을 저장하지 못했어요.')));
+    } finally {
+      if (mounted) setState(() => saving = false);
     }
   }
 
@@ -144,7 +145,7 @@ class _HomeTabState extends State<HomeTab> {
         ),
         const SizedBox(height: 18),
         FilledButton.icon(
-          onPressed: done ? null : attend,
+          onPressed: done || saving ? null : attend,
           icon: const Icon(Icons.check),
           label: Text(done ? '오늘 출석 완료' : '오늘 출석하기'),
         ),
@@ -192,62 +193,24 @@ class _HomeTabState extends State<HomeTab> {
       ),
       const SizedBox(height: 20),
       if (index == 2)
-        calendar()
-      else if (index == 0) ...[
-        Row(
-          children: [
-            const Expanded(
-              child: Text(
-                '최근 배드민턴 소식',
-                style: TextStyle(
-                  color: forest,
-                  fontSize: 21,
-                  fontWeight: FontWeight.w800,
-                ),
-              ),
-            ),
-            IconButton(
-              tooltip: '새로고침',
-              onPressed: () => setState(() => news = fetchNews()),
-              icon: const Icon(Icons.refresh),
-            ),
-          ],
-        ),
-        FutureBuilder<List<dynamic>>(
-          future: news,
+        FutureBuilder<void>(
+          future: attendance,
           builder: (_, snapshot) {
-            if (snapshot.connectionState != ConnectionState.done) {
-              return const LinearProgressIndicator();
-            }
             if (snapshot.hasError) {
-              return const Text('소식을 불러오지 못했어요. 새로고침해 주세요.');
+              return TextButton(
+                onPressed: () => setState(() => attendance = readAttendance()),
+                child: const Text('출석 기록을 읽지 못했어요. 다시 시도'),
+              );
             }
-            final items = snapshot.data ?? [];
-            if (items.isEmpty) return const Text('새로 올라온 기사가 없습니다.');
-            return Column(
-              children: [
-                for (final item in items)
-                  ListTile(
-                    contentPadding: const EdgeInsets.symmetric(vertical: 7),
-                    title: Text(
-                      item['title'],
-                      style: const TextStyle(fontWeight: FontWeight.w600),
-                    ),
-                    subtitle: Text("${item['source']} · ${item['date']}"),
-                    trailing: const Icon(Icons.north_east, size: 18),
-                    onTap: () => web.window.open(
-                      item['url'],
-                      '_blank',
-                      'noopener,noreferrer',
-                    ),
-                  ),
-              ],
-            );
+            if (snapshot.connectionState != ConnectionState.done) {
+              return const Text('출석 기록을 불러오는 중…');
+            }
+            return calendar();
           },
-        ),
-      ],
+        )
+      else if (index == 0)
+        const HomeNews(),
       const SizedBox(height: 76),
     ],
   );
 }
-

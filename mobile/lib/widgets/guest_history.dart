@@ -102,6 +102,7 @@ class _GuestHistoryState extends State<GuestHistory> {
   Future<void> openRecord(LazyBox<String> box, String key, String title) async {
     try {
       final tracker = await GuestRecords.read(box, key);
+      final video = await GuestRecords.videoPath(box, key);
       if (!mounted) return;
       await Navigator.push(
         context,
@@ -114,7 +115,11 @@ class _GuestHistoryState extends State<GuestHistory> {
                 child: Center(
                   child: ConstrainedBox(
                     constraints: const BoxConstraints(maxWidth: 920),
-                    child: TrackResults(tracker: tracker),
+                    child: TrackResults(
+                      videoPath: video,
+                      tracker: tracker,
+                      durationMs: jsonDecode(key)[2] as int,
+                    ),
                   ),
                 ),
               ),
@@ -135,7 +140,7 @@ class _GuestHistoryState extends State<GuestHistory> {
       context: context,
       builder: (ctx) => AlertDialog(
         title: const Text('분석 기록 삭제'),
-        content: Text('‘$title’ 기록을 삭제할까요? 원본 영상은 유지돼요.'),
+        content: Text('‘$title’ 기록과 앱에 저장된 영상 사본을 삭제할까요? 갤러리 원본은 유지돼요.'),
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(ctx),
@@ -150,7 +155,7 @@ class _GuestHistoryState extends State<GuestHistory> {
     );
     if (ok != true) return;
     try {
-      await box.delete(key);
+      await GuestRecords.remove(box, key);
     } catch (_) {
       if (mounted) {
         ScaffoldMessenger.of(context)
@@ -206,7 +211,7 @@ class _GuestHistoryState extends State<GuestHistory> {
           final keys = box.keys.cast<String>().toList()
             ..sort((a, b) => b.compareTo(a));
           if (keys.isEmpty) {
-            return const Text('전체 영상 분석 후 결과 화면에서 기록을 저장해 보세요.');
+            return const Text('아직 기록이 없어요. 전체 영상을 분석하면 여기에 표시돼요.');
           }
           return Column(
             children: [
