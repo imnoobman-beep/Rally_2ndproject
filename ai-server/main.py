@@ -1,4 +1,5 @@
 import csv
+import os
 import json
 import subprocess
 import sys
@@ -6,6 +7,21 @@ import time
 
 from pathlib import Path
 from analysis_config import get_config
+# 분석 진행률 저장
+def save_progress(result_dir, progress, stage):
+
+    data = {
+        "progress": progress,
+        "stage": stage
+    }
+
+    temp_path = result_dir / "progress.tmp"
+    progress_path = result_dir / "progress.json"
+
+    with temp_path.open("w", encoding="utf-8") as f:
+        json.dump(data, f, ensure_ascii=False)
+
+    temp_path.replace(progress_path)
 # 기존 셔틀콕 분석 결과 검증
 def valid_csv(path, total):
 
@@ -74,7 +90,6 @@ def main():
         ("경기 통계", "tracking_statistics.py"),
         ("셔틀콕 추적", "tracknet/predict.py"),
         ("통합 영상", "shuttle_analysis.py"),
-        ("랠리 분석", "hit_analysis.py")
     ]
         # 수동 코트 보정 결과 확인
     manual_path = result / "court_manual.npz"
@@ -89,12 +104,18 @@ def main():
             if step[1] != "court_auto.py"
         ]
         # 전체 분석 반복 실행
-    preview = config["mode"] == "doubles" or config["limit"] > 0
+    # Optional movement-only run. Keep the full pipeline as default.
+    movement_only = os.getenv("RALLY_MOVEMENT_ONLY") == "1"
+    preview = movement_only or config["mode"] == "doubles" or config["limit"] > 0
     if preview:
         steps = steps[:steps.index(("경기 통계", "tracking_statistics.py")) + 1]
         print("경기 통계까지만 실행합니다.")
 
     for i, (name, script) in enumerate(steps, 1):
+         # 현재 분석 단계 저장
+        progress = (i - 1) * 100 // len(steps)
+
+        save_progress(result, progress, name)
 
         print(
             f"[{i}/{len(steps)}] {name} 시작",
@@ -166,13 +187,16 @@ def main():
                 check=True
             )
 
-        # 진행률 출력
+        # 진행률 계산
         progress = i * 100 // len(steps)
+
+        # 진행률 저장
+        save_progress(result, progress, f"{name} 완료")
 
         print(
             f"{name} 완료 ({progress}%)",
             flush=True
-        )
+)
 
     print("===========================")
     print("경기 통계 완료" if preview else "전체 분석 완료")

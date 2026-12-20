@@ -3,13 +3,15 @@ import 'dart:convert';
 import 'package:flutter/foundation.dart';
 import 'package:http/http.dart' as http;
 
+import 'session_client.dart'
+    if (dart.library.js_interop) 'session_client_web.dart';
+
 typedef AuthResult = Map<String, dynamic>;
 
 class AuthService {
   static const String baseUrl = 'http://localhost:8080/rally-mvc/api/members';
 
   static Map<String, dynamic>? currentUser;
-
   static bool get isLoggedIn => currentUser != null;
   static String get currentId => (currentUser?['id'] ?? '').toString();
   static String get currentName => (currentUser?['name'] ?? '').toString();
@@ -20,7 +22,7 @@ class AuthService {
     required String pw,
   }) async {
     try {
-      final res = await http.post(
+      final res = await sessionClient.post(
         Uri.parse('$baseUrl/login'),
         headers: {'Content-Type': 'application/json; charset=UTF-8'},
         body: jsonEncode({'id': id.trim(), 'pw': pw.trim()}),

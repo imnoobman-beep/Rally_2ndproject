@@ -1,4 +1,5 @@
 import cv2
+import os
 import numpy as np
 import json
 from analysis_config import get_config
@@ -6,6 +7,9 @@ from ultralytics import YOLO
 
 # 공통 설정 불러오기
 config = get_config()
+pose_size = int(os.getenv("RALLY_POSE_SIZE", "1280"))
+if pose_size not in (960, 1280):
+    raise ValueError("RALLY_POSE_SIZE must be 960 or 1280")
 
 # 원본 영상 정보
 video_path = config["video_path"]
@@ -179,7 +183,7 @@ while not config["limit"] or frame_index < config["limit"]:
         persist=True,
         tracker="bytetrack.yaml",
         device="cpu",
-        imgsz=1280,
+        imgsz=pose_size,
         conf=0.15,
         verbose=False
     )
@@ -322,6 +326,15 @@ for player_id, frames in player_data.items():
 if not np.isfinite(fps) or fps <= 0:
     raise RuntimeError("영상 FPS가 올바르지 않습니다.")
 
+if config["mode"] == "doubles":
+    from doubles_ids import assign_slots
+    player_data = assign_slots(player_data, player_side, fps)
+    from far_recovery import recover
+    recovered = recover(player_data, config, H_inverse, width, height, fps,
+                        frame_index, get_foot_position, convert_to_court, model_path)
+    print("상대편 확대 검출 추가 :", recovered)
+    player_side = {1: "near", 2: "near", 3: "far", 4: "far"}
+
 # 선수 트래킹 데이터
 tracking_data = {
     "videoName": video_name,
@@ -438,6 +451,10 @@ while not config["limit"] or frame_index < config["limit"]:
                     }
                 }
 
+                if config["mode"] == "doubles":
+                    player_info["trackerId"] = data["trackerId"]
+                    if data.get("farCrop"):
+                        player_info["farCrop"] = True
                 # 현재 프레임에 선수 정보 추가
                 frame_data["players"].append(player_info)
 

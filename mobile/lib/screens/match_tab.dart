@@ -1,19 +1,28 @@
+import 'dart:async';
+
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../services/match_api.dart';
 import '../widgets/map_search_dialog.dart';
+import '../widgets/match_detail_sheet.dart';
+import '../widgets/match_form_sheet.dart';
+import '../widgets/venue_review_sheet.dart';
 
 class MatchTab extends StatefulWidget {
+  final bool guest;
   final Color forestColor;
   final Color limeColor;
   final Color sandColor;
+  final String? currentUserId;
 
   const MatchTab({
     super.key,
+    this.guest = false,
     this.forestColor = const Color(0xff123e2c),
     this.limeColor = const Color(0xffd5f347),
     this.sandColor = const Color(0xfff1ead7),
+    this.currentUserId,
   });
 
   @override
@@ -22,7 +31,18 @@ class MatchTab extends StatefulWidget {
 
 class _MatchTabState extends State<MatchTab> {
   List<dynamic> _matches = [];
+  List<dynamic> _reviews = [];
   bool _loading = false;
+
+  int _categoryTab = 0; // 0: 경기등록, 1: 경기참가, 2: 배드민턴장 리뷰
+  String _venueFilter = '전체'; // 전체, 체육관, 학교, 운동장
+  String _statusFilter = '전체'; // 전체, 오늘 경기, 다가오는 경기, 완료된 경기, 리뷰 대기
+  final TextEditingController _reviewKeywordCtrl = TextEditingController();
+
+  String get _userId =>
+      (widget.currentUserId != null && widget.currentUserId!.trim().isNotEmpty)
+      ? widget.currentUserId!.trim()
+      : 'test';
 
   @override
   void initState() {
@@ -30,15 +50,54 @@ class _MatchTabState extends State<MatchTab> {
     loadMatches();
   }
 
+  @override
+  void dispose() {
+    _reviewKeywordCtrl.dispose();
+    super.dispose();
+  }
+
+  void _loginNotice() {
+    ScaffoldMessenger.of(context).showSnackBar(
+      const SnackBar(content: Text('로그인 후 이용할 수 있어요.')),
+    );
+  }
+
   Future<void> loadMatches() async {
+    if (widget.guest) return;
+    final request = ++_request;
     setState(() => _loading = true);
-    final list = await MatchApi.fetchMatches();
-    if (mounted) {
+    final results = await Future.wait([
+      MatchApi.fetchMatches(memberId: _userId),
+      MatchApi.fetchReviews(
+        venueType: _venueFilter,
+        keyword: _reviewKeywordCtrl.text.trim(),
+      ),
+    ]);
+    if (mounted && request == _request) {
       setState(() {
-        _matches = list;
+        _matches = results[0];
+        _reviews = results[1];
         _loading = false;
       });
     }
+  }
+
+  String _classifyVenueType(String name, String category) {
+    final text = '$name $category';
+    if (text.contains('학교') ||
+        text.contains('초등') ||
+        text.contains('중학교') ||
+        text.contains('고등학교') ||
+        text.contains('대학교')) {
+      return '학교';
+    }
+    if (text.contains('운동장') ||
+        text.contains('공원') ||
+        text.contains('야외') ||
+        text.contains('공설')) {
+      return '운동장';
+    }
+    return '체육관';
   }
 
   String? _calcDDay(String? matchDateStr) {
@@ -54,595 +113,92 @@ class _MatchTabState extends State<MatchTab> {
     return '지남';
   }
 
-  Widget _matchTile(
-    String title,
-    String subtitle,
-    IconData icon,
-    VoidCallback onTap, {
-    String? badgeText,
-    bool highlightBadge = false,
-  }) {
-    return Card(
-      color: widget.sandColor,
-      elevation: 0,
-      margin: const EdgeInsets.only(bottom: 10),
-      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
-      child: ListTile(
-        leading: CircleAvatar(
-          backgroundColor: widget.forestColor.withValues(alpha: 0.1),
-          child: Icon(icon, color: widget.forestColor, size: 20),
-        ),
-        title: Text(
-          title,
-          style: TextStyle(
-            fontWeight: FontWeight.w800,
-            color: widget.forestColor,
-          ),
-        ),
-        subtitle: Text(subtitle),
-        trailing: Row(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            if (badgeText != null)
-              Container(
-                padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 4),
-                margin: const EdgeInsets.only(right: 6),
-                decoration: BoxDecoration(
-                  color: highlightBadge ? widget.limeColor : widget.forestColor,
-                  borderRadius: BorderRadius.circular(20),
-                ),
-                child: Text(
-                  badgeText,
-                  style: TextStyle(
-                    fontSize: 11,
-                    fontWeight: FontWeight.w800,
-                    color: highlightBadge ? widget.forestColor : Colors.white,
-                  ),
-                ),
-              ),
-            Icon(Icons.chevron_right, color: widget.forestColor),
-          ],
-        ),
-        onTap: onTap,
-      ),
-    );
+  bool _isToday(String? matchDateStr) => _calcDDay(matchDateStr) == '오늘';
+
+  bool _isMatchTimePassed(dynamic match) {
+    if (match['status'] == 'COMPLETED') return true;
+    final raw = (match['matchDate'] ?? '').toString();
+    if (raw.length < 10) return false;
+    final datePart = raw.substring(0, 10);
+    String endHm = '23:59';
+    final endTimeField = (match['endTime'] ?? '').toString().trim();
+    if (endTimeField.length >= 5) {
+      endHm = endTimeField.substring(0, 5);
+    } else if (raw.contains('~') && raw.length >= 24) {
+      endHm = raw.substring(19, 24);
+    }
+    final parsed = DateTime.tryParse('${datePart}T$endHm:00');
+    if (parsed == null) return false;
+    return DateTime.now().isAfter(parsed);
   }
 
-  Widget _sectionTitle(String text) {
-    return Padding(
-      padding: const EdgeInsets.only(top: 18, bottom: 9),
-      child: Text(
-        text,
-        style: TextStyle(
-          color: widget.forestColor,
-          fontSize: 20,
-          fontWeight: FontWeight.w800,
-        ),
-      ),
-    );
-  }
-
-  List<dynamic> _filterBadmintonPlaces(List<dynamic> docs) {
-    return docs.where((p) {
-      final cat = (p['category_name'] ?? '').toString();
-      final name = (p['place_name'] ?? '').toString();
-      if (cat.contains('스포츠용품') || cat.contains('판매')) return false;
-      return cat.contains('체육관') ||
-          cat.contains('스포츠') ||
-          cat.contains('배드민턴') ||
-          name.contains('배드민턴') ||
-          name.contains('체육관') ||
-          name.contains('구장');
-    }).toList();
-  }
-
-  void _openMatchFormSheet({Map<String, dynamic>? existingMatch}) {
-    final isEdit = existingMatch != null;
-    final forest = widget.forestColor;
-    final titleCtrl = TextEditingController(
-      text: isEdit ? (existingMatch['title'] ?? '') : '',
-    );
-    final placeQueryCtrl = TextEditingController(
-      text: isEdit ? (existingMatch['locationName'] ?? '') : '',
-    );
-
-    String matchType = isEdit ? (existingMatch['matchType'] ?? '복식') : '복식';
-    DateTime selectedDate = DateTime.now();
-    TimeOfDay selectedTime = const TimeOfDay(hour: 19, minute: 0);
-    TimeOfDay endTime = const TimeOfDay(hour: 21, minute: 0);
-
-    if (isEdit && (existingMatch['matchDate'] ?? '').toString().length >= 16) {
-      final raw = existingMatch['matchDate'].toString();
-      final d = DateTime.tryParse(raw.substring(0, 10));
-      if (d != null) selectedDate = d;
-      final sh = int.tryParse(raw.substring(11, 13));
-      final sm = int.tryParse(raw.substring(14, 16));
-      if (sh != null && sm != null) {
-        selectedTime = TimeOfDay(hour: sh, minute: sm);
-        endTime = TimeOfDay(hour: (sh + 2) % 24, minute: sm);
-      }
-      if (raw.contains('~') && raw.length >= 24) {
-        final eh = int.tryParse(raw.substring(19, 21));
-        final em = int.tryParse(raw.substring(22, 24));
-        if (eh != null && em != null) {
-          endTime = TimeOfDay(hour: eh, minute: em);
-        }
-      }
-    }
-
-    List<dynamic> placeResults = [];
-    bool searchingPlace = false;
-    String selectedPlaceName = isEdit
-        ? (existingMatch['locationName'] ?? '')
-        : '';
-    String selectedPlaceAddress = isEdit
-        ? (existingMatch['locationAddress'] ?? '')
-        : '';
-    double? selectedLat = isEdit
-        ? double.tryParse('${existingMatch['latitude'] ?? ''}')
-        : null;
-    double? selectedLng = isEdit
-        ? double.tryParse('${existingMatch['longitude'] ?? ''}')
-        : null;
-
-    String formatOnlyDate() {
-      const weekdays = ['월', '화', '수', '목', '금', '토', '일'];
-      final y = selectedDate.year;
-      final m = selectedDate.month.toString().padLeft(2, '0');
-      final d = selectedDate.day.toString().padLeft(2, '0');
-      final w = weekdays[selectedDate.weekday - 1];
-      return '$y-$m-$d ($w)';
-    }
-
-    String formatTime(TimeOfDay t) {
-      final hh = t.hour.toString().padLeft(2, '0');
-      final mm = t.minute.toString().padLeft(2, '0');
-      return '$hh:$mm';
-    }
-
-    String formatDateTime() {
-      final y = selectedDate.year;
-      final m = selectedDate.month.toString().padLeft(2, '0');
-      final d = selectedDate.day.toString().padLeft(2, '0');
-      return '$y-$m-$d ${formatTime(selectedTime)} ~ ${formatTime(endTime)}';
-    }
-
-    // 날짜(NEXT) -> 시작 시간(NEXT) -> 종료 시간(DONE) 연속 선택 흐름
-    Future<void> pickDateAndTimes(
-      BuildContext ctx,
-      StateSetter setSheetState,
-    ) async {
-      final pickedDate = await showDatePicker(
-        context: ctx,
-        initialDate: selectedDate,
-        firstDate: DateTime(2024),
-        lastDate: DateTime(2030),
-        helpText: '1단계 · 경기 날짜 선택',
-        confirmText: 'NEXT',
-        cancelText: '취소',
-      );
-      if (pickedDate == null || !ctx.mounted) return;
-      setSheetState(() => selectedDate = pickedDate);
-
-      final pickedStart = await showTimePicker(
-        context: ctx,
-        initialTime: selectedTime,
-        helpText: '2단계 · 시작 시간 선택',
-        confirmText: 'NEXT',
-        cancelText: '취소',
-      );
-      if (pickedStart == null || !ctx.mounted) return;
-      final autoEnd = TimeOfDay(
-        hour: (pickedStart.hour + 2) % 24,
-        minute: pickedStart.minute,
-      );
-      setSheetState(() {
-        selectedTime = pickedStart;
-        endTime = autoEnd;
-      });
-
-      final pickedEnd = await showTimePicker(
-        context: ctx,
-        initialTime: autoEnd,
-        helpText: '3단계 · 종료 시간 선택',
-        confirmText: 'DONE',
-        cancelText: '유지',
-      );
-      if (pickedEnd != null) {
-        setSheetState(() => endTime = pickedEnd);
-      }
-    }
-
-    Future<void> searchPlaceByKeyword(
-      String input,
-      StateSetter setSheetState,
-    ) async {
-      final raw = input.trim();
-      if (raw.isEmpty) return;
-      final kw = raw.contains('배드민턴') ? raw : '$raw 배드민턴';
-      setSheetState(() => searchingPlace = true);
-      final res = await MatchApi.searchPlaces(kw);
-      final filtered = _filterBadmintonPlaces(res);
-      setSheetState(() {
-        placeResults = filtered;
-        searchingPlace = false;
-      });
-    }
-
+  void _openMatchFormSheet() {
     showModalBottomSheet<void>(
       context: context,
       isScrollControlled: true,
       showDragHandle: true,
       backgroundColor: const Color(0xfff7f6f0),
-      builder: (ctx) => StatefulBuilder(
-        builder: (ctx, setSheetState) => SafeArea(
-          child: Padding(
-            padding: EdgeInsets.fromLTRB(
-              24,
-              0,
-              24,
-              MediaQuery.of(ctx).viewInsets.bottom + 24,
-            ),
-            child: SingleChildScrollView(
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  Text(
-                    isEdit ? '예정된 경기 수정' : '새 경기 등록',
-                    style: Theme.of(ctx).textTheme.headlineSmall
-                        ?.copyWith(color: forest, fontWeight: FontWeight.w800),
-                  ),
-                  const SizedBox(height: 16),
-                  // 1. 경기 제목
-                  TextField(
-                    controller: titleCtrl,
-                    decoration: const InputDecoration(
-                      labelText: '경기 제목',
-                      hintText: '예: 토요 복식 연습',
-                      filled: true,
-                      fillColor: Colors.white,
-                      border: OutlineInputBorder(),
-                    ),
-                  ),
-                  const SizedBox(height: 12),
-                  // 2. 경기 유형
-                  Container(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 14,
-                      vertical: 8,
-                    ),
-                    decoration: BoxDecoration(
-                      color: widget.sandColor,
-                      borderRadius: BorderRadius.circular(12),
-                    ),
-                    child: Row(
-                      children: [
-                        Text(
-                          '경기 유형',
-                          style: TextStyle(
-                            fontWeight: FontWeight.w800,
-                            color: forest,
-                          ),
-                        ),
-                        const Spacer(),
-                        ChoiceChip(
-                          label: const Text('단식'),
-                          selected: matchType == '단식',
-                          selectedColor: widget.limeColor,
-                          onSelected: (_) =>
-                              setSheetState(() => matchType = '단식'),
-                        ),
-                        const SizedBox(width: 8),
-                        ChoiceChip(
-                          label: const Text('복식'),
-                          selected: matchType == '복식',
-                          selectedColor: widget.limeColor,
-                          onSelected: (_) =>
-                              setSheetState(() => matchType = '복식'),
-                        ),
-                      ],
-                    ),
-                  ),
-                  const SizedBox(height: 12),
-                  // 3. 일정 설정 카드 (1줄: 날짜 선택 -> NEXT 흐름 / 2줄: 시작·종료 개별 조정)
-                  Container(
-                    padding: const EdgeInsets.all(12),
-                    decoration: BoxDecoration(
-                      color: widget.sandColor,
-                      borderRadius: BorderRadius.circular(12),
-                    ),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.stretch,
-                      children: [
-                        OutlinedButton.icon(
-                          style: OutlinedButton.styleFrom(
-                            foregroundColor: forest,
-                            backgroundColor: Colors.white,
-                            side: BorderSide(color: forest),
-                            padding: const EdgeInsets.symmetric(vertical: 12),
-                          ),
-                          onPressed: () => pickDateAndTimes(ctx, setSheetState),
-                          icon: const Icon(Icons.calendar_today, size: 18),
-                          label: Text(
-                            '날짜: ${formatOnlyDate()}',
-                            style: const TextStyle(fontWeight: FontWeight.w700),
-                          ),
-                        ),
-                        const SizedBox(height: 8),
-                        Row(
-                          children: [
-                            Expanded(
-                              child: OutlinedButton.icon(
-                                style: OutlinedButton.styleFrom(
-                                  foregroundColor: forest,
-                                  backgroundColor: Colors.white,
-                                  side: BorderSide(
-                                    color: forest.withValues(alpha: 0.4),
-                                  ),
-                                ),
-                                onPressed: () async {
-                                  final pickedStart = await showTimePicker(
-                                    context: ctx,
-                                    initialTime: selectedTime,
-                                    helpText: '시작 시간 선택',
-                                    confirmText: 'NEXT',
-                                  );
-                                  if (pickedStart == null || !ctx.mounted) {
-                                    return;
-                                  }
-                                  final autoEnd = TimeOfDay(
-                                    hour: (pickedStart.hour + 2) % 24,
-                                    minute: pickedStart.minute,
-                                  );
-                                  setSheetState(() {
-                                    selectedTime = pickedStart;
-                                    endTime = autoEnd;
-                                  });
-                                  final pickedEnd = await showTimePicker(
-                                    context: ctx,
-                                    initialTime: autoEnd,
-                                    helpText: '종료 시간 선택',
-                                    confirmText: 'DONE',
-                                  );
-                                  if (pickedEnd != null) {
-                                    setSheetState(() => endTime = pickedEnd);
-                                  }
-                                },
-                                icon: const Icon(
-                                  Icons.play_arrow_rounded,
-                                  size: 18,
-                                ),
-                                label: Text('시작 ${formatTime(selectedTime)}'),
-                              ),
-                            ),
-                            const SizedBox(width: 8),
-                            Expanded(
-                              child: OutlinedButton.icon(
-                                style: OutlinedButton.styleFrom(
-                                  foregroundColor: forest,
-                                  backgroundColor: Colors.white,
-                                  side: BorderSide(
-                                    color: forest.withValues(alpha: 0.4),
-                                  ),
-                                ),
-                                onPressed: () async {
-                                  final pickedEnd = await showTimePicker(
-                                    context: ctx,
-                                    initialTime: endTime,
-                                    helpText: '종료 시간 선택',
-                                    confirmText: 'DONE',
-                                  );
-                                  if (pickedEnd != null) {
-                                    setSheetState(() => endTime = pickedEnd);
-                                  }
-                                },
-                                icon: const Icon(Icons.stop_rounded, size: 18),
-                                label: Text('종료 ${formatTime(endTime)}'),
-                              ),
-                            ),
-                          ],
-                        ),
-                      ],
-                    ),
-                  ),
-                  const SizedBox(height: 12),
-                  // 4. 체육관 / 장소 검색 + 지도 검색
-                  Row(
-                    children: [
-                      Expanded(
-                        child: TextField(
-                          controller: placeQueryCtrl,
-                          decoration: const InputDecoration(
-                            labelText: '체육관 / 장소 검색',
-                            hintText: '예: 수원, 강남, 화성',
-                            filled: true,
-                            fillColor: Colors.white,
-                            border: OutlineInputBorder(),
-                          ),
-                          onSubmitted: (val) =>
-                              searchPlaceByKeyword(val, setSheetState),
-                        ),
-                      ),
-                      const SizedBox(width: 8),
-                      FilledButton(
-                        style: FilledButton.styleFrom(
-                          backgroundColor: forest,
-                          foregroundColor: Colors.white,
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: 18,
-                            vertical: 16,
-                          ),
-                        ),
-                        onPressed: () => searchPlaceByKeyword(
-                          placeQueryCtrl.text,
-                          setSheetState,
-                        ),
-                        child: const Text('검색'),
-                      ),
-                    ],
-                  ),
-                  const SizedBox(height: 8),
-                  OutlinedButton.icon(
-                    style: OutlinedButton.styleFrom(
-                      foregroundColor: forest,
-                      backgroundColor: Colors.white,
-                      side: BorderSide(color: forest),
-                      padding: const EdgeInsets.symmetric(vertical: 12),
-                    ),
-                    onPressed: () async {
-                      final picked = await showDialog(
-                        context: ctx,
-                        builder: (_) => MapSearchDialog(
-                          forestColor: widget.forestColor,
-                          limeColor: widget.limeColor,
-                        ),
-                      );
-                      if (picked != null) {
-                        setSheetState(() {
-                          selectedPlaceName = picked['name'];
-                          selectedPlaceAddress = picked['address'];
-                          selectedLat = picked['lat'];
-                          selectedLng = picked['lng'];
-                          placeQueryCtrl.text = picked['name'] ?? '';
-                          placeResults = [];
-                        });
-                      }
-                    },
-                    icon: const Icon(Icons.map_outlined),
-                    label: const Text('지도에서 배드민턴장 검색'),
-                  ),
-                  const SizedBox(height: 8),
-                  if (searchingPlace)
-                    const Padding(
-                      padding: EdgeInsets.all(8),
-                      child: Center(child: CircularProgressIndicator()),
-                    ),
-                  if (selectedPlaceName.isNotEmpty)
-                    Card(
-                      color: widget.sandColor,
-                      elevation: 0,
-                      shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(12),
-                        side: BorderSide(color: forest.withValues(alpha: 0.25)),
-                      ),
-                      child: ListTile(
-                        dense: true,
-                        leading: Icon(Icons.place, color: forest),
-                        title: Text(
-                          selectedPlaceName,
-                          style: TextStyle(
-                            fontWeight: FontWeight.w800,
-                            color: forest,
-                          ),
-                        ),
-                        subtitle: Text(selectedPlaceAddress),
-                      ),
-                    ),
-                  if (placeResults.isNotEmpty)
-                    Container(
-                      constraints: const BoxConstraints(maxHeight: 180),
-                      decoration: BoxDecoration(
-                        color: Colors.white,
-                        border: Border.all(color: Colors.black12),
-                        borderRadius: BorderRadius.circular(8),
-                      ),
-                      child: ListView.separated(
-                        shrinkWrap: true,
-                        itemCount: placeResults.length > 5
-                            ? 5
-                            : placeResults.length,
-                        separatorBuilder: (_, _) => const Divider(height: 1),
-                        itemBuilder: (_, i) {
-                          final p = placeResults[i];
-                          final name = p['place_name'] ?? '';
-                          final addr =
-                              (p['road_address_name'] != null &&
-                                  p['road_address_name'].toString().isNotEmpty)
-                              ? p['road_address_name']
-                              : (p['address_name'] ?? '');
-                          return ListTile(
-                            dense: true,
-                            title: Text(name),
-                            subtitle: Text(addr),
-                            onTap: () {
-                              setSheetState(() {
-                                selectedPlaceName = name;
-                                selectedPlaceAddress = addr;
-                                selectedLat = double.tryParse(
-                                  p['y']?.toString() ?? '',
-                                );
-                                selectedLng = double.tryParse(
-                                  p['x']?.toString() ?? '',
-                                );
-                                placeQueryCtrl.text = name;
-                                placeResults = [];
-                              });
-                            },
-                          );
-                        },
-                      ),
-                    ),
-                  const SizedBox(height: 18),
-                  FilledButton(
-                    style: FilledButton.styleFrom(
-                      backgroundColor: forest,
-                      foregroundColor: Colors.white,
-                      padding: const EdgeInsets.symmetric(vertical: 14),
-                    ),
-                    onPressed: () async {
-                      if (titleCtrl.text.trim().isEmpty ||
-                          selectedPlaceName.isEmpty) {
-                        ScaffoldMessenger.of(context).showSnackBar(
-                          const SnackBar(
-                            content: Text('경기 제목을 입력하고 장소를 선택해 주세요.'),
-                          ),
-                        );
-                        return;
-                      }
-                      final payload = {
-                        'title': titleCtrl.text.trim(),
-                        'matchDate': formatDateTime(),
-                        'matchType': matchType,
-                        'locationName': selectedPlaceName,
-                        'locationAddress': selectedPlaceAddress,
-                        'latitude': selectedLat,
-                        'longitude': selectedLng,
-                      };
-
-                      final ok = isEdit
-                          ? await MatchApi.updateMatch(
-                              existingMatch['id'],
-                              payload,
-                            )
-                          : await MatchApi.createMatch(payload);
-
-                      if (ok && ctx.mounted) {
-                        Navigator.pop(ctx);
-                        await loadMatches();
-                        if (mounted) {
-                          ScaffoldMessenger.of(context).showSnackBar(
-                            SnackBar(
-                              content: Text(
-                                isEdit ? '경기 정보가 수정되었습니다!' : '경기가 등록되었습니다!',
-                              ),
-                            ),
-                          );
-                        }
-                      }
-                    },
-                    child: Text(isEdit ? '수정 내용 저장하기' : '경기 등록하기'),
-                  ),
-                ],
-              ),
-            ),
-          ),
-        ),
+      builder: (_) => MatchFormSheet(
+        forestColor: widget.forestColor,
+        limeColor: widget.limeColor,
+        sandColor: widget.sandColor,
+        userId: _userId,
+        initialVenueFilter: _venueFilter,
+        onSaved: () {
+          if (!mounted) return;
+          setState(() {
+            _venueFilter = '전체';
+            _statusFilter = '전체';
+          });
+          loadMatches();
+        },
       ),
     );
   }
 
-  void _openKakaoMap(Map<String, dynamic> match) {
+  void _openReviewSheet(dynamic match) {
+    showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      showDragHandle: true,
+      backgroundColor: const Color(0xfff7f6f0),
+      builder: (_) => VenueReviewWriterSheet(
+        forestColor: widget.forestColor,
+        match: match,
+        userId: _userId,
+        onSubmitted: () {
+          if (!mounted) return;
+          setState(() {
+            _writing = false;
+            _reviewKeywordCtrl.clear();
+          });
+          loadMatches();
+        },
+      ),
+    );
+  }
+
+  void _openMatchDetailSheet(dynamic match) {
+    final isCompleted =
+        match['status'] == 'COMPLETED' || _isMatchTimePassed(match);
+    showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      showDragHandle: true,
+      backgroundColor: const Color(0xfff7f6f0),
+      builder: (_) => MatchDetailSheet(
+        forestColor: widget.forestColor,
+        limeColor: widget.limeColor,
+        sandColor: widget.sandColor,
+        match: match,
+        isCompleted: isCompleted,
+        onReviewTap: () => _openReviewSheet(match),
+        onChanged: loadMatches,
+      ),
+    );
+  }
+
+  void _copyKakaoMapUrl(dynamic match) {
     final name = Uri.encodeComponent((match['locationName'] ?? '').toString());
     final lat = match['latitude'];
     final lng = match['longitude'];
@@ -650,394 +206,430 @@ class _MatchTabState extends State<MatchTab> {
         ? 'https://map.kakao.com/link/map/$name,$lat,$lng'
         : 'https://map.kakao.com/link/search/$name';
     Clipboard.setData(ClipboardData(text: url));
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(content: Text('카카오맵 링크가 복사되었습니다! 주소창에 붙여넣어 이동하세요.\n$url')),
-    );
+    ScaffoldMessenger.of(context)
+        .showSnackBar(SnackBar(content: Text('카카오맵 링크가 복사되었습니다!\n$url')));
   }
 
-  void _openMatchDetailSheet(Map<String, dynamic> match) {
-    final forest = widget.forestColor;
-    final myScoreCtrl = TextEditingController(
-      text: (match['myScore'] ?? 0).toString(),
-    );
-    final oppScoreCtrl = TextEditingController(
-      text: (match['opponentScore'] ?? 0).toString(),
-    );
-    final isCompleted = match['status'] == 'COMPLETED';
-    final int myScore = match['myScore'] ?? 0;
-    final int oppScore = match['opponentScore'] ?? 0;
-
-    String resultBadge = '예정된 경기';
-    if (isCompleted) {
-      if (myScore > oppScore) {
-        resultBadge = '승리 · WIN';
-      } else if (myScore < oppScore) {
-        resultBadge = '패배 · LOSE';
-      } else {
-        resultBadge = '무승부 · DRAW';
-      }
-    }
-
-    showModalBottomSheet<void>(
-      context: context,
-      isScrollControlled: true,
-      showDragHandle: true,
-      backgroundColor: const Color(0xfff7f6f0),
-      builder: (ctx) => SafeArea(
-        child: Padding(
-          padding: EdgeInsets.fromLTRB(
-            24,
-            0,
-            24,
-            MediaQuery.of(ctx).viewInsets.bottom + 28,
-          ),
-          child: SingleChildScrollView(
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                Row(
-                  children: [
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Container(
-                            padding: const EdgeInsets.symmetric(
-                              horizontal: 10,
-                              vertical: 4,
-                            ),
-                            decoration: BoxDecoration(
-                              color: isCompleted && myScore > oppScore
-                                  ? widget.limeColor
-                                  : forest,
-                              borderRadius: BorderRadius.circular(20),
-                            ),
-                            child: Text(
-                              resultBadge,
-                              style: TextStyle(
-                                fontSize: 12,
-                                fontWeight: FontWeight.w800,
-                                color: isCompleted && myScore > oppScore
-                                    ? forest
-                                    : Colors.white,
-                              ),
-                            ),
-                          ),
-                          const SizedBox(height: 8),
-                          Text(
-                            match['title'] ?? '',
-                            style: Theme.of(ctx).textTheme.headlineSmall
-                                ?.copyWith(
-                                  color: forest,
-                                  fontWeight: FontWeight.w800,
-                                ),
-                          ),
-                        ],
-                      ),
-                    ),
-                    if (!isCompleted)
-                      OutlinedButton.icon(
-                        style: OutlinedButton.styleFrom(
-                          foregroundColor: forest,
-                          side: BorderSide(color: forest),
-                        ),
-                        onPressed: () {
-                          Navigator.pop(ctx);
-                          _openMatchFormSheet(existingMatch: match);
-                        },
-                        icon: const Icon(Icons.edit_outlined, size: 18),
-                        label: const Text('수정'),
-                      ),
-                  ],
-                ),
-                const SizedBox(height: 14),
-                Card(
-                  color: widget.sandColor,
-                  elevation: 0,
-                  shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(14),
-                  ),
-                  child: Padding(
-                    padding: const EdgeInsets.all(14),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.stretch,
-                      children: [
-                        _infoRow(
-                          Icons.schedule,
-                          '일시',
-                          '${match['matchDate'] ?? ''}',
-                        ),
-                        const SizedBox(height: 8),
-                        _infoRow(
-                          Icons.sports_tennis,
-                          '유형',
-                          '${match['matchType'] ?? ''}',
-                        ),
-                        const SizedBox(height: 8),
-                        _infoRow(
-                          Icons.stadium_outlined,
-                          '장소',
-                          '${match['locationName'] ?? ''}',
-                        ),
-                        if ((match['locationAddress'] ?? '')
-                            .toString()
-                            .isNotEmpty) ...[
-                          const SizedBox(height: 6),
-                          _infoRow(
-                            Icons.place_outlined,
-                            '주소',
-                            '${match['locationAddress']}',
-                          ),
-                        ],
-                        const SizedBox(height: 12),
-                        OutlinedButton.icon(
-                          style: OutlinedButton.styleFrom(
-                            foregroundColor: forest,
-                            backgroundColor: Colors.white,
-                            side: BorderSide(
-                              color: forest.withValues(alpha: 0.3),
-                            ),
-                          ),
-                          onPressed: () => _openKakaoMap(match),
-                          icon: const Icon(Icons.map_outlined, size: 16),
-                          label: const Text('카카오맵 링크 복사'),
-                        ),
-                      ],
-                    ),
-                  ),
-                ),
-                const SizedBox(height: 16),
-                if (isCompleted)
-                  Card(
-                    color: widget.sandColor,
-                    elevation: 0,
-                    shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(14),
-                      side: BorderSide(color: forest.withValues(alpha: 0.25)),
-                    ),
-                    child: Padding(
-                      padding: const EdgeInsets.symmetric(
-                        vertical: 16,
-                        horizontal: 14,
-                      ),
-                      child: Row(
-                        mainAxisAlignment: MainAxisAlignment.center,
-                        children: [
-                          Text(
-                            '최종 스코어   나 ',
-                            style: TextStyle(
-                              fontSize: 16,
-                              fontWeight: FontWeight.w700,
-                              color: forest,
-                            ),
-                          ),
-                          Container(
-                            padding: const EdgeInsets.symmetric(
-                              horizontal: 12,
-                              vertical: 4,
-                            ),
-                            decoration: BoxDecoration(
-                              color: widget.limeColor,
-                              borderRadius: BorderRadius.circular(10),
-                            ),
-                            child: Text(
-                              '$myScore  :  $oppScore',
-                              style: TextStyle(
-                                fontSize: 20,
-                                fontWeight: FontWeight.w900,
-                                color: forest,
-                              ),
-                            ),
-                          ),
-                          Text(
-                            '  상대',
-                            style: TextStyle(
-                              fontSize: 16,
-                              fontWeight: FontWeight.w700,
-                              color: forest,
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                  )
-                else ...[
-                  Text(
-                    '경기 결과(스코어) 기록하기',
-                    style: TextStyle(
-                      fontWeight: FontWeight.w800,
-                      color: forest,
-                    ),
-                  ),
-                  const SizedBox(height: 8),
-                  Row(
-                    children: [
-                      Expanded(
-                        child: TextField(
-                          controller: myScoreCtrl,
-                          keyboardType: TextInputType.number,
-                          decoration: const InputDecoration(
-                            labelText: '내 점수',
-                            filled: true,
-                            fillColor: Colors.white,
-                            border: OutlineInputBorder(),
-                          ),
-                        ),
-                      ),
-                      Padding(
-                        padding: const EdgeInsets.symmetric(horizontal: 10),
-                        child: Text(
-                          ':',
-                          style: TextStyle(
-                            fontSize: 20,
-                            fontWeight: FontWeight.w800,
-                            color: forest,
-                          ),
-                        ),
-                      ),
-                      Expanded(
-                        child: TextField(
-                          controller: oppScoreCtrl,
-                          keyboardType: TextInputType.number,
-                          decoration: const InputDecoration(
-                            labelText: '상대 점수',
-                            filled: true,
-                            fillColor: Colors.white,
-                            border: OutlineInputBorder(),
-                          ),
-                        ),
-                      ),
-                    ],
-                  ),
-                  const SizedBox(height: 12),
-                  FilledButton(
-                    style: FilledButton.styleFrom(
-                      backgroundColor: widget.limeColor,
-                      foregroundColor: forest,
-                      padding: const EdgeInsets.symmetric(vertical: 14),
-                    ),
-                    onPressed: () async {
-                      final my = int.tryParse(myScoreCtrl.text) ?? 0;
-                      final opp = int.tryParse(oppScoreCtrl.text) ?? 0;
-                      final ok = await MatchApi.finishMatch(
-                        match['id'],
-                        my,
-                        opp,
-                      );
-                      if (ok && ctx.mounted) {
-                        Navigator.pop(ctx);
-                        await loadMatches();
-                      }
-                    },
-                    child: const Text(
-                      '스코어 저장하고 완료 처리',
-                      style: TextStyle(fontWeight: FontWeight.w800),
-                    ),
-                  ),
-                ],
-                const SizedBox(height: 10),
-                TextButton.icon(
-                  style: TextButton.styleFrom(foregroundColor: Colors.red),
-                  onPressed: () async {
-                    final ok = await MatchApi.deleteMatch(match['id']);
-                    if (ok && ctx.mounted) {
-                      Navigator.pop(ctx);
-                      await loadMatches();
-                    }
-                  },
-                  icon: const Icon(Icons.delete_outline),
-                  label: const Text('이 경기 삭제'),
-                ),
-              ],
-            ),
-          ),
+  Widget _badge(String text, {bool lime = false}) {
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+      margin: const EdgeInsets.only(right: 5),
+      decoration: BoxDecoration(
+        color: lime ? widget.limeColor : widget.forestColor,
+        borderRadius: BorderRadius.circular(20),
+      ),
+      child: Text(
+        text,
+        style: TextStyle(
+          fontSize: 11,
+          fontWeight: FontWeight.w800,
+          color: lime ? widget.forestColor : Colors.white,
         ),
       ),
     );
   }
 
-  Widget _infoRow(IconData icon, String label, String value) {
+  Widget _matchTile(dynamic match, {required bool isRegisterTab}) {
+    final isCompleted =
+        match['status'] == 'COMPLETED' || _isMatchTimePassed(match);
+    final dDay = _calcDDay(match['matchDate']?.toString());
+    final venueType =
+        (match['venueType'] ??
+                _classifyVenueType(
+                  (match['locationName'] ?? '').toString(),
+                  '',
+                ))
+            .toString();
+    final isHost = match['hostId'] == _userId;
+    final joined = match['joined'] == true || isHost;
+    final canReview = match['canReview'] == true;
+    final reviewed = match['reviewed'] == true;
+
+    final titleText = isCompleted
+        ? '${match['title'] ?? ''}  (${match['myScore'] ?? 0} : ${match['opponentScore'] ?? 0})'
+        : (match['title'] ?? '').toString();
+
+    return Card(
+      color: widget.sandColor,
+      elevation: 0,
+      margin: const EdgeInsets.only(bottom: 10),
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+      child: Padding(
+        padding: const EdgeInsets.all(12),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Row(
+              children: [
+                _badge(
+                  isCompleted ? '완료' : (dDay ?? '예정'),
+                  lime: !isCompleted && (dDay == '오늘' || dDay == 'D-1'),
+                ),
+                _badge(venueType),
+                _badge((match['matchType'] ?? '복식').toString()),
+                const Spacer(),
+                Text(
+                  '참여 ${match['participantCount'] ?? 1}명',
+                  style: TextStyle(
+                    fontSize: 12,
+                    fontWeight: FontWeight.w700,
+                    color: widget.forestColor,
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: 8),
+            InkWell(
+              onTap: () => _openMatchDetailSheet(match),
+              child: Row(
+                children: [
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          titleText,
+                          style: TextStyle(
+                            fontSize: 15.5,
+                            fontWeight: FontWeight.w800,
+                            color: widget.forestColor,
+                          ),
+                        ),
+                        const SizedBox(height: 4),
+                        Text(
+                          '${match['matchDate'] ?? ''} · ${match['locationName'] ?? ''}',
+                          style: const TextStyle(fontSize: 12.5),
+                        ),
+                      ],
+                    ),
+                  ),
+                  Icon(Icons.chevron_right, color: widget.forestColor),
+                ],
+              ),
+            ),
+            const SizedBox(height: 6),
+            Align(
+              alignment: Alignment.centerLeft,
+              child: TextButton.icon(
+                style: TextButton.styleFrom(
+                  padding: const EdgeInsets.symmetric(horizontal: 6),
+                  minimumSize: const Size(0, 32),
+                  tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                ),
+                onPressed: () => _copyKakaoMapUrl(match),
+                icon: const Icon(Icons.map_outlined, size: 15),
+                label: const Text(
+                  '카카오맵 링크 복사',
+                  style: TextStyle(fontSize: 12.5),
+                ),
+              ),
+            ),
+            if (!isRegisterTab && isHost)
+              const Text('✓ 내가 등록한 경기 · 참가 확정',
+                  style: TextStyle(fontWeight: FontWeight.w700)),
+            if (!isCompleted && !isRegisterTab && !isHost) ...[
+              const SizedBox(height: 6),
+              FilledButton(
+                style: FilledButton.styleFrom(
+                  backgroundColor: joined ? Colors.white : widget.forestColor,
+                  foregroundColor: joined ? widget.forestColor : Colors.white,
+                  side: BorderSide(color: widget.forestColor),
+                ),
+                onPressed: () async {
+                  final id = (match['id'] as num).toInt();
+                  final ok = joined
+                      ? await MatchApi.cancelJoin(id, memberId: _userId)
+                      : await MatchApi.joinMatch(id, memberId: _userId);
+                  if (ok && mounted) {
+                    await loadMatches();
+                    if (mounted) {
+                      ScaffoldMessenger.of(context).showSnackBar(
+                        SnackBar(
+                          content: Text(
+                            joined ? '참가 신청이 취소되었습니다.' : '경기에 참가 신청되었습니다!',
+                          ),
+                        ),
+                      );
+                    }
+                  }
+                },
+                child: Text(
+                  joined ? '✓ 참가확정 (취소하기)' : '참가 신청하기',
+                  style: const TextStyle(fontWeight: FontWeight.w800),
+                ),
+              ),
+            ],
+            if (isCompleted && canReview) ...[
+              const SizedBox(height: 6),
+              FilledButton.icon(
+                style: FilledButton.styleFrom(
+                  backgroundColor: widget.limeColor,
+                  foregroundColor: widget.forestColor,
+                ),
+                onPressed: () => _openReviewSheet(match),
+                icon: const Icon(Icons.star_rate_rounded),
+                label: const Text(
+                  '경기 종료 · 별점·리뷰 작성',
+                  style: TextStyle(fontWeight: FontWeight.w800),
+                ),
+              ),
+            ],
+            if (isCompleted && reviewed) ...[
+              const SizedBox(height: 6),
+              const Text(
+                '✓ 배드민턴장 리뷰 작성 완료',
+                style: TextStyle(
+                  fontSize: 12.5,
+                  fontWeight: FontWeight.w700,
+                  color: Colors.black54,
+                ),
+              ),
+            ],
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _sectionTitle(String text) {
+    return Padding(
+      padding: const EdgeInsets.only(top: 16, bottom: 8),
+      child: Text(
+        text,
+        style: TextStyle(
+          color: widget.forestColor,
+          fontSize: 18,
+          fontWeight: FontWeight.w800,
+        ),
+      ),
+    );
+  }
+
+  Widget _buildCategoryBar() {
+    const tabs = ['내 경기', '경기 참가', '구장 리뷰'];
     return Row(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Icon(icon, size: 17, color: widget.forestColor),
-        const SizedBox(width: 8),
-        Text(
-          '$label: ',
-          style: TextStyle(
-            fontWeight: FontWeight.w700,
-            color: widget.forestColor,
+      children: List.generate(tabs.length, (i) {
+        final active = _categoryTab == i;
+        return Expanded(
+          child: Padding(
+            padding: EdgeInsets.only(right: i < tabs.length - 1 ? 6 : 0),
+            child: FilledButton(
+              style: FilledButton.styleFrom(
+                backgroundColor: active ? widget.forestColor : widget.sandColor,
+                foregroundColor: active ? Colors.white : widget.forestColor,
+                elevation: 0,
+                padding: const EdgeInsets.symmetric(
+                  vertical: 11,
+                  horizontal: 4,
+                ),
+              ),
+              onPressed: () {
+                setState(() => _categoryTab = i);
+                loadMatches();
+              },
+              child: Text(
+                tabs[i],
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: const TextStyle(
+                  fontWeight: FontWeight.w800,
+                  fontSize: 13,
+                ),
+              ),
+            ),
           ),
+        );
+      }),
+    );
+  }
+
+  bool _writing = false;
+  int _request = 0;
+
+  Widget _filter(
+    String value,
+    List<String> values,
+    String label,
+    ValueChanged<String> change,
+  ) {
+    return DropdownButtonFormField<String>(
+      key: ValueKey('$label$value'),
+      initialValue: value,
+      isExpanded: true,
+      decoration: InputDecoration(
+        labelText: label,
+        filled: true,
+        fillColor: Colors.white,
+        contentPadding: const EdgeInsets.symmetric(
+          horizontal: 12,
+          vertical: 12,
         ),
-        Expanded(
-          child: Text(value, style: const TextStyle(color: Colors.black87)),
-        ),
+        border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
+      ),
+      items: [
+        for (final option in values)
+          DropdownMenuItem(
+            value: option,
+            child: Text(option, style: const TextStyle(fontSize: 14)),
+          ),
       ],
+      onChanged: (next) {
+        if (next != null) change(next);
+      },
+    );
+  }
+
+  Future<void> _preview() async {
+    await showDialog(
+      context: context,
+      builder: (_) => MapSearchDialog(
+        forestColor: widget.forestColor,
+        limeColor: widget.limeColor,
+        initialVenueType: _venueFilter,
+        preview: true,
+      ),
     );
   }
 
   @override
   Widget build(BuildContext context) {
-    final scheduled = _matches
-        .where((m) => m['status'] != 'COMPLETED')
-        .toList();
-    final completed = _matches
-        .where((m) => m['status'] == 'COMPLETED')
-        .toList();
-
+    final reviews = _categoryTab == 2;
+    final listing = _matches.where((m) {
+      final type =
+          m['venueType'] ??
+          _classifyVenueType(m['locationName']?.toString() ?? '', '');
+      if (_venueFilter != '전체' && _venueFilter != type) return false;
+      if (reviews) return m['canReview'] == true;
+      if (_categoryTab == 0 && m['hostId'] != _userId) return false;
+      return _statusFilter != '오늘' || _isToday(m['matchDate']?.toString());
+    }).toList();
+    bool done(dynamic m) => m['status'] == 'COMPLETED' || _isMatchTimePassed(m);
+    final upcoming = listing.where((m) => !done(m)).toList();
+    final past = listing.where(done).toList();
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        FilledButton.icon(
-          style: FilledButton.styleFrom(
-            backgroundColor: widget.forestColor,
-            foregroundColor: Colors.white,
-            padding: const EdgeInsets.symmetric(vertical: 14),
+        _buildCategoryBar(),
+        const SizedBox(height: 16),
+        if (_categoryTab == 0) ...[
+          Row(
+            children: [
+              Expanded(
+                child: FilledButton.icon(
+                  style: FilledButton.styleFrom(
+                    minimumSize: const Size(0, 48),
+                    padding: const EdgeInsets.symmetric(horizontal: 6),
+                    backgroundColor: widget.forestColor,
+                  ),
+                  onPressed: widget.guest ? _loginNotice : _openMatchFormSheet,
+                  icon: const Icon(Icons.add, size: 20),
+                  label: const Text('새 경기 등록'),
+                ),
+              ),
+              const SizedBox(width: 10),
+              Expanded(
+                child: OutlinedButton.icon(
+                  style: OutlinedButton.styleFrom(
+                    minimumSize: const Size(0, 48),
+                    padding: const EdgeInsets.symmetric(horizontal: 6),
+                  ),
+                  onPressed: widget.guest ? _loginNotice : _preview,
+                  icon: const Icon(Icons.map_outlined, size: 19),
+                  label: const Text('지도 보기'),
+                ),
+              ),
+            ],
           ),
-          onPressed: () => _openMatchFormSheet(),
-          icon: const Icon(Icons.add),
-          label: const Text('새 경기 등록'),
+          const SizedBox(height: 18),
+        ],
+        Row(
+          children: [
+            Expanded(
+              child: _filter(
+                _venueFilter,
+                ['전체', '체육관', '학교', '운동장', '기타'],
+                '시설',
+                (v) {
+                  setState(() => _venueFilter = v);
+                  if (reviews) loadMatches();
+                },
+              ),
+            ),
+            const SizedBox(width: 10),
+            Expanded(
+              child: reviews
+                  ? _filter(
+                      _writing ? '리뷰 작성' : '리뷰 조회',
+                      ['리뷰 조회', '리뷰 작성'],
+                      '구장 리뷰',
+                      (v) => setState(() => _writing = v == '리뷰 작성'),
+                    )
+                  : _filter(
+                      _statusFilter,
+                      ['전체', '예정', '오늘', '완료'],
+                      '경기 일정',
+                      (v) => setState(() => _statusFilter = v),
+                    ),
+            ),
+          ],
         ),
-        _sectionTitle('예정된 경기 (${scheduled.length})'),
         if (_loading)
           const Padding(
-            padding: EdgeInsets.all(20),
+            padding: EdgeInsets.all(24),
             child: Center(child: CircularProgressIndicator()),
           )
-        else if (scheduled.isEmpty)
-          const Padding(
-            padding: EdgeInsets.symmetric(vertical: 12),
-            child: Text('예정된 경기가 없습니다. 위 버튼을 눌러 경기를 등록해 보세요.'),
+        else if (reviews && !_writing)
+          VenueReviewListSection(
+            forestColor: widget.forestColor,
+            sandColor: widget.sandColor,
+            reviews: _reviews,
+            keywordCtrl: _reviewKeywordCtrl,
+            onSearch: loadMatches,
           )
-        else
-          ...scheduled.map((m) {
-            final dDay = _calcDDay(m['matchDate']?.toString());
-            return _matchTile(
-              m['title'] ?? '',
-              '${m['matchDate']} · ${m['matchType']} · ${m['locationName']}',
-              Icons.event,
-              () => _openMatchDetailSheet(m),
-              badgeText: dDay,
-              highlightBadge: dDay == '오늘' || dDay == 'D-1',
-            );
-          }),
-        _sectionTitle('완료된 경기 (${completed.length})'),
-        if (completed.isEmpty)
-          const Padding(
-            padding: EdgeInsets.symmetric(vertical: 12),
-            child: Text('완료된 경기가 아직 없습니다.'),
-          )
-        else
-          ...completed.map(
-            (m) => _matchTile(
-              '${m['title']}  (${m['myScore']} : ${m['opponentScore']})',
-              '${m['matchDate']} · ${m['matchType']} · ${m['locationName']}',
-              Icons.check_circle_outline,
-              () => _openMatchDetailSheet(m),
+        else if (reviews) ...[
+          _sectionTitle('작성 가능한 경기 (${listing.length})'),
+          if (listing.isEmpty)
+            const Text('직접 등록하거나 참가한 경기가 끝나면 리뷰를 작성할 수 있어요.'),
+          for (final m in listing)
+            Card(
+              color: widget.sandColor,
+              elevation: 0,
+              child: ListTile(
+                title: Text(m['locationName'] ?? ''),
+                subtitle: Text(m['matchDate'] ?? ''),
+                trailing: TextButton(
+                  onPressed: () => _openReviewSheet(m),
+                  child: const Text('리뷰 작성'),
+                ),
+              ),
             ),
-          ),
+        ] else ...[
+          if (_statusFilter != '완료' &&
+              (upcoming.isNotEmpty || _statusFilter == '예정')) ...[
+            _sectionTitle('예정된 경기 (${upcoming.length})'),
+            for (final m in upcoming)
+              _matchTile(m, isRegisterTab: _categoryTab == 0),
+          ],
+          if (_statusFilter != '예정' &&
+              (past.isNotEmpty || _statusFilter == '완료')) ...[
+            _sectionTitle('완료된 경기 (${past.length})'),
+            for (final m in past)
+              _matchTile(m, isRegisterTab: _categoryTab == 0),
+          ],
+          if ((_statusFilter == '완료'
+                  ? past
+                  : _statusFilter == '예정'
+                  ? upcoming
+                  : listing)
+              .isEmpty)
+            const Padding(
+              padding: EdgeInsets.symmetric(vertical: 24),
+              child: Text('선택한 조건에 맞는 경기가 없습니다.'),
+            ),
+        ],
+        const SizedBox(height: 72),
       ],
     );
   }
 }
+

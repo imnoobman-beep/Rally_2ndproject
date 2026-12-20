@@ -450,6 +450,12 @@ statistics_data = {
     "heatmapFile": heatmap_path.name,
     "players": statistics
 }
+# Keep coaching eligibility separate from the original movement statistics.
+from tracking_quality import assess
+raw_path = result_dir / "tracking.json"
+raw_tracking = json.loads(raw_path.read_text(encoding="utf-8-sig")) if raw_path.exists() else None
+statistics_data["trackingQuality"] = assess(tracking_data, raw_tracking)
+
 if doubles:
     statistics_data["mode"] = "doubles"
     statistics_data["startFrame"] = tracking_data.get("startFrame", 0)

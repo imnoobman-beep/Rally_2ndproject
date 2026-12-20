@@ -12,6 +12,8 @@ __pycache__/
 # AI models
 *.pt
 *.onnx
+!mobile/android/app/src/main/assets/pose.onnx
 
 # Analysis results
 ai-server/runs/
+/.metadata/

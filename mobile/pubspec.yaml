@@ -36,6 +36,7 @@ dependencies:
   # Use with the CupertinoIcons class for iOS style icons.
   cupertino_icons: ^1.0.8
   http: ^1.7.0
+  web: ^1.1.2
   flutter_map: ^8.4.0
   latlong2: ^0.10.1
   geolocator: ^14.2.0
@@ -43,6 +44,7 @@ dependencies:
   image_picker: ^1.2.4
   path_provider: ^2.1.6
   video_player: ^2.14.1
+  url_launcher: ^6.3.3
 
 dev_dependencies:
   flutter_test:
@@ -67,6 +69,8 @@ flutter:
   uses-material-design: true
   assets:
     - assets/rally-hero.png
+    # 앱 시작 화면 원본 이미지 (제목 애니메이션용)
+    - assets/rally-splash.png
 
   # To add assets to your application, add an assets section, like this:
   # assets:

@@ -15,7 +15,8 @@ result_dir = config["tracking_dir"]
 tracking_path = result_dir / "tracking_filtered.json"
 
 # TrackNet 분석 결과
-csv_path = result_dir / f"{video_name}_ball.csv"
+csv_dir = result_dir / "gap3_raw_v1" if config["mode"] == "doubles" else result_dir
+csv_path = csv_dir / f"{video_name}_ball.csv"
 
 # 셔틀콕 JSON 저장 경로
 shuttle_path = result_dir / "shuttle.json"
@@ -50,6 +51,10 @@ with open(csv_path, "r", encoding="utf-8-sig") as f:
             }
 
 print("셔틀콕 좌표 개수 :", len(shuttle_positions))
+raw_positions = shuttle_positions
+if config["mode"] == "doubles" and height > width:
+    from portrait_motion import refine
+    shuttle_positions = refine(raw_positions, config, tracking_data)
 # 셔틀콕 분석 결과
 shuttle_data = {
     "videoName": video_name,
@@ -75,8 +80,28 @@ for frame in tracking_data["frames"]:
         "y": position["y"] if position else None
     }
 
+    if position and "source" in position:
+        frame_data["source"] = position["source"]
+    if index in raw_positions and (not position or position.get("source") == "motion"):
+        frame_data["rawX"] = raw_positions[index]["x"]
+        frame_data["rawY"] = raw_positions[index]["y"]
+        frame_data["rejection"] = "static_or_unsupported"
     shuttle_data["frames"].append(frame_data)
+if height > width and config["mode"] == "doubles":
+    shuttle_data["motionRecovered"] = sum(p.get("source") == "motion" for p in shuttle_positions.values())
     # 셔틀콕 JSON 저장
+if config["mode"] == "doubles":
+    from court_shuttle_filter import filter_court
+    with (result_dir / "tracking.json").open(encoding="utf-8") as source:
+        poses = json.load(source)
+    shuttle_data["courtFilter"] = filter_court(shuttle_data, poses, config["result_dir"])
+    print(shuttle_data["courtFilter"])
+    if shuttle_data["courtFilter"]["status"] == "filtered":
+        from shuttle_motion import recover
+        shuttle_data["motionRecovered"] = recover(
+            shuttle_data, config["video_path"], config["start"])
+        print("Motion recovered",shuttle_data["motionRecovered"])
+
 with open(shuttle_path, "w", encoding="utf-8") as f:
 
     json.dump(
@@ -164,7 +189,7 @@ while True:
             frame,
             (x, y),
             12,
-            (0, 255, 255),
+            (255, 255, 0) if shuttle.get("source") == "motion" else (0, 255, 255),
             2,
             cv2.LINE_AA
         )

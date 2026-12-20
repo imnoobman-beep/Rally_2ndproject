@@ -45,6 +45,7 @@ CREATE TABLE IF NOT EXISTS personal_record (
 -- 6. 영상 분석 작업 테이블
 CREATE TABLE IF NOT EXISTS analysis_job (
   id BIGINT AUTO_INCREMENT PRIMARY KEY,
+  member_id VARCHAR(50),
   title VARCHAR(120) NOT NULL,
   original_name VARCHAR(255),
   video_path VARCHAR(500),
@@ -78,3 +79,37 @@ VALUES
   ('test', '1234', '테스트유저', '테스트유저', 'test@rally.com', 'USER', 'LOCAL');
 
 SELECT * FROM member;
+
+USE rally;
+
+-- 1. 기존 match_entry 테이블에 등록자 ID, 시설 유형(체육관/학교/운동장), 종료 시각 컬럼 추가
+ALTER TABLE match_entry
+  ADD COLUMN host_id VARCHAR(50) DEFAULT 'test',
+  ADD COLUMN venue_type VARCHAR(20) DEFAULT '체육관',
+  ADD COLUMN end_time VARCHAR(20) DEFAULT '';
+
+-- 2. 경기 참가 테이블 (경기참가 탭에서 신청/확정 관리)
+CREATE TABLE IF NOT EXISTS match_participant (
+  id BIGINT AUTO_INCREMENT PRIMARY KEY,
+  match_id BIGINT NOT NULL,
+  member_id VARCHAR(50) NOT NULL,
+  status VARCHAR(20) NOT NULL DEFAULT 'JOINED',
+  joined_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+  UNIQUE KEY uq_match_member (match_id, member_id),
+  CONSTRAINT fk_participant_match FOREIGN KEY (match_id) REFERENCES match_entry(id) ON DELETE CASCADE
+);
+
+-- 3. 배드민턴장 리뷰 테이블 (지정 시간 경과 후 작성 & 전체 회원 공개)
+CREATE TABLE IF NOT EXISTS venue_review (
+  id BIGINT AUTO_INCREMENT PRIMARY KEY,
+  match_id BIGINT NOT NULL,
+  member_id VARCHAR(50) NOT NULL,
+  location_name VARCHAR(100) NOT NULL,
+  location_address VARCHAR(200) DEFAULT '',
+  venue_type VARCHAR(20) DEFAULT '체육관',
+  rating INT NOT NULL,
+  content TEXT NOT NULL,
+  created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+  UNIQUE KEY uq_review_match_member (match_id, member_id),
+  CONSTRAINT fk_review_match FOREIGN KEY (match_id) REFERENCES match_entry(id) ON DELETE CASCADE
+);

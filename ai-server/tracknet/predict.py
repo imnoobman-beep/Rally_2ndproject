@@ -233,12 +233,52 @@ if __name__ == '__main__':
             # Update buffer, keep last predictions for ensemble in next iteration
             y_pred_buffer = y_pred_buffer[-buffer_size:]
 
-    #assert video_len == len(tracknet_pred_dict['Frame']), 'Prediction length mismatch'
+    # Sliding windows can append a repeated index after the last real frame.
+    expected = dataset.video_len if large_video else len(frame_list)
+    ids = tracknet_pred_dict['Frame']
+    if len(ids) > expected:
+        if any(int(f) != i for i, f in enumerate(ids[:expected])):
+            raise ValueError('Discontinuous TrackNet frames')
+        for key, values in tracknet_pred_dict.items():
+            tracknet_pred_dict[key] = values[:expected]
     # Test on TrackNetV3 (TrackNet + InpaintNet)
     if inpaintnet is not None:
         inpaintnet.eval()
         seq_len = inpaintnet_seq_len
-        tracknet_pred_dict['Inpaint_Mask'] = generate_inpaint_mask(tracknet_pred_dict, th_h=h*0.05)
+                # 기존 보정 대상 구간 생성
+        mask = generate_inpaint_mask(
+            tracknet_pred_dict,
+            th_h=h * 0.05
+        )
+
+        # 최대 보정 프레임 수
+        max_gap = 3
+
+        start = 0
+
+        while start < len(mask):
+
+            # 직접 검출된 프레임은 건너뛰기
+            if mask[start] == 0:
+                start += 1
+                continue
+
+            end = start
+
+            # 연속된 미검출 구간 길이 계산
+            while end < len(mask) and mask[end] == 1:
+                end += 1
+
+            # 3프레임을 초과하면 보정하지 않음
+            if end - start > max_gap:
+                mask[start:end] = [0] * (end - start)
+
+            start = end
+
+        tracknet_pred_dict['Inpaint_Mask'] = mask
+        print("전체 프레임:", len(mask))
+        print("보정 허용 프레임:", sum(mask))
+        print("보정 제한 프레임:", mask.count(0))
         inpaint_pred_dict = {'Frame':[], 'X':[], 'Y':[], 'Visibility':[]}
 
         if args.eval_mode == 'nonoverlap':
@@ -327,7 +367,17 @@ if __name__ == '__main__':
         
 
     # Write csv file
-    pred_dict = inpaint_pred_dict if inpaintnet is not None else tracknet_pred_dict
+    pred_dict = tracknet_pred_dict
+    if inpaintnet is not None:
+        # Use actual TrackNet frames; the ensemble can emit a padding frame.
+        fields = ('Frame', 'X', 'Y', 'Visibility')
+        pred_dict = {key: list(tracknet_pred_dict[key]) for key in fields}
+        filled = {int(f): j for j, f in enumerate(inpaint_pred_dict['Frame'])}
+        for i, frame_no in enumerate(pred_dict['Frame']):
+            j = filled.get(int(frame_no))
+            if j is not None and tracknet_pred_dict['Inpaint_Mask'][i]:
+                for key in ('X', 'Y', 'Visibility'):
+                    pred_dict[key][i] = inpaint_pred_dict[key][j]
     write_pred_csv(pred_dict, save_file=out_csv_file)
 
     # Write video with predicted coordinates

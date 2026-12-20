@@ -1,0 +1,85 @@
+import 'dart:io';
+
+import 'package:flutter_test/flutter_test.dart';
+import 'package:material_ui/material_ui.dart';
+import 'package:hive_flutter/hive_flutter.dart';
+import 'package:rally_mobile/services/guest_records.dart';
+import 'package:rally_mobile/services/court_tracking.dart';
+import 'package:rally_mobile/widgets/guest_history.dart';
+
+void main() {
+  testWidgets(
+    'restores guest history after reopening storage and deletes only selected record',
+    (t) async {
+      late LazyBox<String> box;
+      late Directory dir;
+      await t.runAsync(() async {
+        dir = await Directory.systemTemp.createTemp('rally_records_');
+        Hive.init(dir.path);
+        box = await Hive.openLazyBox<String>('test_records');
+        final near = CourtTracker(2, nearOnly: true)
+          ..add(const [Offset(1, 2), Offset(1, 8), Offset(4, 10)]);
+        final nearKey = await GuestRecords.save(box, near, 750, '가까운 쪽');
+        final tracker = CourtTracker(2);
+        tracker.frames.addAll([
+          {1: const Offset(1, 2), 4: const Offset(2, 8)},
+          {},
+          {4: const Offset(3, 9)},
+        ]);
+        await GuestRecords.save(box, tracker, 750, '이전 경기');
+        final key = await GuestRecords.save(box, tracker, 750, '연습 경기');
+        await box.close();
+        box = await Hive.openLazyBox<String>('test_records');
+        final restored = await GuestRecords.read(box, nearKey);
+        expect(restored.nearOnly, true);
+        expect(restored.frames, near.frames);
+        await box.delete(nearKey);
+        final result = await GuestRecords.read(box, key);
+        expect(result.nearOnly, false);
+        expect(result.perSide, 2);
+        expect(result.frames, tracker.frames);
+      });
+      addTearDown(() async {
+        await box.close();
+        await dir.delete(recursive: true);
+      });
+      await t.pumpWidget(
+        MaterialApp(
+          home: Scaffold(body: GuestHistory(box: box)),
+        ),
+      );
+      await t.pumpAndSettle();
+      expect(find.text('연습 경기'), findsOneWidget);
+      await t.runAsync(() async {
+        await t.tap(find.text('연습 경기'));
+        await Future<void>.delayed(const Duration(milliseconds: 100));
+      });
+      await t.pumpAndSettle();
+      expect(find.text('선수별 분석'), findsOneWidget);
+      await t.pageBack();
+      await t.pumpAndSettle();
+      await t.tap(find.byTooltip('기록 삭제').first);
+      await t.pumpAndSettle();
+      await t.tap(find.text('취소'));
+      await t.pumpAndSettle();
+      expect(box.length, 2);
+      await t.runAsync(() => t.tap(find.byTooltip('기록 삭제').first));
+      await t.pumpAndSettle();
+      await t.runAsync(() async {
+        final deleted = box.watch().firstWhere((e) => e.deleted);
+        await t.tap(find.text('삭제'));
+        await deleted.timeout(const Duration(seconds: 3));
+      });
+      await t.pumpAndSettle();
+      expect(find.text('연습 경기'), findsNothing);
+      expect(find.text('이전 경기'), findsOneWidget);
+      await t.runAsync(() async {
+        final track = CourtTracker(1, nearOnly: true)
+          ..add(const [Offset(2, 10)]);
+        await GuestRecords.save(box, track, 250, '새로 완료된 경기');
+      });
+      await t.pumpAndSettle();
+      expect(find.text('새로 완료된 경기'), findsOneWidget);
+    },
+  );
+}
