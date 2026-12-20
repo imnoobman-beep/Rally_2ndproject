@@ -5,11 +5,13 @@ import 'dart:convert';
 import 'session_client.dart'
     if (dart.library.js_interop) 'session_client_web.dart';
 
+import 'api_endpoint.dart';
+
 import 'package:image_picker/image_picker.dart';
 
 class AnalysisApi {
   //Spring 서버 주소
-  static const String baseUrl = 'http://localhost:8080/rally-mvc/api/analyses';
+  static String get baseUrl => '$rallyApi/analyses';
   //영상 업로드 및 분석 요청
   static Future<Map<String, dynamic>> uploadVideo(
     XFile video, {

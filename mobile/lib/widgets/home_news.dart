@@ -1,6 +1,8 @@
 import 'dart:convert';
 
-import 'package:flutter/foundation.dart';
+import '../services/api_endpoint.dart';
+import 'shuttle_icon.dart';
+
 import 'package:http/http.dart' as http;
 import 'package:material_ui/material_ui.dart';
 
@@ -17,17 +19,6 @@ class HomeNews extends StatefulWidget {
 
 class _HomeNewsState extends State<HomeNews> {
   static const forest = Color(0xff123e2c);
-  static const configuredApi = String.fromEnvironment('RALLY_API_BASE_URL');
-
-  String get api {
-    if (configuredApi.isNotEmpty) return configuredApi;
-    final host =
-        !kIsWeb && kDebugMode && defaultTargetPlatform == TargetPlatform.android
-        ? '10.0.2.2'
-        : 'localhost';
-    return 'http://$host:8080/rally-mvc/api';
-  }
-
   static const viewsKey = 'rally.news.views.v1';
   static const guides = <Map<String, String>>[
     {
@@ -98,12 +89,19 @@ class _HomeNewsState extends State<HomeNews> {
     setState(() => loading = true);
     try {
       final response = await http
-          .get(Uri.parse('$api/news'))
+          .get(Uri.parse('$rallyApi/news'))
           .timeout(const Duration(seconds: 16));
       if (response.statusCode != 200) throw StateError('News unavailable');
       final items = (jsonDecode(utf8.decode(response.bodyBytes)) as List)
           .whereType<Map<String, dynamic>>()
-          .map((item) => item.map((key, value) => MapEntry(key, '$value')))
+          .map(
+            (item) => item.map(
+              (key, value) => MapEntry(
+                key,
+                value?.toString().replaceAll('&apos;', "'") ?? '',
+              ),
+            ),
+          )
           .where((item) => (item['title'] ?? '').isNotEmpty)
           .toList();
       if (!mounted) return;
@@ -133,45 +131,107 @@ class _HomeNewsState extends State<HomeNews> {
 
     final url = Uri.tryParse(item['url'] ?? '');
     final hasLink = url != null && url.scheme == 'https' && url.host.isNotEmpty;
+    final body = item['body']?.trim() ?? '';
+    final author = item['author']?.trim() ?? '';
+    if (body.isEmpty && hasLink) {
+      await _openOriginal(context, url);
+      return;
+    }
     await Navigator.of(context).push<void>(
       MaterialPageRoute(
         builder: (context) => Scaffold(
           appBar: AppBar(title: const Text('소식 상세')),
-          body: ListView(
-            padding: const EdgeInsets.all(24),
-            children: [
-              Text(metadata(item), style: const TextStyle(color: forest)),
-              const SizedBox(height: 12),
-              Text(
-                item['title']!,
-                style: Theme.of(context).textTheme.headlineSmall,
-              ),
-              const SizedBox(height: 20),
-              Text(item['body'] ?? '기사 전문은 아래 버튼으로 원문에서 볼 수 있어요.'),
-              if (hasLink) ...[
-                const SizedBox(height: 24),
-                FilledButton.icon(
-                  icon: const Icon(Icons.open_in_new),
-                  label: const Text('기사 원문 보기'),
-                  onPressed: () async {
-                    try {
-                      if (await platform.openArticle(url)) return;
-                    } catch (_) {
-                      // Show feedback below if the browser could not open.
-                    }
-                    if (context.mounted) {
-                      ScaffoldMessenger.of(context).showSnackBar(
-                        const SnackBar(content: Text('기사 링크를 열 수 없어요.')),
-                      );
-                    }
-                  },
+          body: SafeArea(
+            child: Center(
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(maxWidth: 640),
+                child: ListView(
+                  padding: const EdgeInsets.fromLTRB(22, 16, 22, 32),
+                  children: [
+                    Text(
+                      metadata(item),
+                      style: const TextStyle(
+                        color: forest,
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                    const SizedBox(height: 12),
+                    Text(
+                      item['title']!,
+                      style: const TextStyle(
+                        fontSize: 24,
+                        height: 1.35,
+                        fontWeight: FontWeight.w800,
+                      ),
+                    ),
+                    if (author.isNotEmpty) ...[
+                      const SizedBox(height: 10),
+                      Text(
+                        author,
+                        style: const TextStyle(color: Colors.black54),
+                      ),
+                    ],
+                    const SizedBox(height: 20),
+                    Container(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 18,
+                        vertical: 22,
+                      ),
+                      decoration: BoxDecoration(
+                        color: Colors.white,
+                        borderRadius: BorderRadius.circular(18),
+                      ),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          if (hasLink) ...[
+                            const Text(
+                              '기사 미리보기',
+                              style: TextStyle(
+                                color: forest,
+                                fontWeight: FontWeight.bold,
+                              ),
+                            ),
+                            const SizedBox(height: 10),
+                          ],
+                          SelectableText(
+                            body.replaceAllMapped(
+                              RegExp(r'다\.\s*(?=[가-힣A-Za-z0-9“‘])'),
+                              (_) => '다.\n\n',
+                            ),
+                            style: const TextStyle(fontSize: 17, height: 1.65),
+                          ),
+                        ],
+                      ),
+                    ),
+                    if (hasLink) ...[
+                      const SizedBox(height: 24),
+                      FilledButton.icon(
+                        icon: const Icon(Icons.open_in_new),
+                        label: const Text('기사 원문 보기'),
+                        onPressed: () => _openOriginal(context, url),
+                      ),
+                    ],
+                  ],
                 ),
-              ],
-            ],
+              ),
+            ),
           ),
         ),
       ),
     );
+  }
+
+  Future<void> _openOriginal(BuildContext context, Uri url) async {
+    try {
+      if (await platform.openArticle(url)) return;
+    } catch (_) {
+      // The device may have no browser.
+    }
+    if (context.mounted) {
+      ScaffoldMessenger.of(context)
+          .showSnackBar(const SnackBar(content: Text('기사 링크를 열 수 없어요.')));
+    }
   }
 
   Future<void> saveViews() async {
@@ -208,25 +268,32 @@ class _HomeNewsState extends State<HomeNews> {
                 ),
               ),
             ),
+            for (final sortByViews in [false, true])
+              TextButton(
+                onPressed: () => setState(() => popular = sortByViews),
+                style: TextButton.styleFrom(
+                  minimumSize: const Size(48, 44),
+                  padding: const EdgeInsets.symmetric(horizontal: 6),
+                  foregroundColor: popular == sortByViews
+                      ? forest
+                      : Colors.black54,
+                ),
+                child: Semantics(
+                  selected: popular == sortByViews,
+                  child: Text(
+                    sortByViews ? '인기순' : '최신순',
+                    style: TextStyle(
+                      fontWeight: popular == sortByViews
+                          ? FontWeight.w900
+                          : FontWeight.normal,
+                    ),
+                  ),
+                ),
+              ),
             IconButton(
               tooltip: '소식 새로고침',
               onPressed: loading ? null : refresh,
               icon: const Icon(Icons.refresh),
-            ),
-          ],
-        ),
-        Wrap(
-          spacing: 8,
-          children: [
-            ChoiceChip(
-              label: const Text('최신순'),
-              selected: !popular,
-              onSelected: (_) => setState(() => popular = false),
-            ),
-            ChoiceChip(
-              label: const Text('인기순'),
-              selected: popular,
-              onSelected: (_) => setState(() => popular = true),
             ),
           ],
         ),
@@ -246,24 +313,204 @@ class _HomeNewsState extends State<HomeNews> {
             child: Text('이 기기에서 상세를 많이 열어본 순'),
           ),
         const SizedBox(height: 8),
-        for (final item in items)
-          Card(
-            margin: const EdgeInsets.only(bottom: 8),
-            child: ListTile(
-              contentPadding: const EdgeInsets.symmetric(
-                horizontal: 16,
-                vertical: 10,
-              ),
-              title: Text(
-                item['title']!,
-                style: const TextStyle(fontWeight: FontWeight.w700),
-              ),
-              subtitle: Text(metadata(item)),
-              trailing: const Icon(Icons.chevron_right),
-              onTap: () => showDetail(item),
-            ),
+        for (final (index, item) in items.indexed)
+          Padding(
+            padding: const EdgeInsets.only(bottom: 24),
+            child: _articlePost(item, index),
           ),
       ],
     );
   }
+
+  Widget _articlePost(Map<String, String> item, int index) {
+    final date = item['date'] ?? '';
+    final source = item['source'] ?? 'Rally';
+    final category = item['category'] ?? '배드민턴';
+    return Material(
+      color: Colors.transparent,
+      child: InkWell(
+        borderRadius: BorderRadius.circular(18),
+        onTap: () => showDetail(item),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Padding(
+              padding: const EdgeInsets.fromLTRB(2, 0, 2, 10),
+              child: Row(
+                children: [
+                  Expanded(
+                    child: Text(
+                      source,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(
+                        color: forest,
+                        fontSize: 15,
+                        fontWeight: FontWeight.bold,
+                      ),
+                    ),
+                  ),
+                  Text(
+                    date.length >= 16
+                        ? date.substring(5, 16).replaceFirst('-', '.')
+                        : date,
+                    style: const TextStyle(color: Colors.black54, fontSize: 12),
+                  ),
+                ],
+              ),
+            ),
+            AspectRatio(
+              aspectRatio: 1,
+              child: ClipRRect(
+                borderRadius: BorderRadius.circular(18),
+                child: Stack(
+                  fit: StackFit.expand,
+                  children: [
+                    _NewsArt(index: index),
+                    const DecoratedBox(
+                      decoration: BoxDecoration(
+                        gradient: LinearGradient(
+                          begin: Alignment.topCenter,
+                          end: Alignment.bottomCenter,
+                          colors: [
+                            Color(0x00051612),
+                            Color(0x66051612),
+                            Color(0xf5051612),
+                          ],
+                          stops: [0.18, 0.48, 1],
+                        ),
+                      ),
+                    ),
+                    Padding(
+                      padding: const EdgeInsets.all(20),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        mainAxisAlignment: MainAxisAlignment.end,
+                        children: [
+                          Text(
+                            category,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: const TextStyle(
+                              color: Color(0xffd5f347),
+                              fontWeight: FontWeight.bold,
+                            ),
+                          ),
+                          const SizedBox(height: 8),
+                          Flexible(
+                            flex: 2,
+                            fit: FlexFit.loose,
+                            child: Text(
+                              item['title']!,
+                              maxLines: 4,
+                              overflow: TextOverflow.ellipsis,
+                              style: const TextStyle(
+                                fontSize: 22,
+                                height: 1.3,
+                                color: Colors.white,
+                                fontWeight: FontWeight.w800,
+                              ),
+                            ),
+                          ),
+                          const SizedBox(height: 14),
+                          const Row(
+                            children: [
+                              Text(
+                                '상세 보기',
+                                style: TextStyle(
+                                  color: Colors.white,
+                                  fontSize: 13,
+                                ),
+                              ),
+                              SizedBox(width: 6),
+                              Icon(
+                                Icons.arrow_forward,
+                                color: Colors.white,
+                                size: 16,
+                              ),
+                            ],
+                          ),
+                        ],
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _NewsArt extends StatelessWidget {
+  final int index;
+  const _NewsArt({required this.index});
+
+  @override
+  Widget build(BuildContext context) {
+    const colors = [
+      Color(0xff297668),
+      Color(0xff315788),
+      Color(0xff905539),
+      Color(0xff556c32),
+    ];
+    return DecoratedBox(
+      decoration: BoxDecoration(color: colors[index % colors.length]),
+      child: Stack(
+        fit: StackFit.expand,
+        children: [
+          Transform.rotate(
+            angle: index.isEven ? -.42 : .42,
+            child: Transform.scale(
+              scale: 1.45,
+              child: CustomPaint(painter: _CourtLines()),
+            ),
+          ),
+          Align(
+            alignment: Alignment(index.isEven ? .55 : -.55, -.72),
+            child: Transform.rotate(
+              angle: index * .67 + .4,
+              child: const ShuttleIcon(size: 122),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _CourtLines extends CustomPainter {
+  @override
+  void paint(Canvas canvas, Size size) {
+    final paint = Paint()
+      ..color = const Color(0x55ffffff)
+      ..strokeWidth = 2;
+    final width = size.width;
+    final height = size.height;
+    for (final x in [.15, .21, .79, .85]) {
+      canvas.drawLine(Offset(width * x, 0), Offset(width * x, height), paint);
+    }
+    for (final y in [.26, .5, .74]) {
+      canvas.drawLine(
+        Offset(width * .15, height * y),
+        Offset(width * .85, height * y),
+        paint,
+      );
+    }
+    canvas.drawLine(
+      Offset(width * .5, 0),
+      Offset(width * .5, height * .26),
+      paint,
+    );
+    canvas.drawLine(
+      Offset(width * .5, height * .74),
+      Offset(width * .5, height),
+      paint,
+    );
+  }
+
+  @override
+  bool shouldRepaint(_CourtLines oldDelegate) => false;
 }
