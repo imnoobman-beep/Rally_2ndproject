@@ -1,11 +1,13 @@
 import 'dart:async' as async;
 import 'dart:convert';
 
+import 'api_endpoint.dart';
+
 import 'package:http/http.dart' as http;
 import 'package:flutter/foundation.dart' show debugPrint;
 
 class MatchApi {
-  static const String baseUrl = 'http://localhost:8080/rally-mvc/api/matches';
+  static String get baseUrl => '$rallyApi/matches';
 
   static async.Future<List<dynamic>> fetchMatches({
     String memberId = 'test',
