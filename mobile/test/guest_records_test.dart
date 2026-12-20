@@ -8,6 +8,38 @@ import 'package:rally_mobile/services/court_tracking.dart';
 import 'package:rally_mobile/widgets/guest_history.dart';
 
 void main() {
+  test(
+    'video survives reopen, removal keeps original, missing video keeps record',
+    () async {
+      final dir = await Directory.systemTemp.createTemp('guest_video_');
+      Hive.init(dir.path);
+      var box = await Hive.openLazyBox<String>('clips');
+      addTearDown(() async {
+        await box.close();
+        await dir.delete(recursive: true);
+      });
+      final clip = await File('${dir.path}/sample.mp4').writeAsBytes([1, 2, 3]);
+      final t = CourtTracker(1, nearOnly: true)..add(const [Offset(2, 10)]);
+      expect(await GuestRecords.saveWithVideo(box, t, 250, clip.path), isTrue);
+      final key = box.keys.single as String;
+      await box.close();
+      box = await Hive.openLazyBox<String>('clips');
+      final copy = File((await GuestRecords.videoPath(box, key))!);
+      expect(await copy.readAsBytes(), [1, 2, 3]);
+      expect((await GuestRecords.read(box, key)).nearOnly, true);
+      await GuestRecords.remove(box, key);
+      expect(await copy.exists(), false);
+      expect(await clip.exists(), true);
+      expect(
+        await GuestRecords.saveWithVideo(box, t, 250, '${clip.path}.missing'),
+        false,
+      );
+      expect(
+        await GuestRecords.videoPath(box, box.keys.single as String),
+        isNull,
+      );
+    },
+  );
   testWidgets(
     'restores guest history after reopening storage and deletes only selected record',
     (t) async {

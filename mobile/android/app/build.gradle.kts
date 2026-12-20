@@ -4,6 +4,10 @@ plugins {
     id("dev.flutter.flutter-gradle-plugin")
 }
 
+if (file("google-services.json").isFile) {
+    apply(plugin = "com.google.gms.google-services")
+}
+
 android {
     namespace = "com.example.rally_mobile"
     compileSdk = flutter.compileSdkVersion
@@ -29,11 +33,27 @@ android {
         versionName = flutter.versionName
     }
 
+    val teamPassword = providers.environmentVariable("RALLY_TEAM_PASSWORD").orNull
+    signingConfigs {
+        if (!teamPassword.isNullOrEmpty()) {
+            create("team") {
+                storeFile = file(System.getProperty("user.home") + "/.android/rally-team/team.p12")
+                storePassword = teamPassword
+                keyAlias = "rally-team"
+                keyPassword = teamPassword
+                storeType = "PKCS12"
+            }
+        }
+    }
     buildTypes {
         release {
-            // TODO: Add your own signing config for the release build.
-            // Signing with the debug keys for now, so `flutter run --release` works.
-            signingConfig = signingConfigs.getByName("debug")
+            signingConfig = signingConfigs.findByName("team")
+        }
+    }
+    tasks.matching { it.name == "preReleaseBuild" }.configureEach {
+        doFirst {
+            check(!teamPassword.isNullOrEmpty()) { "Set RALLY_TEAM_PASSWORD for a signed release" }
+            check(file("google-services.json").isFile) { "Firebase configuration missing" }
         }
     }
 }
