@@ -1,6 +1,7 @@
 import 'analysis_result_screen.dart';
 import '../widgets/guest_history.dart';
 import '../widgets/background_status.dart';
+import 'package:flutter/foundation.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:image_picker/image_picker.dart';
 
@@ -31,6 +32,20 @@ class _AnalysisTabState extends State<AnalysisTab> {
   Color get forest => widget.forest;
   Color get lime => widget.lime;
   Color get sand => widget.sand;
+
+  // Android의 기존 기기 내 분석을 회원도 사용할 수 있도록 한다.
+  bool _preferLocal = true;
+  bool get _supportsLocal =>
+      !kIsWeb && defaultTargetPlatform == TargetPlatform.android;
+  bool get _useLocal => widget.guest || (_supportsLocal && _preferLocal);
+
+  void _selectAnalysisMode(bool local) {
+    if (widget.guest || !_supportsLocal || isUploading || local == _preferLocal) {
+      return;
+    }
+    setState(() => _preferLocal = local);
+    if (!local && !isLoading) loadAnalysisList();
+  }
 
   // ① 영상 관련 변수 및 함수
   final ImagePicker picker = ImagePicker();
@@ -68,7 +83,7 @@ class _AnalysisTabState extends State<AnalysisTab> {
   void initState() {
     super.initState();
 
-    if (widget.guest) {
+    if (_useLocal) {
       isLoading = false;
     } else {
       loadAnalysisList();
@@ -77,7 +92,7 @@ class _AnalysisTabState extends State<AnalysisTab> {
 
   // DB 분석 목록 불러오기
   Future<void> loadAnalysisList() async {
-    if (widget.guest) return;
+    if (_useLocal) return;
     setState(() {
       isLoading = true;
       hasLoadError = false;
@@ -137,7 +152,7 @@ class _AnalysisTabState extends State<AnalysisTab> {
     final video = selectedVideo;
 
     // 영상 미선택 및 중복 요청 방지
-    if (video == null || isUploading) return;
+    if (_useLocal || video == null || isUploading) return;
 
     setState(() {
       isUploading = true;
@@ -279,9 +294,32 @@ class _AnalysisTabState extends State<AnalysisTab> {
             style: TextStyle(fontSize: 22, fontWeight: FontWeight.w800),
           ),
           const SizedBox(height: 16),
+          if (!widget.guest && _supportsLocal) ...[
+            Wrap(
+              alignment: WrapAlignment.center,
+              spacing: 8,
+              children: [
+                ChoiceChip(
+                  label: const Text('휴대폰 분석'),
+                  selected: _useLocal,
+                  onSelected: isUploading ? null : (_) => _selectAnalysisMode(true),
+                ),
+                ChoiceChip(
+                  label: const Text('서버 분석'),
+                  selected: !_useLocal,
+                  onSelected: isUploading ? null : (_) => _selectAnalysisMode(false),
+                ),
+              ],
+            ),
+            const SizedBox(height: 12),
+          ],
           // 영상 선택 전
-          if (widget.guest)
+          if (_useLocal && _supportsLocal)
+            const Text('서버에 업로드하지 않고 휴대폰에서 분석해요. 기록은 이 기기의 회원과 게스트가 함께 볼 수 있어요.'),
+          else if (widget.guest)
             const Text('게스트는 업로드 없이 이 기기에서 영상을 재생할 수 있어요.'),
+          if (!_useLocal && _supportsLocal)
+            const Text('영상을 서버에 업로드하고 AI 서버로 분석해요. 결과는 계정에 저장돼요.'),
           if (selectedVideo == null)
             FilledButton.icon(
               onPressed: pickVideo,
@@ -298,7 +336,7 @@ class _AnalysisTabState extends State<AnalysisTab> {
 
             const SizedBox(height: 16),
 
-            if (widget.guest)
+            if (_useLocal)
               AnalysisVideoPlayer(
                 key: ObjectKey(selectedVideo),
                 localDetection: true,
@@ -617,7 +655,7 @@ class _AnalysisTabState extends State<AnalysisTab> {
         const SizedBox(height: 24),
 
         Text(
-          widget.guest ? '이 기기의 분석 기록' : '최근 분석',
+          _useLocal ? '이 기기의 분석 기록' : '최근 분석',
           style: TextStyle(
             fontSize: 20,
             fontWeight: FontWeight.bold,
@@ -628,7 +666,7 @@ class _AnalysisTabState extends State<AnalysisTab> {
         const SizedBox(height: 12),
 
         // 분석 목록 로딩 중
-        if (widget.guest) ...[
+        if (_useLocal) ...[
           const BackgroundStatus(),
           const GuestHistory(),
         ]

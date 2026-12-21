@@ -272,7 +272,7 @@ class _CourtScreenState extends State<CourtScreen> {
                     const Padding(
                       padding: EdgeInsets.symmetric(vertical: 12),
                       child: Text(
-                        '빠른 분석은 다른 앱을 사용해도 계속돼요. 완료되면 영상 사본과 기록이 이 기기에 저장되며 다른 게스트도 볼 수 있어요.',
+                        '빠른 분석은 다른 앱을 사용해도 계속돼요. 완료되면 영상 사본과 기록이 이 기기에 저장되며 다른 사용자(회원·게스트)도 볼 수 있어요.',
                       ),
                     ),
                     if (error != null) Text(error!),
