@@ -48,6 +48,8 @@ android {
     }
 
     val teamPassword = providers.environmentVariable("RALLY_TEAM_PASSWORD").orNull
+    // Explicit opt-in for local phone demos only; production/team releases retain team signing.
+    val localDemoSigning = providers.environmentVariable("RALLY_LOCAL_DEMO_SIGNING").orNull == "true"
     signingConfigs {
         if (!teamPassword.isNullOrEmpty()) {
             create("team") {
@@ -61,12 +63,15 @@ android {
     }
     buildTypes {
         release {
-            signingConfig = signingConfigs.findByName("team")
+            signingConfig = if (localDemoSigning) signingConfigs.getByName("debug")
+                else signingConfigs.findByName("team")
         }
     }
     tasks.matching { it.name == "preReleaseBuild" }.configureEach {
         doFirst {
-            check(!teamPassword.isNullOrEmpty()) { "Set RALLY_TEAM_PASSWORD for a signed release" }
+            check(localDemoSigning || !teamPassword.isNullOrEmpty()) {
+                "Set RALLY_TEAM_PASSWORD for a team release, or explicitly enable local demo signing"
+            }
             check(file("google-services.json").isFile) { "Firebase configuration missing" }
         }
     }
