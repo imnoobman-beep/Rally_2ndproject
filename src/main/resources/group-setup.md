@@ -18,24 +18,17 @@
 
 **주의:** 공용 `rally.sql`에는 현재 `DROP DATABASE IF EXISTS rally`가 포함되어 있습니다. 모임 탭 설치·초기화를 위해 이 파일을 실행하지 않습니다.
 
-## 로그인 없이 로컬 개발 테스트
+## 실제 로그인 기반 기능 테스트
 
-기존 개발용 사용자 전환은 유지합니다. Tomcat 실행 환경에 `RALLY_GROUP_DEMO_ENABLED=true`를 저장하고 서버를 재시작합니다. STS는 서버 실행 설정의 Environment 또는 VM arguments에 `-DRALLY_GROUP_DEMO_ENABLED=true`를 추가할 수 있습니다.
+1. Tomcat을 실행하고 `mobile` 폴더에서 `flutter run -d chrome`을 실행합니다.
+2. 일반 회원 계정으로 로그인하여 동호회를 개설하거나 가입합니다.
+3. 운영자와 일반 회원 권한은 서로 다른 실제 계정으로 확인합니다. 로그아웃 후에는 회원 전용 기능을 사용할 수 없습니다.
 
-`mobile`에서 실행:
+소셜 로그인도 서버의 사용자 검증 및 세션 생성이 완료되어야 보호된 모임 기능을 사용할 수 있습니다. 일반 게스트 모드는 로그인 없이 회원 전용 기능에 접근하지 않습니다.
 
-```powershell
-flutter run -d chrome --dart-define=RALLY_GROUP_DEMO_ACTOR=host
-flutter run -d chrome --dart-define=RALLY_GROUP_DEMO_ACTOR=guest
-```
+개발용 임시 인증은 제거되었습니다. 이전에 임시 계정으로 생성한 데이터는 기존 소유자를 확인한 후 실제 회원 계정으로 개별 이전해야 합니다. 데이터베이스 초기화는 필요하지 않습니다.
 
-첫 번째는 개발용 운영자(`host`), 두 번째는 참가자(`guest`)입니다. 로그인 화면에서 게스트로 진입하여 모임 탭만 테스트할 수 있습니다. 예시 데이터는 자동으로 생성되지 않으므로 화면에서 필요한 동호회, 일정, 모집을 직접 등록합니다. 개발용 헤더를 명시하지 않으면 자동 운영자 권한은 부여되지 않습니다. 일반 로그인 세션이 있으면 실제 계정이 우선합니다.
-
-일반 회원은 기존 아이디/비밀번호 로그인 후 동호회 기능을 이용합니다. 소셜 로그인은 서버에서 사용자 검증 및 세션 생성이 완료되기 전에는 보호된 모임 기능을 사용할 수 없습니다. 공개 소개·모집과 내부 게시판·회원 정보는 서버에서 별도로 권한을 확인합니다.
-
-Tomcat 주소가 다르면 `--dart-define=RALLY_API_BASE_URL=http://localhost:8080/rally-mvc/api`를 실제 주소에 맞게 추가합니다. 개발용 사용자는 설정을 켠 서버의 로컬 직접 접속에서만 적용됩니다.
-
-Android 에뮬레이터에서도 개발용 계정을 사용하려면 `adb reverse tcp:8080 tcp:8080`을 설정한 뒤 API 주소를 `http://localhost:8080/rally-mvc/api`로 명시합니다. 실제 로그인 테스트는 기본 Android API 주소를 이용할 수 있습니다.
+Tomcat 주소가 다르면 `--dart-define=RALLY_API_BASE_URL=http://localhost:8080/rally-mvc/api`를 실제 주소에 맞게 추가합니다. Android 에뮬레이터는 기본 Android API 주소를 사용할 수 있습니다.
 
 ## 권한 기준
 

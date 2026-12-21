@@ -14,7 +14,7 @@ class GroupTab extends StatefulWidget {
     super.key,
     required this.forest,
     required this.sand,
-    this.api = const RecruitmentApi(demoActor: ''),
+    this.api = const RecruitmentApi(),
   });
   final Color forest, sand;
   final RecruitmentApi api;

@@ -8,17 +8,14 @@ import 'session_client.dart'
     if (dart.library.js_interop) 'session_client_web.dart';
 
 class GroupClient {
-  const GroupClient({this.client, String? baseUrl, String? demoActor})
+  const GroupClient({this.client, String? baseUrl})
     // Keep the public named argument while resolving the platform URL lazily.
     // ignore: prefer_initializing_formals
-    : _baseUrl = baseUrl,
-      demoActor =
-          demoActor ?? const String.fromEnvironment('RALLY_GROUP_DEMO_ACTOR');
+    : _baseUrl = baseUrl;
 
   final http.Client? client;
   final String? _baseUrl;
   String get baseUrl => _baseUrl ?? rallyApi;
-  final String demoActor;
 
   Future<T> request<T>(
     String method,
@@ -42,9 +39,6 @@ class GroupClient {
           queryParameters: query,
         ),
       );
-      if (demoActor.isNotEmpty) {
-        request.headers['X-Rally-Demo-Actor'] = demoActor;
-      }
       if (body != null) {
         request.headers['Content-Type'] = 'application/json; charset=UTF-8';
         request.body = jsonEncode(body);

@@ -37,7 +37,7 @@ public final class ClubPermissionsCheck {
         throw new AssertionError("Expected authorization failure: " + expected);
     }
 
-    private static HttpServletRequest request(String login, String demo, boolean local, boolean forwarded) {
+    private static HttpServletRequest request(String login, String legacyHeader) {
         HttpSession session = login == null ? null : (HttpSession) Proxy.newProxyInstance(
                 HttpSession.class.getClassLoader(), new Class<?>[]{HttpSession.class},
                 (proxy, method, args) -> "getAttribute".equals(method.getName()) && "loginId".equals(args[0]) ? login : null);
@@ -45,13 +45,8 @@ public final class ClubPermissionsCheck {
                 new Class<?>[]{HttpServletRequest.class}, (proxy, method, args) -> {
                     switch (method.getName()) {
                         case "getSession": return session;
-                        case "getRemoteAddr": return local ? "127.0.0.1" : "192.0.2.1";
-                        case "getLocalAddr": return "127.0.0.1";
-                        case "getServerName": return "localhost";
                         case "getHeader":
-                            if ("X-Rally-Demo-Actor".equals(args[0])) return demo;
-                            if (forwarded && "X-Forwarded-For".equals(args[0])) return "192.0.2.1";
-                            return null;
+                            return "X-Rally-Demo-Actor".equals(args[0]) ? legacyHeader : null;
                         default: return null;
                     }
                 });
@@ -92,17 +87,18 @@ public final class ClubPermissionsCheck {
     }
 
     public static void main(String[] args) {
-        GroupActor production = new GroupActor(false);
-        GroupActor development = new GroupActor(true);
-        equal("user:alice", production.require(request("alice", null, false, false)));
-        equal("user:alice", development.require(request("alice", "host", true, false)));
-        equal("demo:host", development.require(request(null, "host", true, false)));
-        equal("demo:guest", development.require(request(null, "guest", true, false)));
-        denied(HttpStatus.UNAUTHORIZED, () -> development.require(request(null, null, true, false)));
-        denied(HttpStatus.UNAUTHORIZED, () -> production.require(request(null, "host", true, false)));
-        denied(HttpStatus.UNAUTHORIZED, () -> development.require(request(null, "host", false, false)));
-        denied(HttpStatus.UNAUTHORIZED, () -> development.require(request(null, "host", true, true)));
-        denied(HttpStatus.UNAUTHORIZED, () -> development.require(request(null, "user:alice", true, false)));
+        GroupActor actors = new GroupActor();
+        equal("user:gimmeknow", actors.require(request("gimmeknow", null)));
+        equal("user:alice", actors.require(request("alice", "host")));
+        equal(null, actors.optional(request(null, null)));
+        denied(HttpStatus.UNAUTHORIZED, () -> actors.require(request(null, null)));
+        for (String header : List.of("host", "guest", "user:alice")) {
+            equal(null, actors.optional(request(null, header)));
+            denied(HttpStatus.UNAUTHORIZED, () -> actors.require(request(null, header)));
+        }
+        denied(HttpStatus.UNAUTHORIZED, () -> actors.require(request(" ", null)));
+        denied(HttpStatus.UNAUTHORIZED, () -> actors.require(request("a".repeat(181), null)));
+        equal("gimmeknow", GroupActor.label("user:gimmeknow"));
 
         Memberships memberships = new Memberships();
         memberships.roles.put("user:author", Membership.MEMBER);

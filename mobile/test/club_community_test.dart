@@ -14,9 +14,8 @@ void main() {
     var attending = false;
     final api = ClubCommunityApi(
       GroupClient(
-        demoActor: 'guest',
         client: MockClient((request) async {
-          expect(request.headers['X-Rally-Demo-Actor'], 'guest');
+          expect(request.headers['X-Rally-Demo-Actor'], isNull);
           if (request.method == 'POST') {
             expect(request.url.path, endsWith('/clubs/1/memberships'));
             membership = 'PENDING';

@@ -5,12 +5,7 @@ class GuestGroupApi extends RecruitmentApi {
   const GuestGroupApi();
 
   @override
-  GroupClient get transport {
-    const demo = String.fromEnvironment('RALLY_GROUP_DEMO_ACTOR');
-    return demo == 'host' || demo == 'guest'
-        ? const GroupClient()
-        : const _OfflineGroups();
-  }
+  GroupClient get transport => const _OfflineGroups();
 }
 
 class _OfflineGroups extends GroupClient {

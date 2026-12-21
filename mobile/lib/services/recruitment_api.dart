@@ -208,13 +208,11 @@ class RecruitmentApplicant {
 }
 
 class RecruitmentApi {
-  const RecruitmentApi({this.client, this.baseUrl, this.demoActor});
+  const RecruitmentApi({this.client, this.baseUrl});
 
   final http.Client? client;
   final String? baseUrl;
-  final String? demoActor;
-  GroupClient get transport =>
-      GroupClient(client: client, baseUrl: baseUrl, demoActor: demoActor);
+  GroupClient get transport => GroupClient(client: client, baseUrl: baseUrl);
   static const _resource = 'recruitments';
 
   Future<List<Recruitment>> list() => transport.request('GET', [

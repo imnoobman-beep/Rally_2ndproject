@@ -2,6 +2,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:rally_mobile/main.dart' show RallyScreen;
 import 'package:rally_mobile/screens/login_screen.dart';
+import 'package:rally_mobile/services/group_client.dart';
 import 'package:rally_mobile/services/guest_group_api.dart';
 
 void main() {
@@ -33,4 +34,17 @@ void main() {
   test('offline group list', () async {
     expect(await const GuestGroupApi().list(), isEmpty);
   });
+  test(
+    'guest cannot access member activity or apply for recruitment',
+    () async {
+      const api = GuestGroupApi();
+      final unauthorized = isA<GroupRequestException>().having(
+        (error) => error.statusCode,
+        'statusCode',
+        401,
+      );
+      await expectLater(api.mine(), throwsA(unauthorized));
+      await expectLater(api.apply(1), throwsA(unauthorized));
+    },
+  );
 }
