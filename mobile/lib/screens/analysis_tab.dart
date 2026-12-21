@@ -316,7 +316,7 @@ class _AnalysisTabState extends State<AnalysisTab> {
           // 영상 선택 전
           if (_useLocal && _supportsLocal)
             const Text('서버에 업로드하지 않고 휴대폰에서 분석해요. 기록은 이 기기의 회원과 게스트가 함께 볼 수 있어요.'),
-          else if (widget.guest)
+          if (widget.guest && !_supportsLocal)
             const Text('게스트는 업로드 없이 이 기기에서 영상을 재생할 수 있어요.'),
           if (!_useLocal && _supportsLocal)
             const Text('영상을 서버에 업로드하고 AI 서버로 분석해요. 결과는 계정에 저장돼요.'),
