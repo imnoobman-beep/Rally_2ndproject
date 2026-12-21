@@ -113,10 +113,20 @@ class _CourtScreenState extends State<CourtScreen> {
     if (configuring) return;
     setState(() => configuring = true);
     try {
-      await poseChannel.invokeMethod<bool>('configure', const {
-        'accelerated': false,
-        'lite': true,
-      });
+      try {
+        await poseChannel.invokeMethod<bool>('configure', const {
+          'accelerated': false,
+          'lite': true,
+        });
+      } on PlatformException {
+        // If the optional lightweight model fails to load, use the same
+        // full CPU model that the video preview and scene inspection use.
+        if (!mounted) return;
+        await poseChannel.invokeMethod<bool>('configure', const {
+          'accelerated': false,
+          'lite': false,
+        });
+      }
       if (!mounted) return;
     } on PlatformException catch (e) {
       if (mounted) setState(() => error = e.message ?? '분석 준비에 실패했어요.');
