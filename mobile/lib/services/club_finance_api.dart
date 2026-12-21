@@ -8,10 +8,14 @@ class ClubCharge {
       amount = data['amount'] as int,
       title = data['title'] as String,
       member = data['member'] as String,
+      eventId = data['eventId'] as int?,
+      mine = data['mine'] as bool?,
       dueOn = DateTime.parse(data['dueOn'] as String),
       paidAt = DateTime.tryParse(data['paidAt'] as String? ?? '')?.toLocal();
 
   final int id, batchId, amount;
+  final int? eventId;
+  final bool? mine;
   final String title, member;
   final DateTime dueOn;
   final DateTime? paidAt;
@@ -48,6 +52,13 @@ class ClubFinance {
   final int? balance, monthlyIncome, monthlyExpense, defaultMonthlyFee;
   final List<ClubCharge> charges;
   final List<ClubLedgerEntry> entries;
+
+  // Managers receive every charge; only the server can identify their own.
+  Iterable<ClubCharge> get personalCharges =>
+      manager ? charges.where((charge) => charge.mine == true) : charges;
+
+  bool get personalChargesAvailable =>
+      !manager || charges.every((charge) => charge.mine != null);
 }
 
 class ClubFinanceApi {

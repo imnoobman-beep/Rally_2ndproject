@@ -22,10 +22,12 @@ class ClubFinanceScreen extends StatefulWidget {
     required this.transport,
     required this.clubId,
     this.eventId,
+    this.personal = false,
   });
   final GroupClient transport;
   final int clubId;
   final int? eventId;
+  final bool personal;
 
   @override
   State<ClubFinanceScreen> createState() => _ClubFinanceScreenState();
@@ -35,7 +37,7 @@ class _ClubFinanceScreenState extends State<ClubFinanceScreen> {
   late final _api = ClubFinanceApi(widget.transport, widget.clubId);
   DateTime _month = DateUtils.dateOnly(_koreaToday());
   late Future<ClubFinance> _finance = _api.view(month: _monthKey(_month));
-  bool _ledger = false;
+  _FinanceSection _section = _FinanceSection.monthly;
   bool _saving = false;
 
   void _reload() {
@@ -46,7 +48,7 @@ class _ClubFinanceScreenState extends State<ClubFinanceScreen> {
   }
 
   Future<void> _openForm(_FinanceEntry type, {int? fee}) async {
-    final saved = await Navigator.of(context).push<bool>(
+    await Navigator.of(context).push<bool>(
       MaterialPageRoute(
         builder: (_) => _FinanceEditor(
           api: _api,
@@ -57,7 +59,7 @@ class _ClubFinanceScreenState extends State<ClubFinanceScreen> {
         ),
       ),
     );
-    if (mounted && saved == true) _reload();
+    if (mounted) _reload();
   }
 
   Future<void> _markPaid(ClubCharge charge) async {
@@ -75,6 +77,7 @@ class _ClubFinanceScreenState extends State<ClubFinanceScreen> {
       if (mounted) _reload();
     } on GroupRequestException catch (error) {
       if (mounted) {
+        if (error.isAuthorizationFailure) _reload();
         ScaffoldMessenger.of(context)
             .showSnackBar(SnackBar(content: Text(error.message)));
       }
@@ -90,126 +93,176 @@ class _ClubFinanceScreenState extends State<ClubFinanceScreen> {
 
   @override
   Widget build(BuildContext context) => Scaffold(
-    appBar: AppBar(title: const Text('회비 · 정산')),
+    appBar: AppBar(
+      title: Text(
+        widget.eventId != null
+            ? '일정 비용 분담'
+            : widget.personal
+            ? '나의 회비·정산'
+            : '회비·정산',
+      ),
+    ),
     body: SafeArea(
       child: GroupLoad(
         future: _finance,
         retry: _reload,
-        builder: (data) => ListView(
-          padding: const EdgeInsets.all(20),
-          children: [
-            if (data.manager) ...[
-              Card(
-                child: Padding(
-                  padding: const EdgeInsets.all(16),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
+        builder: (data) {
+          final manager = data.manager && !widget.personal;
+          final eventId = widget.eventId;
+          final section = eventId != null ? _FinanceSection.event : _section;
+          final source = manager ? data.charges : data.personalCharges;
+          final charges = eventId != null
+              ? source.where((charge) => charge.eventId == eventId).toList()
+              : !manager
+              ? source.toList()
+              : source
+                    .where(
+                      (charge) => section == _FinanceSection.monthly
+                          ? charge.eventId == null
+                          : charge.eventId != null,
+                    )
+                    .toList();
+          return ListView(
+            padding: const EdgeInsets.all(20),
+            children: [
+              if (!manager && !data.personalChargesAvailable)
+                const Text('개인 납부 내역은 서버 업데이트 후 확인할 수 있습니다.')
+              else ...[
+                if (manager && eventId == null) ...[
+                  Wrap(
+                    spacing: 8,
+                    runSpacing: 4,
                     children: [
-                      const Text('동호회 잔액'),
-                      Text(
-                        groupWon(data.balance!),
-                        style: Theme.of(context).textTheme.headlineSmall,
-                      ),
-                      const SizedBox(height: 8),
-                      Row(
-                        children: [
-                          IconButton(
-                            onPressed: () => _shiftMonth(-1),
-                            tooltip: '이전 월',
-                            icon: const Icon(Icons.chevron_left),
-                          ),
-                          Expanded(
-                            child: Text(
-                              data.month,
-                              textAlign: TextAlign.center,
-                              style: Theme.of(context).textTheme.titleMedium,
-                            ),
-                          ),
-                          IconButton(
-                            onPressed: () => _shiftMonth(1),
-                            tooltip: '다음 월',
-                            icon: const Icon(Icons.chevron_right),
-                          ),
-                        ],
-                      ),
-                      Text(
-                        '수입 ${groupWon(data.monthlyIncome!)} · 지출 ${groupWon(data.monthlyExpense!)}',
-                      ),
+                      for (final item in _FinanceSection.values)
+                        ChoiceChip(
+                          label: Text(item.label),
+                          selected: section == item,
+                          onSelected: (_) => setState(() => _section = item),
+                        ),
                     ],
                   ),
-                ),
-              ),
-              const SizedBox(height: 8),
-              Wrap(
-                spacing: 8,
-                children: [
-                  ChoiceChip(
-                    label: const Text('청구·납부'),
-                    selected: !_ledger,
-                    onSelected: (_) => setState(() => _ledger = false),
-                  ),
-                  ChoiceChip(
-                    label: const Text('수입·지출'),
-                    selected: _ledger,
-                    onSelected: (_) => setState(() => _ledger = true),
-                  ),
+                  const SizedBox(height: 12),
                 ],
-              ),
-              const SizedBox(height: 12),
-            ],
-            if (_ledger && data.manager) ...[
-              Align(
-                alignment: Alignment.centerRight,
-                child: FilledButton.icon(
-                  onPressed: () => _openForm(_FinanceEntry.ledger),
-                  icon: const Icon(Icons.add),
-                  label: const Text('거래 기록'),
-                ),
-              ),
-              if (data.entries.isEmpty)
-                const GroupEmpty('이 달의 기타 수입·지출 기록이 없습니다.'),
-              for (final entry in data.entries)
-                ListTile(
-                  title: Text(entry.title),
-                  subtitle: Text(
-                    '${entry.income ? '기타 수입' : '지출'} · ${_dateKey(entry.bookedOn)}',
-                  ),
-                  trailing: Text(
-                    '${entry.income ? '+' : '-'}${groupFee(entry.amount)}',
-                  ),
-                ),
-            ] else ...[
-              if (data.manager)
-                Wrap(
-                  alignment: WrapAlignment.end,
-                  spacing: 8,
-                  children: [
-                    if (widget.eventId != null)
-                      FilledButton.icon(
-                        onPressed: () => _openForm(_FinanceEntry.event),
-                        icon: const Icon(Icons.receipt_long_outlined),
-                        label: const Text('이 일정 비용 분담'),
-                      ),
-                    OutlinedButton.icon(
-                      onPressed: () => _openForm(
-                        _FinanceEntry.monthly,
-                        fee: data.defaultMonthlyFee,
-                      ),
+                if (manager && section == _FinanceSection.ledger) ...[
+                  _ledgerSummary(data),
+                  const SizedBox(height: 12),
+                  Align(
+                    alignment: Alignment.centerRight,
+                    child: FilledButton.icon(
+                      onPressed: () => _openForm(_FinanceEntry.ledger),
                       icon: const Icon(Icons.add),
-                      label: const Text('월 회비 청구'),
+                      label: const Text('거래 기록'),
+                    ),
+                  ),
+                  if (data.entries.isEmpty)
+                    const GroupEmpty('이 달의 기타 수입·지출 기록이 없습니다.'),
+                  for (final entry in data.entries)
+                    ListTile(
+                      title: Text(entry.title),
+                      subtitle: Text(
+                        '${entry.income ? '기타 수입' : '지출'} · ${_dateKey(entry.bookedOn)}',
+                      ),
+                      trailing: Text(
+                        '${entry.income ? '+' : '-'}${groupFee(entry.amount)}',
+                      ),
+                    ),
+                ] else ...[
+                  if (manager && section == _FinanceSection.monthly) ...[
+                    _monthSelector(data.month, '신규 회비 청구 기준 월'),
+                    Align(
+                      alignment: Alignment.centerRight,
+                      child: OutlinedButton.icon(
+                        onPressed: () => _openForm(
+                          _FinanceEntry.monthly,
+                          fee: data.defaultMonthlyFee,
+                        ),
+                        icon: const Icon(Icons.add),
+                        label: const Text('월 회비 청구'),
+                      ),
+                    ),
+                    const SizedBox(height: 12),
+                    Text(
+                      '전체 회비 청구 내역',
+                      style: Theme.of(context).textTheme.titleMedium,
                     ),
                   ],
-                ),
-              if (data.charges.isEmpty)
-                const GroupEmpty('청구된 회비나 모임 비용이 없습니다.'),
-              if (data.manager)
-                ..._batches(data.charges)
-              else
-                for (final charge in data.charges)
-                  _charge(charge, manager: false),
+                  if (manager && section == _FinanceSection.event) ...[
+                    if (eventId != null)
+                      Align(
+                        alignment: Alignment.centerRight,
+                        child: FilledButton.icon(
+                          onPressed: () => _openForm(_FinanceEntry.event),
+                          icon: const Icon(Icons.receipt_long_outlined),
+                          label: const Text('이 일정 비용 분담'),
+                        ),
+                      )
+                    else
+                      const Text('신규 비용 분담은 해당 일정의 비용 분담 메뉴에서 등록합니다.'),
+                    Text(
+                      eventId == null ? '전체 일정 비용 분담 내역' : '이 일정 청구 내역',
+                      style: Theme.of(context).textTheme.titleMedium,
+                    ),
+                  ],
+                  if (charges.isEmpty) const GroupEmpty('표시할 청구 내역이 없습니다.'),
+                  if (manager)
+                    ..._batches(charges)
+                  else
+                    for (final charge in charges)
+                      _charge(charge, manager: false),
+                ],
+              ],
             ],
-          ],
-        ),
+          );
+        },
+      ),
+    ),
+  );
+
+  Widget _monthSelector(String month, String label) => Column(
+    crossAxisAlignment: CrossAxisAlignment.stretch,
+    children: [
+      Text(label),
+      Row(
+        children: [
+          IconButton(
+            onPressed: () => _shiftMonth(-1),
+            tooltip: '이전 월',
+            icon: const Icon(Icons.chevron_left),
+          ),
+          Expanded(
+            child: Text(
+              month,
+              textAlign: TextAlign.center,
+              style: Theme.of(context).textTheme.titleMedium,
+            ),
+          ),
+          IconButton(
+            onPressed: () => _shiftMonth(1),
+            tooltip: '다음 월',
+            icon: const Icon(Icons.chevron_right),
+          ),
+        ],
+      ),
+    ],
+  );
+
+  Widget _ledgerSummary(ClubFinance data) => Card(
+    child: Padding(
+      padding: const EdgeInsets.all(16),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          const Text('동호회 잔액'),
+          Text(
+            groupWon(data.balance!),
+            style: Theme.of(context).textTheme.headlineSmall,
+          ),
+          const SizedBox(height: 8),
+          _monthSelector(data.month, '수입·지출 조회 월'),
+          Text(
+            '수입 ${groupWon(data.monthlyIncome!)} · 지출 ${groupWon(data.monthlyExpense!)}',
+          ),
+        ],
       ),
     ),
   );
@@ -257,6 +310,15 @@ class _ClubFinanceScreenState extends State<ClubFinanceScreen> {
   }
 }
 
+enum _FinanceSection {
+  monthly('회비·납부'),
+  event('모임 비용'),
+  ledger('수입·지출 장부');
+
+  const _FinanceSection(this.label);
+  final String label;
+}
+
 enum _FinanceEntry { monthly, event, ledger }
 
 class _FinanceEditor extends StatefulWidget {
@@ -289,6 +351,7 @@ class _FinanceEditorState extends State<_FinanceEditor> {
   late DateTime _date = _koreaToday();
   bool _expense = true;
   bool _saving = false;
+  bool _denied = false;
   String? _error;
 
   bool get _ledger => widget.type == _FinanceEntry.ledger;
@@ -313,7 +376,7 @@ class _FinanceEditorState extends State<_FinanceEditor> {
   }
 
   Future<void> _save() async {
-    if (_saving || !_form.currentState!.validate()) return;
+    if (_saving || _denied || !_form.currentState!.validate()) return;
     final amount = int.parse(_amount.text.trim());
     setState(() {
       _saving = true;
@@ -343,6 +406,7 @@ class _FinanceEditorState extends State<_FinanceEditor> {
       if (mounted) {
         setState(() {
           _saving = false;
+          _denied = error.isAuthorizationFailure;
           _error = error.message;
         });
       }
@@ -421,7 +485,7 @@ class _FinanceEditorState extends State<_FinanceEditor> {
                 style: TextStyle(color: Theme.of(context).colorScheme.error),
               ),
             FilledButton(
-              onPressed: _saving ? null : _save,
+              onPressed: _saving || _denied ? null : _save,
               child: const Text('저장'),
             ),
           ],

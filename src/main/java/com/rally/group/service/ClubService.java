@@ -4,7 +4,9 @@ import com.rally.group.dao.ClubDao;
 import com.rally.group.dao.RecruitmentDao;
 import com.rally.group.dto.ClubCommunity.Membership;
 import com.rally.group.dto.ClubDto;
+import com.rally.group.dto.RecruitmentDto.State;
 import java.util.List;
+import java.util.stream.Collectors;
 import org.springframework.stereotype.Service;
 import static com.rally.group.service.GroupInput.*;
 
@@ -26,6 +28,8 @@ public class ClubService {
 
     public ClubDto.Detail detail(long id, String actor) {
         ClubDto club = clubs.find(id, actor).orElseThrow(() -> missing("동호회를 찾을 수 없습니다."));
-        return new ClubDto.Detail(club, club.membership == Membership.OWNER, posts.findForClub(id));
+        boolean manager = actor != null && club.membership == Membership.OWNER;
+        return new ClubDto.Detail(club, manager, posts.findForClub(id).stream()
+                .filter(post -> manager || post.state == State.OPEN).collect(Collectors.toList()));
     }
 }

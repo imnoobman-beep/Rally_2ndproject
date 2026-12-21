@@ -2,6 +2,7 @@ package com.rally.group.security;
 
 import com.rally.group.exception.GroupActionException;
 import javax.servlet.http.HttpServletRequest;
+import javax.servlet.http.HttpSession;
 import java.security.Principal;
 import java.util.Set;
 import org.springframework.beans.factory.annotation.Value;
@@ -24,9 +25,24 @@ public class GroupActor {
             if (name != null && !name.isBlank() && name.length() <= 180) return "user:" + name;
             throw new GroupActionException(HttpStatus.UNAUTHORIZED, "사용자 정보를 확인할 수 없습니다.");
         }
+        HttpSession session = request.getSession(false);
+        if (session != null) {
+            Object loginId;
+            try {
+                loginId = session.getAttribute("loginId");
+            } catch (IllegalStateException invalidated) {
+                // A concurrent logout invalidated the session. Do not fall back to demo privileges.
+                return null;
+            }
+            if (loginId instanceof String) {
+                String id = (String) loginId;
+                if (!id.isBlank() && id.length() <= 180) return "user:" + id;
+                throw new GroupActionException(HttpStatus.UNAUTHORIZED, "사용자 정보를 확인할 수 없습니다.");
+            }
+        }
         if (!demoEnabled || !isLocalRequest(request)) return null;
         String demo = request.getHeader("X-Rally-Demo-Actor");
-        if (demo == null || "host".equals(demo)) return "demo:host";
+        if ("host".equals(demo)) return "demo:host";
         return "guest".equals(demo) ? "demo:guest" : null;
     }
 
@@ -43,7 +59,7 @@ public class GroupActor {
     public String require(HttpServletRequest request) {
         String actor = optional(request);
         if (actor == null) {
-            throw new GroupActionException(HttpStatus.UNAUTHORIZED, "로그인 또는 개발용 사용자 설정이 필요합니다.");
+            throw new GroupActionException(HttpStatus.UNAUTHORIZED, "로그인 후 이용할 수 있습니다.");
         }
         return actor;
     }

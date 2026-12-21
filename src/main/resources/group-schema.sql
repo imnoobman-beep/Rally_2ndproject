@@ -1,0 +1,311 @@
+-- 모임 탭 전용 스키마. 기존 데이터 보존. 다른 탭 테이블은 생성하거나 변경하지 않는다.
+
+CREATE DATABASE IF NOT EXISTS rally CHARACTER SET utf8mb4;
+USE rally;
+
+-- 기존 /api/groups 경로 호환용
+
+CREATE TABLE IF NOT EXISTS group_post (
+    id BIGINT AUTO_INCREMENT PRIMARY KEY,
+    title VARCHAR(120) NOT NULL
+) ENGINE=InnoDB DEFAULT CHARACTER SET utf8mb4;
+
+-- 모집 기본 정보
+
+CREATE TABLE IF NOT EXISTS group_recruitment (
+    id BIGINT AUTO_INCREMENT PRIMARY KEY,
+    title VARCHAR(120) NOT NULL,
+    recruitment_type VARCHAR(20) NOT NULL,
+    starts_at_utc DATETIME(3) NOT NULL,
+    location_name VARCHAR(120) NOT NULL,
+    capacity INT NOT NULL,
+    description VARCHAR(1000) NOT NULL DEFAULT ''
+) ENGINE=InnoDB DEFAULT CHARACTER SET utf8mb4;
+
+-- 동호회 기본 정보
+
+CREATE TABLE IF NOT EXISTS group_club (
+    id BIGINT AUTO_INCREMENT PRIMARY KEY,
+    name VARCHAR(120) NOT NULL,
+    region VARCHAR(120) NOT NULL,
+    venue VARCHAR(120) NOT NULL,
+    schedule_label VARCHAR(120) NOT NULL,
+    description VARCHAR(1000) NOT NULL DEFAULT '',
+    owner VARCHAR(191) COLLATE utf8mb4_bin NOT NULL
+) ENGINE=InnoDB DEFAULT CHARACTER SET utf8mb4;
+
+CREATE TABLE IF NOT EXISTS group_club_recruitment (
+    recruitment_id BIGINT PRIMARY KEY,
+    club_id BIGINT NOT NULL,
+    INDEX (club_id),
+    FOREIGN KEY (recruitment_id) REFERENCES group_recruitment(id),
+    FOREIGN KEY (club_id) REFERENCES group_club(id)
+) ENGINE=InnoDB DEFAULT CHARACTER SET utf8mb4;
+
+-- 모집 등록자와 신청
+
+CREATE TABLE IF NOT EXISTS group_recruitment_owner (
+    recruitment_id BIGINT PRIMARY KEY,
+    actor VARCHAR(191) COLLATE utf8mb4_bin NOT NULL,
+    FOREIGN KEY (recruitment_id) REFERENCES group_recruitment(id)
+) ENGINE=InnoDB DEFAULT CHARACTER SET utf8mb4;
+
+CREATE TABLE IF NOT EXISTS group_application (
+    id BIGINT AUTO_INCREMENT PRIMARY KEY,
+    recruitment_id BIGINT NOT NULL,
+    actor VARCHAR(191) COLLATE utf8mb4_bin NOT NULL,
+    status VARCHAR(16) NOT NULL,
+    UNIQUE (recruitment_id, actor),
+    INDEX (recruitment_id, status),
+    INDEX (actor),
+    FOREIGN KEY (recruitment_id) REFERENCES group_recruitment(id)
+) ENGINE=InnoDB DEFAULT CHARACTER SET utf8mb4;
+
+-- 회원·공지·일정·참석
+
+CREATE TABLE IF NOT EXISTS group_club_member (
+    id BIGINT AUTO_INCREMENT PRIMARY KEY,
+    club_id BIGINT NOT NULL,
+    actor VARCHAR(191) COLLATE utf8mb4_bin NOT NULL,
+    status VARCHAR(16) NOT NULL,
+    UNIQUE (club_id, actor),
+    INDEX (actor),
+    FOREIGN KEY (club_id) REFERENCES group_club(id)
+) ENGINE=InnoDB DEFAULT CHARACTER SET utf8mb4;
+
+CREATE TABLE IF NOT EXISTS group_club_notice (
+    id BIGINT AUTO_INCREMENT PRIMARY KEY,
+    club_id BIGINT NOT NULL,
+    title VARCHAR(120) NOT NULL,
+    body VARCHAR(1000) NOT NULL,
+    FOREIGN KEY (club_id) REFERENCES group_club(id)
+) ENGINE=InnoDB DEFAULT CHARACTER SET utf8mb4;
+
+CREATE TABLE IF NOT EXISTS group_club_event (
+    id BIGINT AUTO_INCREMENT PRIMARY KEY,
+    club_id BIGINT NOT NULL,
+    title VARCHAR(120) NOT NULL,
+    starts_at_utc DATETIME(3) NOT NULL,
+    venue VARCHAR(120) NOT NULL,
+    FOREIGN KEY (club_id) REFERENCES group_club(id)
+) ENGINE=InnoDB DEFAULT CHARACTER SET utf8mb4;
+
+CREATE TABLE IF NOT EXISTS group_club_attendance (
+    event_id BIGINT NOT NULL,
+    actor VARCHAR(191) COLLATE utf8mb4_bin NOT NULL,
+    PRIMARY KEY (event_id, actor),
+    FOREIGN KEY (event_id) REFERENCES group_club_event(id)
+) ENGINE=InnoDB DEFAULT CHARACTER SET utf8mb4;
+
+-- 운영 조건 및 신청·참가 조회 뷰
+
+CREATE TABLE IF NOT EXISTS group_club_profile (
+    club_id BIGINT PRIMARY KEY,
+    weekday_mask INT NOT NULL,
+    activity_period VARCHAR(16) NOT NULL,
+    monthly_fee INT,
+    join_terms VARCHAR(500) NOT NULL,
+    FOREIGN KEY (club_id) REFERENCES group_club(id)
+) ENGINE=InnoDB DEFAULT CHARACTER SET utf8mb4;
+
+CREATE TABLE IF NOT EXISTS group_club_event_rules (
+    event_id BIGINT PRIMARY KEY,
+    event_type VARCHAR(20) NOT NULL,
+    deadline_utc DATETIME(3) NOT NULL,
+    capacity INT NOT NULL,
+    fee INT NOT NULL,
+    cancelled BOOLEAN NOT NULL DEFAULT FALSE,
+    FOREIGN KEY (event_id) REFERENCES group_club_event(id)
+) ENGINE=InnoDB DEFAULT CHARACTER SET utf8mb4;
+
+CREATE TABLE IF NOT EXISTS group_recruitment_rules (
+    recruitment_id BIGINT PRIMARY KEY,
+    event_id BIGINT,
+    deadline_utc DATETIME(3) NOT NULL,
+    fee INT NOT NULL,
+    game_format VARCHAR(24) NOT NULL DEFAULT '',
+    court_status VARCHAR(16) NOT NULL DEFAULT '',
+    minimum_players INT,
+    lifecycle VARCHAR(16) NOT NULL DEFAULT 'ACTIVE',
+    INDEX (event_id, lifecycle),
+    FOREIGN KEY (event_id) REFERENCES group_club_event(id),
+    FOREIGN KEY (recruitment_id) REFERENCES group_recruitment(id)
+) ENGINE=InnoDB DEFAULT CHARACTER SET utf8mb4;
+
+CREATE TABLE IF NOT EXISTS group_membership_source (
+    member_id BIGINT PRIMARY KEY,
+    recruitment_id BIGINT NOT NULL,
+    INDEX (recruitment_id),
+    FOREIGN KEY (member_id) REFERENCES group_club_member(id),
+    FOREIGN KEY (recruitment_id) REFERENCES group_recruitment(id)
+) ENGINE=InnoDB DEFAULT CHARACTER SET utf8mb4;
+
+CREATE TABLE IF NOT EXISTS group_membership_past_application (
+    recruitment_id BIGINT NOT NULL,
+    member_id BIGINT NOT NULL,
+    status VARCHAR(16) NOT NULL,
+    PRIMARY KEY (recruitment_id, member_id),
+    FOREIGN KEY (recruitment_id) REFERENCES group_recruitment(id),
+    FOREIGN KEY (member_id) REFERENCES group_club_member(id)
+) ENGINE=InnoDB DEFAULT CHARACTER SET utf8mb4;
+
+CREATE OR REPLACE VIEW group_post_applicant AS
+    SELECT id, recruitment_id, actor, status FROM group_application
+    UNION ALL
+    SELECT m.id, s.recruitment_id, m.actor, IF(m.status = 'MEMBER', 'APPROVED', m.status)
+    FROM group_club_member m JOIN group_membership_source s ON s.member_id = m.id
+    UNION ALL
+    SELECT m.id, h.recruitment_id, m.actor, h.status
+    FROM group_membership_past_application h JOIN group_club_member m ON m.id = h.member_id
+    WHERE NOT EXISTS (SELECT 1 FROM group_membership_source s
+        WHERE s.member_id = h.member_id AND s.recruitment_id = h.recruitment_id);
+
+CREATE OR REPLACE VIEW group_event_participant AS
+    SELECT event_id, actor, FALSE AS guest FROM group_club_attendance
+    UNION ALL
+    SELECT r.event_id, a.actor, TRUE
+    FROM group_recruitment_rules r
+    JOIN group_application a ON a.recruitment_id = r.recruitment_id AND a.status = 'APPROVED'
+    WHERE r.event_id IS NOT NULL;
+
+-- 게시판·출석·관심·알림·회비
+
+CREATE TABLE IF NOT EXISTS group_club_post (
+    id BIGINT AUTO_INCREMENT PRIMARY KEY,
+    club_id BIGINT NOT NULL,
+    actor VARCHAR(191) COLLATE utf8mb4_bin NOT NULL,
+    category VARCHAR(12) NOT NULL,
+    title VARCHAR(120) NOT NULL,
+    body VARCHAR(3000) NOT NULL,
+    created_at DATETIME(3) NOT NULL,
+    edited_at DATETIME(3),
+    INDEX (club_id, id),
+    FOREIGN KEY (club_id) REFERENCES group_club(id)
+) ENGINE=InnoDB DEFAULT CHARACTER SET utf8mb4;
+
+CREATE TABLE IF NOT EXISTS group_club_comment (
+    id BIGINT AUTO_INCREMENT PRIMARY KEY,
+    post_id BIGINT NOT NULL,
+    actor VARCHAR(191) COLLATE utf8mb4_bin NOT NULL,
+    body VARCHAR(500) NOT NULL,
+    created_at DATETIME(3) NOT NULL,
+    FOREIGN KEY (post_id) REFERENCES group_club_post(id) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARACTER SET utf8mb4;
+
+CREATE TABLE IF NOT EXISTS group_event_checkin (
+    event_id BIGINT NOT NULL,
+    actor VARCHAR(191) COLLATE utf8mb4_bin NOT NULL,
+    attendance VARCHAR(10) NOT NULL,
+    PRIMARY KEY (event_id, actor),
+    FOREIGN KEY (event_id) REFERENCES group_club_event(id)
+) ENGINE=InnoDB DEFAULT CHARACTER SET utf8mb4;
+
+CREATE TABLE IF NOT EXISTS group_saved_club (
+    actor VARCHAR(191) COLLATE utf8mb4_bin NOT NULL,
+    club_id BIGINT NOT NULL,
+    PRIMARY KEY (actor, club_id),
+    FOREIGN KEY (club_id) REFERENCES group_club(id)
+) ENGINE=InnoDB DEFAULT CHARACTER SET utf8mb4;
+
+CREATE TABLE IF NOT EXISTS group_saved_recruitment (
+    actor VARCHAR(191) COLLATE utf8mb4_bin NOT NULL,
+    recruitment_id BIGINT NOT NULL,
+    PRIMARY KEY (actor, recruitment_id),
+    FOREIGN KEY (recruitment_id) REFERENCES group_recruitment(id)
+) ENGINE=InnoDB DEFAULT CHARACTER SET utf8mb4;
+
+CREATE TABLE IF NOT EXISTS group_inbox (
+    id BIGINT AUTO_INCREMENT PRIMARY KEY,
+    actor VARCHAR(191) COLLATE utf8mb4_bin NOT NULL,
+    kind VARCHAR(16) NOT NULL,
+    title VARCHAR(180) NOT NULL,
+    club_id BIGINT,
+    recruitment_id BIGINT,
+    reminder_key VARCHAR(96),
+    created_at DATETIME(3) NOT NULL,
+    read_at DATETIME(3),
+    UNIQUE (actor, reminder_key),
+    INDEX (actor, id),
+    FOREIGN KEY (club_id) REFERENCES group_club(id),
+    FOREIGN KEY (recruitment_id) REFERENCES group_recruitment(id)
+) ENGINE=InnoDB DEFAULT CHARACTER SET utf8mb4;
+
+CREATE TABLE IF NOT EXISTS group_fee_batch (
+    id BIGINT AUTO_INCREMENT PRIMARY KEY,
+    club_id BIGINT NOT NULL,
+    batch_key VARCHAR(24) NOT NULL,
+    event_id BIGINT,
+    title VARCHAR(180) NOT NULL,
+    due_on DATE NOT NULL,
+    UNIQUE (club_id, batch_key),
+    FOREIGN KEY (club_id) REFERENCES group_club(id),
+    FOREIGN KEY (event_id) REFERENCES group_club_event(id)
+) ENGINE=InnoDB DEFAULT CHARACTER SET utf8mb4;
+
+CREATE TABLE IF NOT EXISTS group_fee_line (
+    id BIGINT AUTO_INCREMENT PRIMARY KEY,
+    batch_id BIGINT NOT NULL,
+    actor VARCHAR(191) COLLATE utf8mb4_bin NOT NULL,
+    amount INT NOT NULL,
+    paid_at DATETIME(3),
+    UNIQUE (batch_id, actor),
+    INDEX (actor),
+    FOREIGN KEY (batch_id) REFERENCES group_fee_batch(id)
+) ENGINE=InnoDB DEFAULT CHARACTER SET utf8mb4;
+
+CREATE TABLE IF NOT EXISTS group_club_ledger (
+    id BIGINT AUTO_INCREMENT PRIMARY KEY,
+    club_id BIGINT NOT NULL,
+    direction VARCHAR(7) NOT NULL,
+    title VARCHAR(120) NOT NULL,
+    amount INT NOT NULL,
+    booked_on DATE NOT NULL,
+    request_key CHAR(32) NOT NULL,
+    UNIQUE (club_id, request_key),
+    INDEX (club_id, booked_on),
+    FOREIGN KEY (club_id) REFERENCES group_club(id)
+) ENGINE=InnoDB DEFAULT CHARACTER SET utf8mb4;
+
+-- 파트너 추천·교류전·리그
+
+CREATE TABLE IF NOT EXISTS group_partner_preference (
+    actor VARCHAR(191) COLLATE utf8mb4_bin PRIMARY KEY,
+    location_hint VARCHAR(120) NOT NULL,
+    game_format VARCHAR(24) NOT NULL,
+    activity_period VARCHAR(16) NOT NULL
+) ENGINE=InnoDB DEFAULT CHARACTER SET utf8mb4;
+
+CREATE TABLE IF NOT EXISTS group_competition (
+    id BIGINT AUTO_INCREMENT PRIMARY KEY,
+    host_club_id BIGINT NOT NULL,
+    title VARCHAR(120) NOT NULL,
+    kind VARCHAR(12) NOT NULL,
+    starts_at_utc DATETIME(3) NOT NULL,
+    venue VARCHAR(120) NOT NULL,
+    state VARCHAR(16) NOT NULL,
+    UNIQUE (host_club_id, title, starts_at_utc),
+    FOREIGN KEY (host_club_id) REFERENCES group_club(id)
+) ENGINE=InnoDB DEFAULT CHARACTER SET utf8mb4;
+
+CREATE TABLE IF NOT EXISTS group_competition_club (
+    competition_id BIGINT NOT NULL,
+    club_id BIGINT NOT NULL,
+    status VARCHAR(16) NOT NULL,
+    PRIMARY KEY (competition_id, club_id),
+    INDEX (club_id, competition_id),
+    FOREIGN KEY (competition_id) REFERENCES group_competition(id),
+    FOREIGN KEY (club_id) REFERENCES group_club(id)
+) ENGINE=InnoDB DEFAULT CHARACTER SET utf8mb4;
+
+CREATE TABLE IF NOT EXISTS group_competition_fixture (
+    id BIGINT AUTO_INCREMENT PRIMARY KEY,
+    competition_id BIGINT NOT NULL,
+    round_number INT NOT NULL,
+    first_club_id BIGINT NOT NULL,
+    second_club_id BIGINT NOT NULL,
+    first_score INT,
+    second_score INT,
+    UNIQUE (competition_id, first_club_id, second_club_id),
+    FOREIGN KEY (competition_id, first_club_id) REFERENCES group_competition_club(competition_id, club_id),
+    FOREIGN KEY (competition_id, second_club_id) REFERENCES group_competition_club(competition_id, club_id)
+) ENGINE=InnoDB DEFAULT CHARACTER SET utf8mb4;

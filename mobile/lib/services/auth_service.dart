@@ -24,11 +24,13 @@ class AuthService {
     required String pw,
   }) async {
     try {
-      final res = await sessionClient.post(
-        Uri.parse('$baseUrl/login'),
-        headers: {'Content-Type': 'application/json; charset=UTF-8'},
-        body: jsonEncode({'id': id.trim(), 'pw': pw.trim()}),
-      ).timeout(const Duration(seconds: 12));
+      final res = await sessionClient
+          .post(
+            Uri.parse('$baseUrl/login'),
+            headers: {'Content-Type': 'application/json; charset=UTF-8'},
+            body: jsonEncode({'id': id.trim(), 'pw': pw.trim()}),
+          )
+          .timeout(const Duration(seconds: 12));
       if (res.statusCode == 200) {
         final data = jsonDecode(utf8.decode(res.bodyBytes));
         if (data['success'] == true && data['user'] != null) {
@@ -91,6 +93,10 @@ class AuthService {
     required String provider,
   }) async {
     try {
+      // Do not let an earlier password-login session impersonate a social user.
+      if (!await logout()) {
+        return {'success': false, 'message': '기존 로그인 세션을 종료할 수 없습니다.'};
+      }
       final res = await http.post(
         Uri.parse('$baseUrl/social'),
         headers: {'Content-Type': 'application/json; charset=UTF-8'},
@@ -148,7 +154,20 @@ class AuthService {
     }
   }
 
-  static void logout() {
-    currentUser = null;
+  static Future<bool> logout() async {
+    try {
+      final res = await sessionClient
+          .post(Uri.parse('$baseUrl/logout'))
+          .timeout(const Duration(seconds: 12));
+      if (res.statusCode != 200 ||
+          jsonDecode(utf8.decode(res.bodyBytes))['success'] != true) {
+        return false;
+      }
+      currentUser = null;
+      return true;
+    } catch (e) {
+      debugPrint('로그아웃 오류: $e');
+      return false;
+    }
   }
 }

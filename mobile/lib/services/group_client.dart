@@ -3,19 +3,21 @@ import 'dart:convert';
 
 import 'package:http/http.dart' as http;
 
+import 'api_endpoint.dart';
+import 'session_client.dart'
+    if (dart.library.js_interop) 'session_client_web.dart';
+
 class GroupClient {
   const GroupClient({this.client, String? baseUrl, String? demoActor})
-    : baseUrl =
-          baseUrl ??
-          const String.fromEnvironment(
-            'RALLY_API_BASE_URL',
-            defaultValue: 'http://localhost:8080/rally-mvc/api',
-          ),
+    // Keep the public named argument while resolving the platform URL lazily.
+    // ignore: prefer_initializing_formals
+    : _baseUrl = baseUrl,
       demoActor =
           demoActor ?? const String.fromEnvironment('RALLY_GROUP_DEMO_ACTOR');
 
   final http.Client? client;
-  final String baseUrl;
+  final String? _baseUrl;
+  String get baseUrl => _baseUrl ?? rallyApi;
   final String demoActor;
 
   Future<T> request<T>(
@@ -26,7 +28,7 @@ class GroupClient {
     Map<String, String>? query,
     int expectedStatus = 200,
   }) async {
-    final session = client ?? http.Client();
+    final session = client ?? sessionClient;
     try {
       final base = Uri.parse(baseUrl);
       final request = http.Request(
@@ -52,7 +54,10 @@ class GroupClient {
           .then(http.Response.fromStream)
           .timeout(const Duration(seconds: 10));
       if (response.statusCode != expectedStatus) {
-        throw GroupRequestException(_errorMessage(response));
+        throw GroupRequestException(
+          _errorMessage(response),
+          statusCode: response.statusCode,
+        );
       }
       return parse(jsonDecode(utf8.decode(response.bodyBytes)));
     } on TimeoutException {
@@ -61,8 +66,6 @@ class GroupClient {
       throw const GroupRequestException('서버에 연결할 수 없습니다.');
     } on FormatException {
       throw const GroupRequestException('서버 응답을 읽을 수 없습니다.');
-    } finally {
-      if (client == null) session.close();
     }
   }
 
@@ -77,7 +80,7 @@ class GroupClient {
     }
     return switch (response.statusCode) {
       400 => '입력 내용을 확인해 주세요.',
-      401 => '로그인 또는 개발용 사용자 설정이 필요합니다.',
+      401 => '로그인 후 이용할 수 있습니다.',
       403 => '이 작업을 할 권한이 없습니다.',
       404 => '요청한 정보를 찾을 수 없습니다.',
       409 => '상태가 바뀌었습니다. 새로고침한 후 다시 시도해 주세요.',
@@ -99,6 +102,8 @@ class GroupClient {
 }
 
 class GroupRequestException implements Exception {
-  const GroupRequestException(this.message);
+  const GroupRequestException(this.message, {this.statusCode});
   final String message;
+  final int? statusCode;
+  bool get isAuthorizationFailure => statusCode == 401 || statusCode == 403;
 }

@@ -22,21 +22,27 @@ public class ClubBoardService {
     }
 
     public List<Entry> list(long clubId, String actor, Category category, Long before) {
-        return board.list(clubId, actor, clubs.requireMember(clubId, actor), category, before);
+        return transactions.execute(transaction -> {
+            clubs.lockClub(clubId);
+            return board.list(clubId, actor, clubs.requireMember(clubId, actor), category, before);
+        });
     }
 
     public Detail detail(long clubId, long postId, String actor) {
-        boolean owner = clubs.requireMember(clubId, actor);
-        return new Detail(post(clubId, postId, actor, owner), board.comments(postId, actor, owner));
-    }
-
-    public Detail save(long clubId, Long postId, String actor, Input input) {
-        if (input.category == null) throw invalid("게시판 종류를 선택해 주세요.");
-        input.title = text(input.title, "제목", 120, true);
-        input.body = text(input.body, "내용", 3000, true);
         return transactions.execute(transaction -> {
             clubs.lockClub(clubId);
             boolean owner = clubs.requireMember(clubId, actor);
+            return new Detail(post(clubId, postId, actor, owner), board.comments(postId, actor, owner));
+        });
+    }
+
+    public Detail save(long clubId, Long postId, String actor, Input input) {
+        return transactions.execute(transaction -> {
+            clubs.lockClub(clubId);
+            boolean owner = clubs.requireMember(clubId, actor);
+            if (input.category == null) throw invalid("게시판 종류를 선택해 주세요.");
+            input.title = text(input.title, "제목", 120, true);
+            input.body = text(input.body, "내용", 3000, true);
             if (postId == null) return detail(clubId, board.create(clubId, actor, input), actor);
             if (!post(clubId, postId, actor, owner).canEdit) throw forbidden("작성자만 수정할 수 있습니다.");
             board.edit(clubId, postId, input);

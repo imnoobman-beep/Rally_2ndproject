@@ -55,6 +55,7 @@ class _RecruitmentFormState extends State<RecruitmentForm> {
   late String _format = widget.post?.format ?? '',
       _courtStatus = widget.post?.courtStatus ?? '';
   bool _saving = false;
+  bool _denied = false;
   String? _error;
 
   bool get _guest => _type == RecruitmentType.guest;
@@ -92,7 +93,7 @@ class _RecruitmentFormState extends State<RecruitmentForm> {
   }
 
   Future<void> _submit() async {
-    if (_saving || !_key.currentState!.validate()) return;
+    if (_saving || _denied || !_key.currentState!.validate()) return;
     final startsAt = _member && !widget.textOnly ? _deadline : _startsAt;
     final deadline = _deadline ?? startsAt;
     if (startsAt == null ||
@@ -129,6 +130,7 @@ class _RecruitmentFormState extends State<RecruitmentForm> {
       if (mounted) {
         setState(() {
           _saving = false;
+          _denied = error.isAuthorizationFailure;
           _error = error.message;
         });
       }
@@ -307,7 +309,7 @@ class _RecruitmentFormState extends State<RecruitmentForm> {
                     ),
                   const SizedBox(height: 10),
                   FilledButton(
-                    onPressed: _saving ? null : _submit,
+                    onPressed: _saving || _denied ? null : _submit,
                     child: Text(_saving ? '저장 중…' : '저장'),
                   ),
                 ],

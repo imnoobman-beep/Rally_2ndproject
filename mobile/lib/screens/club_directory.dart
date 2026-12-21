@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart';
 import '../services/club_api.dart';
 import '../services/recruitment_api.dart';
 import 'club_detail.dart';
+import 'club_directory_card.dart';
 import 'club_editor.dart';
 import 'group_my_activity.dart';
 import 'group_widgets.dart';
@@ -62,8 +63,11 @@ class _ClubDirectoryState extends State<ClubDirectory> {
   Future<void> _open(int id) async {
     await Navigator.of(context).push<void>(
       MaterialPageRoute(
-        builder: (_) =>
-            ClubDetailScreen(id: id, recruitmentApi: widget.recruitmentApi),
+        builder: (_) => ClubDetailScreen(
+          id: id,
+          recruitmentApi: widget.recruitmentApi,
+          showPublicProfile: !widget.mine,
+        ),
       ),
     );
     if (mounted) _reload();
@@ -81,7 +85,11 @@ class _ClubDirectoryState extends State<ClubDirectory> {
         ),
       ),
     );
-    if (!mounted || saved != true) return;
+    if (!mounted) return;
+    if (saved != true) {
+      _reload();
+      return;
+    }
     if (created case final club?) await _open(club.id);
   }
 
@@ -98,24 +106,7 @@ class _ClubDirectoryState extends State<ClubDirectory> {
   Widget build(BuildContext context) => Column(
     crossAxisAlignment: CrossAxisAlignment.stretch,
     children: [
-      if (widget.mine)
-        Wrap(
-          alignment: WrapAlignment.end,
-          spacing: 8,
-          children: [
-            OutlinedButton.icon(
-              onPressed: _openMyActivity,
-              icon: const Icon(Icons.history),
-              label: const Text('내 모임 활동'),
-            ),
-            FilledButton.icon(
-              onPressed: _create,
-              icon: const Icon(Icons.add),
-              label: const Text('동호회 개설'),
-            ),
-          ],
-        )
-      else ...[
+      if (!widget.mine) ...[
         Row(
           children: [
             Expanded(
@@ -147,46 +138,65 @@ class _ClubDirectoryState extends State<ClubDirectory> {
       GroupLoad(
         future: _clubs,
         retry: _reload,
-        builder: (clubs) => clubs.isEmpty
-            ? GroupEmpty(
-                widget.mine ? '소속된 동호회가 없습니다.' : '조건에 맞는 동호회가 없습니다.',
-                icon: Icons.groups_outlined,
-              )
-            : Column(
+        builder: (clubs) => Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            clubs.isEmpty
+                ? GroupEmpty(
+                    widget.mine ? '소속된 동호회가 없습니다.' : '조건에 맞는 동호회가 없습니다.',
+                    icon: Icons.groups_outlined,
+                  )
+                : Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      if (!widget.mine || clubs.length > 1) ...[
+                        Text(
+                          widget.mine
+                              ? '소속 동호회 ${clubs.length}개'
+                              : '검색 결과 ${clubs.length}개',
+                          style: Theme.of(context).textTheme.labelLarge,
+                        ),
+                        const SizedBox(height: 10),
+                      ],
+                      for (final club in clubs)
+                        Padding(
+                          padding: const EdgeInsets.only(bottom: 12),
+                          child: widget.mine
+                              ? MyClubCard(
+                                  key: ValueKey('my-club-${club.id}'),
+                                  club: club,
+                                  onOpen: () => _open(club.id),
+                                )
+                              : DiscoveryClubCard(
+                                  key: ValueKey('discovery-club-${club.id}'),
+                                  club: club,
+                                  onOpen: () => _open(club.id),
+                                ),
+                        ),
+                    ],
+                  ),
+            if (widget.mine) ...[
+              const SizedBox(height: 8),
+              Wrap(
+                alignment: WrapAlignment.center,
+                spacing: 8,
+                runSpacing: 4,
                 children: [
-                  for (final club in clubs)
-                    Card(
-                      margin: const EdgeInsets.only(bottom: 10),
-                      child: ListTile(
-                        contentPadding: const EdgeInsets.symmetric(
-                          horizontal: 14,
-                          vertical: 6,
-                        ),
-                        leading: const CircleAvatar(
-                          child: Icon(Icons.groups_outlined),
-                        ),
-                        title: Text(
-                          club.name,
-                          style: const TextStyle(fontWeight: FontWeight.w700),
-                        ),
-                        subtitle: Text(
-                          [
-                            '${club.region} · ${club.venue}',
-                            '${club.schedule} · ${club.memberCount}명',
-                            if (widget.mine) club.membership.label,
-                            if (club.monthlyFee case final fee?)
-                              '월 회비 ${groupFee(fee)}',
-                            if (!widget.mine && club.recruiting) '회원 모집 중',
-                            if (club.nextEventAt case final next?)
-                              '다음 모임 ${groupDate(context, next)}',
-                          ].join('\n'),
-                        ),
-                        trailing: const Icon(Icons.chevron_right),
-                        onTap: () => _open(club.id),
-                      ),
-                    ),
+                  OutlinedButton.icon(
+                    onPressed: _openMyActivity,
+                    icon: const Icon(Icons.history),
+                    label: const Text('내 모임 활동'),
+                  ),
+                  OutlinedButton.icon(
+                    onPressed: _create,
+                    icon: const Icon(Icons.add),
+                    label: const Text('동호회 개설'),
+                  ),
                 ],
               ),
+            ],
+          ],
+        ),
       ),
     ],
   );

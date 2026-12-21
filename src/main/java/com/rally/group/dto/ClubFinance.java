@@ -29,8 +29,9 @@ public final class ClubFinance {
         public final String title, member, dueOn, paidAt;
         public final Long eventId;
         public final int amount;
+        public final boolean mine;
 
-        public Charge(long id, long batchId, String title, String member, String dueOn, String paidAt, Long eventId, int amount) {
+        public Charge(long id, long batchId, String title, String member, String dueOn, String paidAt, Long eventId, int amount, boolean mine) {
             this.id = id;
             this.batchId = batchId;
             this.title = title;
@@ -39,6 +40,7 @@ public final class ClubFinance {
             this.paidAt = paidAt;
             this.eventId = eventId;
             this.amount = amount;
+            this.mine = mine;
         }
     }
 

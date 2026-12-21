@@ -47,14 +47,17 @@ class _RecruitmentActivityScreenState extends State<RecruitmentActivityScreen> {
         });
       }
     } on GroupRequestException catch (error) {
-      if (mounted) setState(() => _error = error.message);
+      if (mounted) {
+        if (error.isAuthorizationFailure) _reload();
+        setState(() => _error = error.message);
+      }
     } finally {
       if (mounted) setState(() => _saving = false);
     }
   }
 
   Future<void> _edit(RecruitmentActivity activity) async {
-    final saved = await Navigator.of(context).push<Recruitment>(
+    await Navigator.of(context).push<Recruitment>(
       MaterialPageRoute(
         builder: (_) => RecruitmentForm(
           api: widget.api,
@@ -63,7 +66,7 @@ class _RecruitmentActivityScreenState extends State<RecruitmentActivityScreen> {
         ),
       ),
     );
-    if (mounted && saved != null) _reload();
+    if (mounted) _reload();
   }
 
   Future<void> _state(String status, String label, String detail) async {

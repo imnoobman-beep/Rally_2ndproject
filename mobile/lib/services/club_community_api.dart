@@ -82,6 +82,9 @@ class ClubCommunity {
 
   final bool signedIn;
   final ClubMembership membership;
+  bool get canManage => signedIn && membership == ClubMembership.owner;
+  bool get canEnter =>
+      canManage || (signedIn && membership == ClubMembership.member);
   final List<MemberRequest> requests;
   final List<ClubNotice> notices;
   final List<ClubEvent> events;

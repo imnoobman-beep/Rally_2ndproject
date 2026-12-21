@@ -33,7 +33,7 @@ public class ClubFinanceDao {
                     return new Charge(row.getLong("id"), row.getLong("batch_id"), row.getString("title"),
                             GroupActor.label(row.getString("actor")), row.getObject("due_on", LocalDate.class).toString(),
                             paidAt == null ? null : paidAt.toInstant(ZoneOffset.UTC).toString(),
-                            row.getObject("event_id", Long.class), row.getInt("amount"));
+                              row.getObject("event_id", Long.class), row.getInt("amount"), row.getString("actor").equals(actor));
                 }, clubId, manager, actor);
     }
 

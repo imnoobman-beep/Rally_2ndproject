@@ -67,7 +67,7 @@ public class GroupAlertDao {
 
     public List<Alert> inbox(String actor, Long before) {
         return jdbc.query("SELECT id, kind, title, club_id, recruitment_id, created_at, read_at IS NOT NULL AS is_read "
-                + "FROM group_inbox WHERE actor = ? AND (? IS NULL OR id < ?) ORDER BY id DESC LIMIT 30",
+                + "FROM group_inbox WHERE actor = ? AND kind <> 'COMPETITION' AND (? IS NULL OR id < ?) ORDER BY id DESC LIMIT 30",
                 (row, index) -> new Alert(row.getLong("id"), row.getString("kind"), row.getString("title"),
                         row.getObject("created_at", LocalDateTime.class).toInstant(ZoneOffset.UTC).toString(),
                         row.getObject("club_id", Long.class), row.getObject("recruitment_id", Long.class),

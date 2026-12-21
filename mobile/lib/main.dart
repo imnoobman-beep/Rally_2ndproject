@@ -288,12 +288,19 @@ class _RallyScreenState extends State<RallyScreen>
           IconButton(
             tooltip: widget.guest ? '로그인 화면으로 돌아가기' : '로그아웃',
             icon: const Icon(Icons.logout),
-            onPressed: () {
+            onPressed: () async {
               if (widget.guest) {
                 Navigator.pop(context);
                 return;
               }
-              AuthService.logout();
+              final success = await AuthService.logout();
+              if (!context.mounted) return;
+              if (!success) {
+                ScaffoldMessenger.of(context).showSnackBar(
+                  const SnackBar(content: Text('로그아웃에 실패했습니다. 다시 시도해 주세요.')),
+                );
+                return;
+              }
               Navigator.pushReplacement(
                 context,
                 MaterialPageRoute(
@@ -328,7 +335,7 @@ class _RallyScreenState extends State<RallyScreen>
                     MediaQuery.paddingOf(context).bottom + 24,
                   ),
                   children: [
-                    if (pageIndex != 0)
+                    if (pageIndex != 0 && pageIndex != 3)
                       Text(
                         labels[pageIndex],
                         style: const TextStyle(
@@ -337,7 +344,8 @@ class _RallyScreenState extends State<RallyScreen>
                           fontWeight: FontWeight.w900,
                         ),
                       ),
-                    if (pageIndex != 0) const SizedBox(height: 14),
+                    if (pageIndex != 0 && pageIndex != 3)
+                      const SizedBox(height: 14),
                     ...content(pageIndex),
                   ],
                 ),
