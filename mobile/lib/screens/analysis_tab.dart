@@ -192,8 +192,17 @@ class _AnalysisTabState extends State<AnalysisTab> {
 
       if (!mounted) return;
 
+      final status = RegExp(r'HTTP (\d{3})|\((401|413)\)')
+          .firstMatch(e.toString());
+      final code = status?.group(1) ?? status?.group(2);
+      final message = switch (code) {
+        '401' => '로그인 세션이 만료되었습니다. 다시 로그인해 주세요.',
+        '413' => '영상 파일이 서버의 업로드 용량 제한을 초과했습니다.',
+        null => '영상 업로드에 실패했습니다. 서버 연결을 확인해 주세요.',
+        _ => '영상 업로드에 실패했습니다. (HTTP $code)',
+      };
       ScaffoldMessenger.of(context)
-          .showSnackBar(const SnackBar(content: Text('영상 업로드에 실패했습니다.')));
+          .showSnackBar(SnackBar(content: Text(message)));
     } finally {
       if (mounted) {
         setState(() {
