@@ -47,6 +47,15 @@ public class MemberController {
         return value != null ? value.trim() : "";
     }
 
+    // Android OAuth client and backend audience must be from the same Google project.
+    // This is a public web client identifier, not a client secret.
+    private String googleAndroidWebClientId() {
+        String configured = readKey("GOOGLE_ANDROID_WEB_CLIENT_ID");
+        return configured.isBlank()
+                ? "854054133626-8ll2sn21afrr9g3d4gch1hrcanvsrk05.apps.googleusercontent.com"
+                : configured;
+    }
+
     // 0. 소셜 로그인 키 조회 (GET /api/members/oauth/keys)
     @GetMapping("/oauth/keys")
     public Map<String, String> oauthKeys() {
@@ -54,6 +63,7 @@ public class MemberController {
         keys.put("kakao", readKey("KAKAO_LOGIN_ID"));
         keys.put("naver", readKey("NAVER_LOGIN_ID"));
         keys.put("google", readKey("GOOGLE_LOGIN_ID"));
+        keys.put("googleAndroid", googleAndroidWebClientId());
         return keys;
     }
 
@@ -164,7 +174,7 @@ public class MemberController {
             HttpServletRequest request) {
         try {
             return verifiedSocial(socialTokenVerifier.verifyGoogle(params.get("idToken"),
-                    readKey("GOOGLE_LOGIN_ID")), "GOOGLE", request);
+                    googleAndroidWebClientId()), "GOOGLE", request);
         } catch (RestClientException | IllegalArgumentException e) {
             return Map.of("success", false, "message", "구글 인증을 확인하지 못했습니다. 구글 클라이언트 ID를 확인해 주세요.");
         }

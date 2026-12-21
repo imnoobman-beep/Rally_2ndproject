@@ -84,8 +84,8 @@ Future<void> _loginOther(
   try {
     final keys = await AuthService.oauthKeys();
     if (provider == 'GOOGLE') {
-      final client = keys['google'] ?? '';
-      if (client.isEmpty) throw StateError('GOOGLE_LOGIN_ID');
+      final client = keys['googleAndroid'] ?? '';
+      if (client.isEmpty) throw StateError('GOOGLE_ANDROID_WEB_CLIENT_ID');
       if (_googleClient != client) {
         await GoogleSignIn.instance.initialize(serverClientId: client);
         _googleClient = client;
