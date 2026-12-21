@@ -12,13 +12,20 @@ import 'screens/splash_screen.dart';
 import 'screens/admin_member_screen.dart';
 import 'screens/mypage_tab.dart' show MyPageTab;
 import 'services/auth_service.dart';
+import 'services/social_login.dart'
+    if (dart.library.js_interop) 'services/social_login_web.dart';
+import 'package:flutter/widgets.dart' show WidgetsFlutterBinding;
 
 const forest = Color(0xff123e2c);
 const lime = Color(0xffd5f347);
 const cream = Color(0xfffff9ec);
 const sand = Color(0xfff1ead7);
 
-void main() => runApp(const MyApp());
+Future<void> main() async {
+  WidgetsFlutterBinding.ensureInitialized();
+  await initializeSocialLogin();
+  runApp(const MyApp());
+}
 
 class MyApp extends StatelessWidget {
   const MyApp({super.key});

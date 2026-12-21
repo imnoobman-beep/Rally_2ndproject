@@ -30,7 +30,7 @@ class _SaveGuestRecordState extends State<SaveGuestRecord> {
         content: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            const Text('원본 영상은 저장하지 않아요. 이 기기의 다른 게스트도 기록을 볼 수 있어요.'),
+            const Text('원본 영상은 저장하지 않아요. 이 기기의 다른 사용자(회원·게스트)도 기록을 볼 수 있어요.'),
             TextField(
               decoration: const InputDecoration(labelText: '경기 이름 (선택)'),
               maxLength: 24,
@@ -215,7 +215,7 @@ class _GuestHistoryState extends State<GuestHistory> {
           }
           return Column(
             children: [
-              const Text('이 기기의 게스트가 함께 보는 기록이에요.'),
+              const Text('이 기기의 회원과 게스트가 함께 보는 기록이에요.'),
               for (final k in keys.take(limit)) tile(box, k),
               if (keys.length > limit)
                 TextButton(

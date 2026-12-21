@@ -1,6 +1,5 @@
 import 'dart:convert';
 
-import 'package:http/http.dart' as http;
 import 'package:material_ui/material_ui.dart';
 
 import '../services/home_platform.dart'
@@ -8,6 +7,7 @@ import '../services/home_platform.dart'
     as platform;
 
 import '../services/auth_service.dart';
+import '../widgets/home_news.dart';
 
 class HomeTab extends StatefulWidget {
   final bool guest;
@@ -20,7 +20,6 @@ class HomeTab extends StatefulWidget {
 class _HomeTabState extends State<HomeTab> {
   static const forest = Color(0xff123e2c);
   int index = 0;
-  late Future<List<dynamic>> news = fetchNews();
   late final String storageKey = widget.guest
       ? 'rally.guest.attendance'
       : 'rally.attendance.${AuthService.currentId}';
@@ -32,32 +31,6 @@ class _HomeTabState extends State<HomeTab> {
   Future<void> readAttendance() async {
     final raw = await platform.readDays(storageKey);
     if (raw != null) checked.addAll((jsonDecode(raw) as List).cast<String>());
-  }
-
-  Future<void> openArticle(String? url) async {
-    final uri = Uri.tryParse(url ?? '');
-    try {
-      if (uri != null &&
-          ['https', 'http'].contains(uri.scheme) &&
-          uri.host.isNotEmpty &&
-          await platform.openArticle(uri)) {
-        return;
-      }
-    } catch (_) {
-      // The device may not have a browser.
-    }
-    if (mounted) {
-      ScaffoldMessenger.of(context)
-          .showSnackBar(const SnackBar(content: Text('기사 링크를 열 수 없어요.')));
-    }
-  }
-
-  Future<List<dynamic>> fetchNews() async {
-    final response = await http
-        .get(Uri.parse('http://localhost:8080/rally-mvc/api/news'))
-        .timeout(const Duration(seconds: 12));
-    if (response.statusCode != 200) throw Exception('news');
-    return jsonDecode(utf8.decode(response.bodyBytes)) as List;
   }
 
   String dayKey(DateTime d) => d.toIso8601String().split('T').first;
@@ -235,57 +208,8 @@ class _HomeTabState extends State<HomeTab> {
             return calendar();
           },
         )
-      else if (index == 0 && widget.guest)
-        const Text('로그인하면 최근 배드민턴 소식을 볼 수 있어요.')
-      else if (index == 0) ...[
-        Row(
-          children: [
-            const Expanded(
-              child: Text(
-                '최근 배드민턴 소식',
-                style: TextStyle(
-                  color: forest,
-                  fontSize: 21,
-                  fontWeight: FontWeight.w800,
-                ),
-              ),
-            ),
-            IconButton(
-              tooltip: '새로고침',
-              onPressed: () => setState(() => news = fetchNews()),
-              icon: const Icon(Icons.refresh),
-            ),
-          ],
-        ),
-        FutureBuilder<List<dynamic>>(
-          future: news,
-          builder: (_, snapshot) {
-            if (snapshot.connectionState != ConnectionState.done) {
-              return const LinearProgressIndicator();
-            }
-            if (snapshot.hasError) {
-              return const Text('소식을 불러오지 못했어요. 새로고침해 주세요.');
-            }
-            final items = snapshot.data ?? [];
-            if (items.isEmpty) return const Text('새로 올라온 기사가 없습니다.');
-            return Column(
-              children: [
-                for (final item in items)
-                  ListTile(
-                    contentPadding: const EdgeInsets.symmetric(vertical: 7),
-                    title: Text(
-                      item['title'],
-                      style: const TextStyle(fontWeight: FontWeight.w600),
-                    ),
-                    subtitle: Text("${item['source']} · ${item['date']}"),
-                    trailing: const Icon(Icons.north_east, size: 18),
-                    onTap: () => openArticle(item['url']),
-                  ),
-              ],
-            );
-          },
-        ),
-      ],
+      else if (index == 0)
+        const HomeNews(),
       const SizedBox(height: 76),
     ],
   );
