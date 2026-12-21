@@ -81,35 +81,60 @@ Future<void> _loginOther(
   String provider,
   void Function(Map<String, dynamic>) result,
 ) async {
+  final label = provider == 'GOOGLE' ? '구글' : '네이버';
+  var stage = '서버 로그인 설정 조회';
   try {
     final keys = await AuthService.oauthKeys();
     if (provider == 'GOOGLE') {
       final client = keys['googleAndroid'] ?? '';
-      if (client.isEmpty) throw StateError('GOOGLE_ANDROID_WEB_CLIENT_ID');
+      if (client.isEmpty) {
+        result({'success': false, 'message': '구글 Android 설정이 서버에 없습니다. 최신 Spring 코드를 배포해 주세요.'});
+        return;
+      }
+      stage = '구글 SDK 초기화';
       if (_googleClient != client) {
-        await GoogleSignIn.instance.initialize(serverClientId: client);
+        await GoogleSignIn.instance.initialize(serverClientId: client)
+            .timeout(const Duration(seconds: 20));
         _googleClient = client;
       }
-      final account = await GoogleSignIn.instance.authenticate();
+      stage = '구글 계정 인증';
+      final account = await GoogleSignIn.instance.authenticate()
+          .timeout(const Duration(minutes: 2));
       final token = account.authentication.idToken;
-      if (token == null || token.isEmpty) throw StateError('ID token');
+      if (token == null || token.isEmpty) {
+        result({'success': false, 'message': '구글 ID 토큰을 발급받지 못했습니다.'});
+        return;
+      }
       result(await AuthService.loginWithProviderToken('google', {'idToken': token}));
     } else {
       final client = keys['naver'] ?? '';
-      if (client.isEmpty) throw StateError('NAVER_LOGIN_ID');
+      if (client.isEmpty) {
+        result({'success': false, 'message': '서버의 NAVER_LOGIN_ID 설정이 비어 있습니다.'});
+        return;
+      }
+      stage = '네이버 SDK 인증';
       final tokens = await _naverChannel.invokeMapMethod<String, String>(
         'login', {'clientId': client},
-      );
+      ).timeout(const Duration(seconds: 125));
       if (tokens == null || (tokens['idToken'] ?? '').isEmpty) {
-        throw StateError('ID token');
+        result({'success': false, 'message': '네이버 ID 토큰을 발급받지 못했습니다.'});
+        return;
       }
       result(await AuthService.loginWithProviderToken('naver', tokens));
     }
-  } catch (_) {
-    final label = provider == 'GOOGLE' ? '구글' : '네이버';
+  } on GoogleSignInException catch (error) {
+    final code = error.code.name;
     result({
       'success': false,
-      'message': '$label 로그인에 실패했습니다. 서버 주소, Android 앱 등록 및 계정 권한을 확인해 주세요.',
+      'message': '$stage 실패 ($code). 구글 클라이언트 ID, APK 서명 및 기기 계정을 확인해 주세요.',
     });
+  } on PlatformException catch (error) {
+    final code = RegExp(r'^[A-Za-z0-9_-]{1,60}$').hasMatch(error.code)
+        ? error.code : 'UNKNOWN';
+    result({'success': false, 'message': '$stage 실패 ($code).'});
+  } on TimeoutException {
+    result({'success': false, 'message': '$stage 시간 초과. 다시 시도해 주세요.'});
+  } catch (_) {
+    result({'success': false, 'message': '$label 로그인 실패 ($stage).'});
   }
 }
