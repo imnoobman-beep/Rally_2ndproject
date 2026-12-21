@@ -63,6 +63,8 @@ android {
     }
     buildTypes {
         release {
+            // ONNX Runtime uses JNI class/member lookups that must survive R8.
+            proguardFiles("proguard-rules.pro")
             signingConfig = if (localDemoSigning) signingConfigs.getByName("debug")
                 else signingConfigs.findByName("team")
         }
