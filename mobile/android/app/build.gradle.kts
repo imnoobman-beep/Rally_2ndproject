@@ -1,3 +1,5 @@
+import java.security.MessageDigest
+
 plugins {
     id("com.android.application")
     // The Flutter Gradle Plugin must be applied after the Android and Kotlin Gradle plugins.
@@ -71,3 +73,22 @@ dependencies {
 flutter {
     source = "../.."
 }
+
+// Update these digests only when intentionally replacing the validated model files.
+val poseDigests = mapOf(
+    "pose_lite.onnx" to "19e393280641b5d21b5eb9e3b09efa080a3b3879881fc71cb587ade51bce695e",
+    "pose.onnx" to "d915658e4394251b8846d8ba6bcfcb267e3dfc002cf6bf4cac65258dc28ddcf6"
+)
+val verifyPoseModels by tasks.registering {
+    val assetsDir = layout.projectDirectory.dir("src/main/assets")
+    inputs.files(poseDigests.keys.map { assetsDir.file(it) })
+    doLast {
+        poseDigests.forEach { (name, expected) ->
+            val bytes = assetsDir.file(name).asFile.readBytes()
+            val actual = MessageDigest.getInstance("SHA-256")
+                .digest(bytes).joinToString("") { "%02x".format(it) }
+            check(actual == expected) { "Invalid ONNX asset: $name. Restore the original binary before building." }
+        }
+    }
+}
+tasks.named("preBuild") { dependsOn(verifyPoseModels) }

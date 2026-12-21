@@ -154,6 +154,7 @@ class _ReplayState extends State<_Replay> {
   VideoPlayerController? player;
   bool busy = false;
   bool seeking = false;
+  bool showFlight = true;
   String? error;
   int ms = 0;
   int? drag;
@@ -257,8 +258,44 @@ class _ReplayState extends State<_Replay> {
         painter: _MapPainter(frames, index, widget.tracker.nearOnly),
       ),
     );
+    final flight = widget.tracker.shuttle;
     final controls = Column(
       children: [
+        if (c != null && flight.points.isNotEmpty)
+          Wrap(
+            crossAxisAlignment: WrapCrossAlignment.center,
+            children: [
+              FilterChip(
+                label: Text(
+                  flight.courtFiltered ? '선택 코트 셔틀콕 추정' : '셔틀콕 추정 · 코트 미구분',
+                ),
+                selected: showFlight,
+                onSelected: (v) => setState(() => showFlight = v),
+              ),
+              TextButton(
+                onPressed: !enabled
+                    ? null
+                    : () async {
+                        final starts = flight.points.where((p) => p.start);
+                        final next = starts.firstWhere(
+                          (p) => p.ms > t + 100,
+                          orElse: () => starts.first,
+                        );
+                        await c.pause();
+                        if (!mounted) return;
+                        setState(() => showFlight = true);
+                        await seek(next.ms + 90);
+                      },
+                child: const Text('다음 궤적 보기'),
+              ),
+            ],
+          )
+        else if (c != null)
+          Text(
+            flight.sampled
+                ? '확실하게 이어지는 셔틀콕 후보를 찾지 못했어요.'
+                : '이 기록에는 셔틀콕 정보가 없어요. 이전 기록이거나 지원하지 않는 영상 형식일 수 있어요.',
+          ),
         Slider(
           value: t.toDouble(),
           max: end.toDouble(),
@@ -341,7 +378,12 @@ class _ReplayState extends State<_Replay> {
                   child: Center(
                     child: AspectRatio(
                       aspectRatio: c.value.aspectRatio,
-                      child: VideoPlayer(c),
+                      child: CustomPaint(
+                        foregroundPainter: showFlight
+                            ? _FlightPainter(flight.trail(t))
+                            : null,
+                        child: VideoPlayer(c),
+                      ),
                     ),
                   ),
                 ),
@@ -376,4 +418,39 @@ class _ReplayState extends State<_Replay> {
       ],
     );
   }
+}
+
+class _FlightPainter extends CustomPainter {
+  final List<Offset> trail;
+  _FlightPainter(this.trail);
+  @override
+  void paint(Canvas canvas, Size size) {
+    if (trail.isEmpty) return;
+    canvas.save();
+    canvas.clipRect(Offset.zero & size);
+    final pts = [
+      for (final p in trail) Offset(p.dx * size.width, p.dy * size.height),
+    ];
+    final line = Paint()
+      ..strokeCap = StrokeCap.round
+      ..strokeWidth = 2;
+    for (int i = 1; i < pts.length; i++) {
+      line.color = Colors.yellow.withAlpha(
+        (230 * (1 - i / pts.length)).round(),
+      );
+      canvas.drawLine(pts[i - 1], pts[i], line);
+    }
+    line.style = PaintingStyle.stroke;
+    line.color = Colors.black87;
+    line.strokeWidth = 4;
+    canvas.drawCircle(pts.first, 7, line);
+    line.color = Colors.yellow;
+    line.strokeWidth = 2;
+    canvas.drawCircle(pts.first, 7, line);
+    canvas.restore();
+  }
+
+  @override
+  bool shouldRepaint(_FlightPainter old) =>
+      trail.isNotEmpty || old.trail.isNotEmpty;
 }

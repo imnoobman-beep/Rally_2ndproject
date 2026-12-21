@@ -77,13 +77,23 @@ class GuestRecords {
       if (tracker.nearOnly) 'near' else if (video) 'full',
       if (video) 'video',
     ]);
-    final payload = jsonEncode([
+    final rows = [
       stepMs,
-      for (final frame in tracker.frames)
+      for (final (index, frame) in tracker.frames.indexed)
         [
-          for (final e in frame.entries) [e.key, e.value.dx, e.value.dy],
+          for (final e in frame.entries)
+            [e.key, e.value.dx, e.value.dy, ?tracker.poses[index]?[e.key]],
         ],
-    ]);
+    ];
+    final payload = jsonEncode(
+      tracker.shuttle.sampled
+          ? {
+              'frames': rows,
+              'shuttle': tracker.shuttle.encode(),
+              'courtFiltered': tracker.shuttle.courtFiltered,
+            }
+          : rows,
+    );
     await box.put(key, payload);
     return key;
   }
@@ -92,7 +102,8 @@ class GuestRecords {
     final meta = jsonDecode(key) as List;
     final raw = await box.get(key);
     if (raw == null) throw const FormatException();
-    final rows = jsonDecode(raw) as List;
+    final decoded = jsonDecode(raw);
+    final rows = (decoded is Map ? decoded['frames'] : decoded) as List;
     if (rows.first != stepMs || rows.length < 2 || ![1, 2].contains(meta[1])) {
       throw const FormatException();
     }
@@ -100,6 +111,10 @@ class GuestRecords {
       meta[1],
       nearOnly: meta.length > 4 && meta[4] == 'near',
     );
+    if (decoded is Map && decoded['shuttle'] is List) {
+      tracker.shuttle.add(decoded['shuttle']);
+      tracker.shuttle.courtFiltered = decoded['courtFiltered'] == true;
+    }
     for (final row in rows.skip(1)) {
       final frame = <int, Offset>{};
       for (final point in row as List) {
@@ -112,6 +127,12 @@ class GuestRecords {
           throw const FormatException();
         }
         frame[id] = p;
+        if (point.length > 3 && point[3] is List && point[3].length == 3) {
+          (tracker.poses[tracker.frames.length] ??= {})[id] = [
+            for (final v in point[3])
+              v is num && v.isFinite ? v.toDouble() : null,
+          ];
+        }
       }
       tracker.frames.add(frame);
     }
