@@ -148,7 +148,14 @@ class AuthService {
     }
   }
 
-  static void logout() {
+  static Future<void> logout() async {
     currentUser = null;
+    try {
+      await sessionClient
+          .post(Uri.parse('$baseUrl/logout'))
+          .timeout(const Duration(seconds: 12));
+    } catch (e) {
+      debugPrint('로그아웃 서버 연결 오류: $e');
+    }
   }
 }
