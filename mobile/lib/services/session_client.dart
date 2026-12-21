@@ -30,7 +30,10 @@ class RallySessionClient extends http.BaseClient {
     request.followRedirects = false;
     final login = request.method == 'POST' &&
         (request.url.path == '${_apiBase.path}/members/login' ||
-            request.url.path == '${_apiBase.path}/members/social/kakao');
+            request.url.path == '${_apiBase.path}/members/social' ||
+            request.url.path == '${_apiBase.path}/members/social/kakao' ||
+            request.url.path == '${_apiBase.path}/members/social/naver' ||
+            request.url.path == '${_apiBase.path}/members/social/google');
     final logout = request.method == 'POST' &&
         request.url.path == '${_apiBase.path}/members/logout';
 

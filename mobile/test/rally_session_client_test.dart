@@ -24,6 +24,31 @@ void main() {
     expect((await client.get(Uri.parse('$base/analyses'))).statusCode, 200);
   });
 
+  for (final provider in ['naver', 'google']) {
+    test('$provider token login replaces the previous session', () async {
+      final inner = MockClient((request) async {
+        if (request.url.path.endsWith('/members/login')) {
+          return http.Response('{"success":true}', 200, headers: {
+            'set-cookie': 'JSESSIONID=old-session; HttpOnly',
+          });
+        }
+        if (request.url.path.endsWith('/members/social/$provider')) {
+          expect(request.headers['cookie'], 'JSESSIONID=old-session');
+          return http.Response('{"success":true}', 200, headers: {
+            'set-cookie': 'JSESSIONID=$provider-session; HttpOnly',
+          });
+        }
+        expect(request.headers['cookie'], 'JSESSIONID=$provider-session');
+        return http.Response('[]', 200);
+      });
+      final client = RallySessionClient(inner: inner, apiBase: base);
+      addTearDown(client.close);
+      await client.post(Uri.parse('$base/members/login'));
+      await client.post(Uri.parse('$base/members/social/$provider'));
+      expect((await client.get(Uri.parse('$base/analyses'))).statusCode, 200);
+    });
+  }
+
   test('login session is reused for multipart upload and cleared on logout',
       () async {
     var uploads = 0;

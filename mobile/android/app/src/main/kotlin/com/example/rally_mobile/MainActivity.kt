@@ -29,6 +29,7 @@ class MainActivity : FlutterActivity() {
     private var coach: LocalCoach? = null
     override fun configureFlutterEngine(engine: FlutterEngine) {
         super.configureFlutterEngine(engine)
+        NaverLoginBridge(this, engine.dartExecutor.binaryMessenger)
         coach = LocalCoach(applicationContext,engine.dartExecutor.binaryMessenger)
         MethodChannel(engine.dartExecutor.binaryMessenger, "rally/background").setMethodCallHandler { call, result ->
             val service = Intent(this, AnalysisService::class.java)

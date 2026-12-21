@@ -106,6 +106,36 @@ class AuthService {
     }
   }
 
+  static Future<Map<String, String>> oauthKeys() async {
+    final response = await sessionClient.get(Uri.parse('$baseUrl/oauth/keys'))
+        .timeout(const Duration(seconds: 12));
+    if (response.statusCode != 200) throw StateError('OAuth configuration');
+    final data = jsonDecode(utf8.decode(response.bodyBytes)) as Map;
+    return data.map((key, value) => MapEntry(key.toString(), value.toString()));
+  }
+
+  static Future<AuthResult> loginWithProviderToken(
+    String provider, Map<String, String> tokens,
+  ) async {
+    try {
+      final response = await sessionClient.post(
+        Uri.parse('$baseUrl/social/$provider'),
+        headers: {'Content-Type': 'application/json; charset=UTF-8'},
+        body: jsonEncode(tokens),
+      ).timeout(const Duration(seconds: 25));
+      if (response.statusCode == 200) {
+        final data = Map<String, dynamic>.from(jsonDecode(utf8.decode(response.bodyBytes)));
+        if (data['success'] == true && data['user'] != null) {
+          currentUser = Map<String, dynamic>.from(data['user']);
+        }
+        return data;
+      }
+      return {'success': false, 'message': '인증 서버 응답 오류 (${response.statusCode})'};
+    } catch (_) {
+      return {'success': false, 'message': '인증 서버 연결에 실패했습니다.'};
+    }
+  }
+
   static Future<AuthResult> socialLogin({
     required String id,
     required String name,
@@ -113,12 +143,11 @@ class AuthService {
   }) async {
     if (provider == 'KAKAO_TOKEN') return loginWithKakaoToken(id);
     try {
-      final res = await http.post(
+      final res = await sessionClient.post(
         Uri.parse('$baseUrl/social'),
         headers: {'Content-Type': 'application/json; charset=UTF-8'},
         body: jsonEncode({
-          'id': id.trim(),
-          'name': name.trim(),
+          'accessToken': id.trim(),
           'provider': provider.trim(),
         }),
       );

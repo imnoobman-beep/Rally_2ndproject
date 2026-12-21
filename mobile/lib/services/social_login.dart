@@ -3,11 +3,14 @@ import 'dart:async';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:kakao_flutter_sdk_user/kakao_flutter_sdk_user.dart';
+import 'package:google_sign_in/google_sign_in.dart';
 
 import 'auth_service.dart';
 
 const _nativeKey = String.fromEnvironment('RALLY_KAKAO_NATIVE_KEY');
 bool _ready = false;
+String? _googleClient;
+const _naverChannel = MethodChannel('rally/naver_login');
 
 /// This function is Android-only; the web keeps its separate implementation.
 Future<void> initializeSocialLogin() async {
@@ -29,13 +32,15 @@ bool startSocialLogin(
   void Function()? onNativeStart,
   void Function(Map<String, dynamic>)? onNativeResult,
 }) {
-  if (provider != 'KAKAO' ||
+  if (!['KAKAO', 'NAVER', 'GOOGLE'].contains(provider) ||
       defaultTargetPlatform != TargetPlatform.android ||
       onNativeResult == null) {
     return false;
   }
   onNativeStart?.call();
-  unawaited(_login(onNativeResult));
+  unawaited(provider == 'KAKAO'
+      ? _login(onNativeResult)
+      : _loginOther(provider, onNativeResult));
   return true;
 }
 
@@ -69,5 +74,42 @@ Future<void> _login(void Function(Map<String, dynamic>) result) async {
   } catch (_) {
     // Never log OAuth tokens or account information.
     result({'success': false, 'message': '카카오 인증에 실패했습니다. Android 등록 및 키 해시를 확인해 주세요.'});
+  }
+}
+
+Future<void> _loginOther(
+  String provider,
+  void Function(Map<String, dynamic>) result,
+) async {
+  try {
+    final keys = await AuthService.oauthKeys();
+    if (provider == 'GOOGLE') {
+      final client = keys['google'] ?? '';
+      if (client.isEmpty) throw StateError('GOOGLE_LOGIN_ID');
+      if (_googleClient != client) {
+        await GoogleSignIn.instance.initialize(serverClientId: client);
+        _googleClient = client;
+      }
+      final account = await GoogleSignIn.instance.authenticate();
+      final token = account.authentication.idToken;
+      if (token == null || token.isEmpty) throw StateError('ID token');
+      result(await AuthService.loginWithProviderToken('google', {'idToken': token}));
+    } else {
+      final client = keys['naver'] ?? '';
+      if (client.isEmpty) throw StateError('NAVER_LOGIN_ID');
+      final tokens = await _naverChannel.invokeMapMethod<String, String>(
+        'login', {'clientId': client},
+      );
+      if (tokens == null || (tokens['idToken'] ?? '').isEmpty) {
+        throw StateError('ID token');
+      }
+      result(await AuthService.loginWithProviderToken('naver', tokens));
+    }
+  } catch (_) {
+    final label = provider == 'GOOGLE' ? '구글' : '네이버';
+    result({
+      'success': false,
+      'message': '$label 로그인에 실패했습니다. 서버 주소, Android 앱 등록 및 계정 권한을 확인해 주세요.',
+    });
   }
 }

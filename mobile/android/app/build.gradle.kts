@@ -80,6 +80,7 @@ kotlin {
 
 dependencies {
     implementation("com.microsoft.onnxruntime:onnxruntime-android:1.20.0")
+    implementation("com.navercorp.nid:oauth:6.0.0")
 }
 
 flutter {

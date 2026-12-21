@@ -69,7 +69,7 @@ class _LoginScreenState extends State<LoginScreen> {
           _goHome();
         } else {
           ScaffoldMessenger.of(context).showSnackBar(
-            SnackBar(content: Text(res['message'] ?? '카카오 로그인 실패')),
+            SnackBar(content: Text(res['message'] ?? '소셜 로그인 실패')),
           );
         }
       },

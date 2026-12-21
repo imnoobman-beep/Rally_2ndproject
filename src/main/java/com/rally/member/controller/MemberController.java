@@ -21,6 +21,7 @@ import org.springframework.web.bind.annotation.RestController;
 import com.rally.member.dto.MemberDto;
 import com.rally.member.service.MemberService;
 import com.rally.member.service.KakaoLoginVerifier;
+import com.rally.member.service.SocialTokenVerifier;
 import org.springframework.web.client.RestClientException;
 import java.util.Locale;
 
@@ -34,6 +35,9 @@ public class MemberController {
 
     @Autowired
     private KakaoLoginVerifier kakaoLoginVerifier;
+
+    @Autowired
+    private SocialTokenVerifier socialTokenVerifier;
     
     private String readKey(String name) {
         String value = System.getenv(name);
@@ -122,8 +126,8 @@ public class MemberController {
     public Map<String, Object> join(@RequestBody MemberDto dto) {
         Map<String, Object> res = new HashMap<>();
         if (dto.getId() != null &&
-                dto.getId().trim().toLowerCase(Locale.ROOT).startsWith("kakao_")) {
-            return Map.of("success", false, "message", "카카오 전용 ID는 사용할 수 없습니다.");
+                dto.getId().trim().toLowerCase(Locale.ROOT).matches("^(kakao_|naver_|google_).*")) {
+            return Map.of("success", false, "message", "소셜 로그인 전용 ID는 사용할 수 없습니다.");
         }
         boolean success = memberService.join(dto);
         res.put("success", success);
@@ -155,29 +159,57 @@ public class MemberController {
         return Map.of("success", true, "user", user);
     }
 
-    // 3. 소셜 로그인 (POST /api/members/social)
+    @PostMapping("/social/google")
+    public Map<String, Object> googleLogin(@RequestBody Map<String, String> params,
+            HttpServletRequest request) {
+        try {
+            return verifiedSocial(socialTokenVerifier.verifyGoogle(params.get("idToken"),
+                    readKey("GOOGLE_LOGIN_ID")), "GOOGLE", request);
+        } catch (RestClientException | IllegalArgumentException e) {
+            return Map.of("success", false, "message", "구글 인증을 확인하지 못했습니다. 구글 클라이언트 ID를 확인해 주세요.");
+        }
+    }
+
+    @PostMapping("/social/naver")
+    public Map<String, Object> naverLogin(@RequestBody Map<String, String> params,
+            HttpServletRequest request) {
+        try {
+            return verifiedSocial(socialTokenVerifier.verifyNaver(params.get("idToken"),
+                    params.get("accessToken"), readKey("NAVER_LOGIN_ID")), "NAVER", request);
+        } catch (RestClientException | IllegalArgumentException e) {
+            return Map.of("success", false, "message", "네이버 인증을 확인하지 못했습니다.");
+        }
+    }
+
+    // Browser SDK compatibility. Accept tokens instead of unverified client-supplied IDs.
     @PostMapping("/social")
-    public Map<String, Object> socialLogin(@RequestBody Map<String, String> params) {
-        String id = params.get("id");
-        String provider = params.get("provider");
-        if ("KAKAO".equalsIgnoreCase(provider) ||
-                (id != null && id.trim().toLowerCase(Locale.ROOT).startsWith("kakao_"))) {
-            return Map.of("success", false, "message", "카카오 인증 토큰이 필요합니다. 최신 클라이언트를 사용해 주세요.");
+    public Map<String, Object> socialLogin(@RequestBody Map<String, String> params,
+            HttpServletRequest request) {
+        try {
+            String provider = params.get("provider");
+            if ("NAVER_TOKEN".equals(provider)) {
+                return verifiedSocial(socialTokenVerifier.verifyNaverWeb(params.get("accessToken")), "NAVER", request);
+            }
+            if ("GOOGLE_TOKEN".equals(provider)) {
+                return verifiedSocial(socialTokenVerifier.verifyGoogleWeb(params.get("accessToken"),
+                        readKey("GOOGLE_LOGIN_ID")), "GOOGLE", request);
+            }
+        } catch (RestClientException | IllegalArgumentException e) {
+            return Map.of("success", false, "message", "소셜 인증을 확인하지 못했습니다.");
         }
-        Map<String, Object> res = new HashMap<>();
-        MemberDto user = memberService.socialLogin(
-            params.get("id"),
-            params.get("name"),
-            params.get("provider")
-        );
-        if (user != null) {
-            res.put("success", true);
-            res.put("user", user);
-        } else {
-            res.put("success", false);
-            res.put("message", "소셜 로그인에 실패했습니다.");
+        return Map.of("success", false, "message", "인증 토큰이 필요합니다. 최신 클라이언트를 사용해 주세요.");
+    }
+
+    private Map<String, Object> verifiedSocial(KakaoLoginVerifier.Identity identity,
+            String provider, HttpServletRequest request) {
+        MemberDto user = memberService.socialLogin(identity.memberId, identity.name, provider);
+        if (user == null || !provider.equalsIgnoreCase(user.getProvider())) {
+            return Map.of("success", false, "message", "소셜 회원 정보를 확인할 수 없습니다.");
         }
-        return res;
+        HttpSession oldSession = request.getSession(false);
+        if (oldSession != null) oldSession.invalidate();
+        request.getSession(true).setAttribute("loginId", user.getId());
+        return Map.of("success", true, "user", user);
     }
 
     // 4. 회원 목록 조회 (GET /api/members)
