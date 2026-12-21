@@ -1,3 +1,5 @@
+import java.util.Base64
+
 plugins {
     id("com.android.application")
     // The Flutter Gradle Plugin must be applied after the Android and Kotlin Gradle plugins.
@@ -7,6 +9,16 @@ plugins {
 if (file("google-services.json").isFile) {
     apply(plugin = "com.google.gms.google-services")
 }
+
+// Flutter passes --dart-define values as a comma-separated base64 list.
+val kakaoNativeKey = (findProperty("dart-defines") as? String).orEmpty()
+    .split(",")
+    .mapNotNull { encoded ->
+        runCatching { String(Base64.getDecoder().decode(encoded), Charsets.UTF_8) }.getOrNull()
+    }
+    .firstOrNull { it.startsWith("RALLY_KAKAO_NATIVE_KEY=") }
+    ?.substringAfter("=")
+    .orEmpty()
 
 android {
     namespace = "com.example.rally_mobile"
@@ -21,6 +33,8 @@ android {
     defaultConfig {
         // TODO: Specify your own unique Application ID (https://developer.android.com/studio/build/application-id.html).
         applicationId = "com.example.rally_mobile"
+        manifestPlaceholders["rallyKakaoScheme"] = "kakao" +
+            (kakaoNativeKey.ifBlank { "unconfigured" })
         // You can update the following values to match your application needs.
         // For more information, see: https://flutter.dev/to/review-gradle-config.
         minSdk = flutter.minSdkVersion

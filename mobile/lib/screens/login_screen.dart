@@ -56,7 +56,24 @@ class _LoginScreenState extends State<LoginScreen> {
   }
 
   void _startSocial(String provider) {
-    if (!startSocialLogin(provider, _handleSocialCallback)) {
+    if (!startSocialLogin(
+      provider,
+      _handleSocialCallback,
+      onNativeStart: () {
+        if (mounted) setState(() => _loading = true);
+      },
+      onNativeResult: (res) {
+        if (!mounted) return;
+        setState(() => _loading = false);
+        if (res['success'] == true) {
+          _goHome();
+        } else {
+          ScaffoldMessenger.of(context).showSnackBar(
+            SnackBar(content: Text(res['message'] ?? '카카오 로그인 실패')),
+          );
+        }
+      },
+    )) {
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(content: Text('앱에서는 아이디와 비밀번호로 로그인해 주세요.')),
       );

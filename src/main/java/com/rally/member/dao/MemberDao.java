@@ -16,7 +16,7 @@ public class MemberDao {
 
     // 1. 일반 로그인 (ID + PW)
     public MemberDto login(String id, String pw) {
-        String sql = "SELECT id, nickname, name, email, address, birth_date, interests, intro, role, provider, join_date FROM member WHERE id = ? AND pw = ?";
+        String sql = "SELECT id, nickname, name, email, address, birth_date, interests, intro, role, provider, join_date FROM member WHERE id = ? AND pw = ? AND provider = 'LOCAL'";
         try {
             return template.queryForObject(sql, new BeanPropertyRowMapper<>(MemberDto.class), id, pw);
         } catch (EmptyResultDataAccessException e) {

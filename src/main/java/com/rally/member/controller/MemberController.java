@@ -20,6 +20,9 @@ import org.springframework.web.bind.annotation.RestController;
 
 import com.rally.member.dto.MemberDto;
 import com.rally.member.service.MemberService;
+import com.rally.member.service.KakaoLoginVerifier;
+import org.springframework.web.client.RestClientException;
+import java.util.Locale;
 
 @RestController
 @RequestMapping("/api/members")
@@ -28,6 +31,9 @@ public class MemberController {
 
     @Autowired
     private MemberService memberService;
+
+    @Autowired
+    private KakaoLoginVerifier kakaoLoginVerifier;
     
     private String readKey(String name) {
         String value = System.getenv(name);
@@ -115,6 +121,10 @@ public class MemberController {
     @PostMapping("/join")
     public Map<String, Object> join(@RequestBody MemberDto dto) {
         Map<String, Object> res = new HashMap<>();
+        if (dto.getId() != null &&
+                dto.getId().trim().toLowerCase(Locale.ROOT).startsWith("kakao_")) {
+            return Map.of("success", false, "message", "카카오 전용 ID는 사용할 수 없습니다.");
+        }
         boolean success = memberService.join(dto);
         res.put("success", success);
         if (!success) {
@@ -124,9 +134,36 @@ public class MemberController {
     }
     
 
+    // Kakao mobile and updated web clients use provider-verified tokens.
+    @PostMapping("/social/kakao")
+    public Map<String, Object> kakaoLogin(@RequestBody Map<String, String> params,
+            HttpServletRequest request) {
+        final KakaoLoginVerifier.Identity verified;
+        try {
+            verified = kakaoLoginVerifier.verify(params.get("accessToken"));
+        } catch (RestClientException | IllegalArgumentException e) {
+            // Do not log or return the token or upstream error body.
+            return Map.of("success", false, "message", "카카오 인증을 확인하지 못했습니다.");
+        }
+        MemberDto user = memberService.socialLogin(verified.memberId, verified.name, "KAKAO");
+        if (user == null || !"KAKAO".equalsIgnoreCase(user.getProvider())) {
+            return Map.of("success", false, "message", "카카오 회원 정보를 확인할 수 없습니다.");
+        }
+        HttpSession oldSession = request.getSession(false);
+        if (oldSession != null) oldSession.invalidate();
+        request.getSession(true).setAttribute("loginId", user.getId());
+        return Map.of("success", true, "user", user);
+    }
+
     // 3. 소셜 로그인 (POST /api/members/social)
     @PostMapping("/social")
     public Map<String, Object> socialLogin(@RequestBody Map<String, String> params) {
+        String id = params.get("id");
+        String provider = params.get("provider");
+        if ("KAKAO".equalsIgnoreCase(provider) ||
+                (id != null && id.trim().toLowerCase(Locale.ROOT).startsWith("kakao_"))) {
+            return Map.of("success", false, "message", "카카오 인증 토큰이 필요합니다. 최신 클라이언트를 사용해 주세요.");
+        }
         Map<String, Object> res = new HashMap<>();
         MemberDto user = memberService.socialLogin(
             params.get("id"),

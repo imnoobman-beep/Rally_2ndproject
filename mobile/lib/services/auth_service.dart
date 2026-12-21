@@ -85,11 +85,33 @@ class AuthService {
     }
   }
 
+  /// Resolve a Kakao access token on the server, never trust an app-supplied ID.
+  static Future<AuthResult> loginWithKakaoToken(String token) async {
+    try {
+      final res = await sessionClient.post(
+        Uri.parse('$baseUrl/social/kakao'),
+        headers: {'Content-Type': 'application/json; charset=UTF-8'},
+        body: jsonEncode({'accessToken': token}),
+      ).timeout(const Duration(seconds: 20));
+      if (res.statusCode == 200) {
+        final data = jsonDecode(utf8.decode(res.bodyBytes));
+        if (data['success'] == true && data['user'] != null) {
+          currentUser = Map<String, dynamic>.from(data['user']);
+        }
+        return Map<String, dynamic>.from(data);
+      }
+      return {'success': false, 'message': '카카오 서버 응답 오류 (${res.statusCode})'};
+    } catch (_) {
+      return {'success': false, 'message': '카카오 인증 서버 연결에 실패했습니다.'};
+    }
+  }
+
   static Future<AuthResult> socialLogin({
     required String id,
     required String name,
     required String provider,
   }) async {
+    if (provider == 'KAKAO_TOKEN') return loginWithKakaoToken(id);
     try {
       final res = await http.post(
         Uri.parse('$baseUrl/social'),

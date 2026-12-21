@@ -29,7 +29,8 @@ class RallySessionClient extends http.BaseClient {
     // Do not send a session cookie to a different host through a redirect.
     request.followRedirects = false;
     final login = request.method == 'POST' &&
-        request.url.path == '${_apiBase.path}/members/login';
+        (request.url.path == '${_apiBase.path}/members/login' ||
+            request.url.path == '${_apiBase.path}/members/social/kakao');
     final logout = request.method == 'POST' &&
         request.url.path == '${_apiBase.path}/members/logout';
 

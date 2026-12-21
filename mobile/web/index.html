@@ -197,15 +197,13 @@
             return;
           }
           Kakao.Auth.login({
-            success: function() {
-              Kakao.API.request({
-                url: '/v2/user/me',
-                success: function(res) {
-                  const id = 'kakao_' + res.id;
-                  const name = (res.kakao_account && res.kakao_account.profile && res.kakao_account.profile.nickname) || '카카오회원';
-                  callback(id, name, 'KAKAO');
-                }
-              });
+            success: function(auth) {
+              if (!auth || !auth.access_token) {
+                alert('카카오 인증 토큰을 받지 못했습니다.');
+                return;
+              }
+              // The backend verifies the token and derives the user ID itself.
+              callback(auth.access_token, '', 'KAKAO_TOKEN');
             },
             fail: function(err) {
               alert('카카오 로그인 오류: ' + JSON.stringify(err));
