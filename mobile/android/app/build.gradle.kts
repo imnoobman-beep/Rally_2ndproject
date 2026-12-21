@@ -1,8 +1,24 @@
+import java.util.Base64
+
 plugins {
     id("com.android.application")
     // The Flutter Gradle Plugin must be applied after the Android and Kotlin Gradle plugins.
     id("dev.flutter.flutter-gradle-plugin")
 }
+
+if (file("google-services.json").isFile) {
+    apply(plugin = "com.google.gms.google-services")
+}
+
+// Flutter passes --dart-define values as a comma-separated base64 list.
+val kakaoNativeKey = (findProperty("dart-defines") as? String).orEmpty()
+    .split(",")
+    .mapNotNull { encoded ->
+        runCatching { String(Base64.getDecoder().decode(encoded), Charsets.UTF_8) }.getOrNull()
+    }
+    .firstOrNull { it.startsWith("RALLY_KAKAO_NATIVE_KEY=") }
+    ?.substringAfter("=")
+    .orEmpty()
 
 android {
     namespace = "com.example.rally_mobile"
@@ -17,6 +33,8 @@ android {
     defaultConfig {
         // TODO: Specify your own unique Application ID (https://developer.android.com/studio/build/application-id.html).
         applicationId = "com.example.rally_mobile"
+        manifestPlaceholders["rallyKakaoScheme"] = "kakao" +
+            (kakaoNativeKey.ifBlank { "unconfigured" })
         // You can update the following values to match your application needs.
         // For more information, see: https://flutter.dev/to/review-gradle-config.
         minSdk = flutter.minSdkVersion
@@ -29,11 +47,34 @@ android {
         versionName = flutter.versionName
     }
 
+    val teamPassword = providers.environmentVariable("RALLY_TEAM_PASSWORD").orNull
+    // Explicit opt-in for local phone demos only; production/team releases retain team signing.
+    val localDemoSigning = providers.environmentVariable("RALLY_LOCAL_DEMO_SIGNING").orNull == "true"
+    signingConfigs {
+        if (!teamPassword.isNullOrEmpty()) {
+            create("team") {
+                storeFile = file(System.getProperty("user.home") + "/.android/rally-team/team.p12")
+                storePassword = teamPassword
+                keyAlias = "rally-team"
+                keyPassword = teamPassword
+                storeType = "PKCS12"
+            }
+        }
+    }
     buildTypes {
         release {
-            // TODO: Add your own signing config for the release build.
-            // Signing with the debug keys for now, so `flutter run --release` works.
-            signingConfig = signingConfigs.getByName("debug")
+            // ONNX Runtime uses JNI class/member lookups that must survive R8.
+            proguardFiles("proguard-rules.pro")
+            signingConfig = if (localDemoSigning) signingConfigs.getByName("debug")
+                else signingConfigs.findByName("team")
+        }
+    }
+    tasks.matching { it.name == "preReleaseBuild" }.configureEach {
+        doFirst {
+            check(localDemoSigning || !teamPassword.isNullOrEmpty()) {
+                "Set RALLY_TEAM_PASSWORD for a team release, or explicitly enable local demo signing"
+            }
+            check(file("google-services.json").isFile) { "Firebase configuration missing" }
         }
     }
 }
@@ -46,6 +87,7 @@ kotlin {
 
 dependencies {
     implementation("com.microsoft.onnxruntime:onnxruntime-android:1.20.0")
+    implementation("com.navercorp.nid:oauth:6.0.0")
 }
 
 flutter {

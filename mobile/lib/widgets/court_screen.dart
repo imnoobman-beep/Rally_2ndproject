@@ -7,7 +7,6 @@ import 'court_guide.dart';
 import 'background_status.dart';
 import '../services/background_analysis.dart';
 import 'guest_history.dart';
-import '../services/guest_records.dart';
 
 class CourtScreen extends StatefulWidget {
   final String path;
@@ -28,10 +27,8 @@ class _CourtScreenState extends State<CourtScreen> {
     'path': widget.path,
     'ms': widget.ms,
   });
-  bool doubles = true, inner = true, stop = false;
-  bool lite = false, gpu = false, configuring = false;
-  bool background = false, autoSaved = false;
-  bool saveOnFinish = true, savingRecord = false;
+  bool doubles = true, inner = true;
+  bool configuring = false, autoSaved = false;
   double? progress;
   String? error;
   CourtTracker? result;
@@ -116,17 +113,21 @@ class _CourtScreenState extends State<CourtScreen> {
     if (configuring) return;
     setState(() => configuring = true);
     try {
-      final active = await poseChannel.invokeMethod<bool>('configure', {
-        'accelerated': gpu,
-        'lite': lite,
-      });
-      if (!mounted) return;
-      if (gpu && active != true) {
-        gpu = false;
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('GPU를 사용할 수 없어 CPU로 분석해요.')),
-        );
+      try {
+        await poseChannel.invokeMethod<bool>('configure', const {
+          'accelerated': false,
+          'lite': true,
+        });
+      } on PlatformException {
+        // If the optional lightweight model fails to load, use the same
+        // full CPU model that the video preview and scene inspection use.
+        if (!mounted) return;
+        await poseChannel.invokeMethod<bool>('configure', const {
+          'accelerated': false,
+          'lite': false,
+        });
       }
+      if (!mounted) return;
     } on PlatformException catch (e) {
       if (mounted) setState(() => error = e.message ?? '분석 준비에 실패했어요.');
       return;
@@ -134,65 +135,19 @@ class _CourtScreenState extends State<CourtScreen> {
       if (mounted) setState(() => configuring = false);
     }
     autoSaved = false;
-    if (background) {
-      setState(() {
-        progress = 0;
-        error = null;
-      });
-      final t = await job.run(
-        widget.path,
-        widget.duration,
-        map,
-        doubles ? 2 : 1,
-      );
-      if (!mounted) return;
-      setState(() {
-        progress = null;
-        result = t;
-        autoSaved = job.saved;
-        error = job.cancelled ? null : job.message;
-      });
-      return;
-    }
+
     setState(() {
       progress = 0;
-      stop = false;
       error = null;
     });
-    try {
-      final t = await trackVideo(
-        widget.path,
-        widget.duration,
-        map,
-        doubles ? 2 : 1,
-        () => !mounted || stop,
-        (p) => setState(() => progress = p),
-      );
-      if (!mounted || stop) return;
-      final index = t.frames.indexWhere((f) => f.isNotEmpty);
-      if (index < 0) {
-        error = '가까운 쪽에서 선수를 찾지 못했어요. 기준점을 확인해 주세요.';
-      } else {
-        if (saveOnFinish) {
-          setState(() => savingRecord = true);
-          try {
-            final box = await GuestRecords.shared.open();
-            await GuestRecords.save(box, t, widget.duration, '');
-            autoSaved = true;
-          } catch (_) {
-            error = '자동 저장에 실패했어요. 아래 버튼으로 다시 저장해 주세요.';
-          } finally {
-            savingRecord = false;
-          }
-        }
-        if (!mounted) return;
-        result = t;
-      }
-    } on Exception {
-      error = '영상을 읽거나 분석하지 못했어요. 다시 시도해 주세요.';
-    } finally {
-      if (mounted) setState(() => progress = null);
-    }
+    final t = await job.run(widget.path, widget.duration, map, doubles ? 2 : 1);
+    if (!mounted) return;
+    setState(() {
+      progress = null;
+      result = t;
+      autoSaved = job.saved;
+      error = job.cancelled ? null : job.message;
+    });
   }
 
   @override
@@ -211,7 +166,7 @@ class _CourtScreenState extends State<CourtScreen> {
                 children: [
                   if (frames != null) ...[
                     if (autoSaved)
-                      const Text('저장 완료 · 영상분석 → 이 기기의 분석 기록에서 다시 볼 수 있어요.')
+                      Text(error ?? '기기에 저장했어요.')
                     else ...[
                       if (error != null) Text(error!),
                       SaveGuestRecord(
@@ -230,21 +185,7 @@ class _CourtScreenState extends State<CourtScreen> {
                     ),
                   ] else if (progress != null) ...[
                     const SizedBox(height: 32),
-                    if (background)
-                      const BackgroundStatus()
-                    else ...[
-                      LinearProgressIndicator(value: progress),
-                      if (savingRecord)
-                        const Text('기기에 기록 저장 중…')
-                      else
-                        Text('기기에서 분석 중 ${(progress! * 100).floor()}%'),
-                      TextButton(
-                        onPressed: stop || savingRecord
-                            ? null
-                            : () => setState(() => stop = true),
-                        child: const Text('분석 중단'),
-                      ),
-                    ],
+                    const BackgroundStatus(),
                   ] else ...[
                     Wrap(
                       spacing: 8,
@@ -338,50 +279,11 @@ class _CourtScreenState extends State<CourtScreen> {
                     ),
                     if (corners.length == 4 && map == null)
                       const Text('점이 겹치거나 순서가 달라요. 시계 방향으로 찍어 주세요.'),
-                    SwitchListTile(
-                      title: const Text('GPU 가속 (실험용)'),
-                      subtitle: const Text(
-                        'ARM64 기기에서 Vulkan을 사용해요. 초기화에 실패하면 CPU로 분석해요.',
+                    const Padding(
+                      padding: EdgeInsets.symmetric(vertical: 12),
+                      child: Text(
+                        '빠른 분석은 다른 앱을 사용해도 계속돼요. 완료되면 영상 사본과 기록이 이 기기에 저장되며 다른 사용자(회원·게스트)도 볼 수 있어요.',
                       ),
-                      value: gpu,
-                      onChanged: configuring
-                          ? null
-                          : (v) => setState(() {
-                              gpu = v;
-                              if (v) lite = false;
-                            }),
-                    ),
-                    SwitchListTile(
-                      title: const Text('빠른 분석 (경량 모델)'),
-                      subtitle: const Text(
-                        'CPU에서 480 크기로 분석해요. 작은 선수의 위치가 달라질 수 있어요.',
-                      ),
-                      value: lite,
-                      onChanged: configuring
-                          ? null
-                          : (v) => setState(() {
-                              lite = v;
-                              if (v) gpu = false;
-                            }),
-                    ),
-                    if (!background)
-                      SwitchListTile(
-                        title: const Text('분석 기록 자동 저장'),
-                        subtitle: const Text(
-                          '원본 영상은 저장하지 않아요. 이 기기의 다른 게스트도 기록을 볼 수 있어요.',
-                        ),
-                        value: saveOnFinish,
-                        onChanged: configuring
-                            ? null
-                            : (v) => setState(() => saveOnFinish = v),
-                      ),
-                    SwitchListTile(
-                      title: const Text('백그라운드 분석 및 자동 저장'),
-                      subtitle: const Text(
-                        '다른 앱을 쓰거나 화면을 꺼도 계속해요. 앱을 종료하면 중단돼요. 기록은 이 기기의 게스트가 함께 봐요.',
-                      ),
-                      value: background,
-                      onChanged: (v) => setState(() => background = v),
                     ),
                     if (error != null) Text(error!),
                     Wrap(

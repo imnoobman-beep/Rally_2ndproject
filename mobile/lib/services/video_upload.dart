@@ -11,29 +11,33 @@ Future<Map<String, dynamic>> sendVideo(
   XFile video,
   void Function(double)? onProgress,
 ) async {
-  //multipart 요청 생성
   final request = http.MultipartRequest('POST', uri);
-
-  //영상 제목 전달
   request.fields['title'] = video.name;
 
-  //영상 파일 첨부
-  request.files.add(
-    http.MultipartFile(
-      'file',
-      video.openRead(),
-      await video.length(),
-      filename: video.name,
-    ),
-  );
-  //서버에 요청 전송
-  final response = await sessionClient.send(request);
-  //응답 데이터 가져오기
-  final body = await response.stream.bytesToString();
-  //분석요청 성공
-  if (response.statusCode == 202) {
-    return jsonDecode(body);
-  } else {
-    throw Exception('영상 업로드 실패:${response.statusCode}');
+  final size = await video.length();
+  if (size == 0) {
+    throw Exception('빈 영상 파일입니다.');
   }
+  var sent = 0;
+  final stream = video.openRead().map((chunk) {
+    sent += chunk.length;
+    onProgress?.call((sent / size).clamp(0.0, 1.0).toDouble());
+    return chunk;
+  });
+  request.files.add(
+    http.MultipartFile('file', stream, size, filename: video.name),
+  );
+
+  final response = await sessionClient.send(request);
+  final body = await response.stream.bytesToString();
+  if (response.statusCode == 202) {
+    return jsonDecode(body) as Map<String, dynamic>;
+  }
+  if (response.statusCode == 401) {
+    throw Exception('로그인 세션이 만료되었습니다. 다시 로그인해 주세요. (401)');
+  }
+  if (response.statusCode == 413) {
+    throw Exception('영상이 서버 업로드 용량 제한을 초과했습니다. (413)');
+  }
+  throw Exception('영상 업로드 실패: HTTP ${response.statusCode}');
 }
