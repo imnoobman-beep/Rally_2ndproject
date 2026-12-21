@@ -155,7 +155,7 @@ class _ConversationState extends State<CoachConversation> {
                               style: Theme.of(context).textTheme.titleMedium,
                             ),
                             const SizedBox(height: 6),
-                            Text(chat.stats),
+                            Text(chat.coach.summary),
                             const SizedBox(height: 10),
                             const Text(
                               '최근 두 번의 문답을 참고해요. 대화는 이 결과 화면을 닫으면 사라져요.',
@@ -165,6 +165,9 @@ class _ConversationState extends State<CoachConversation> {
                               children: [
                                 for (final q in [
                                   '내 기록 요약',
+                                  '후반 움직임은 어땠어?',
+                                  '좌우 이동은 어때?',
+                                  '측정 수치 보기',
                                   if (chat.coach.report.doubles)
                                     '파트너와 간격을 어떻게 맞춰?',
                                   '혼자 할 풋워크 연습을 추천해 줘',

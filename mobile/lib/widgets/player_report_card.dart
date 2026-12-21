@@ -1,3 +1,5 @@
+import '../services/motion_details.dart';
+import '../services/posture.dart';
 import 'coach_panel.dart';
 import '../services/movement_coach.dart';
 
@@ -105,21 +107,73 @@ class _PlayerReportCardState extends State<PlayerReportCard> {
                 ),
               const Divider(height: 28),
               Text('움직임 분석', style: style.titleMedium),
-              Text('전위 ↔ 후위 전환  ${coach.switches}회'),
-              Text(
-                coach.returns == 0
-                    ? '중앙 복귀  ·  완료된 왕복 없음'
-                    : '중앙 복귀 중앙값  ${coach.medianSeconds!.toStringAsFixed(2)}초 · ${coach.returns}회',
-              ),
-              if (r.doubles) ...[
-                if (coach.pairReliable) ...[
-                  Text('파트너 평균 간격  ${coach.spacing!.toStringAsFixed(2)} m'),
+              ExpansionTile(
+                title: const Text('전후 이동과 복식 간격 수치'),
+                children: [
+                  Text('전위 ↔ 후위 전환  ${coach.switches}회'),
                   Text(
-                    '1.5m 미만 근접 비율  ${coach.closePercent}% · 동시 감지 ${(coach.paired * stepMs / 1000).toStringAsFixed(1)}초',
+                    coach.returns == 0
+                        ? '중앙 복귀  ·  완료된 왕복 없음'
+                        : '중앙 복귀 중앙값  ${coach.medianSeconds!.toStringAsFixed(2)}초 · ${coach.returns}회',
                   ),
-                ] else
-                  const Text('두 선수의 연속 위치를 충분히 확인할 수 없어 간격 분석을 보류했어요.'),
-              ],
+                  if (r.doubles) ...[
+                    if (coach.pairReliable) ...[
+                      Text('파트너 평균 간격  ${coach.spacing!.toStringAsFixed(2)} m'),
+                      Text(
+                        '1.5m 미만 근접 비율  ${coach.closePercent}% · 동시 감지 ${(coach.paired * stepMs / 1000).toStringAsFixed(1)}초',
+                      ),
+                    ] else
+                      const Text('두 선수의 연속 위치를 충분히 확인할 수 없어 간격 분석을 보류했어요.'),
+                  ],
+                ],
+              ),
+              ExpansionTile(
+                title: const Text('선수 자세 분석'),
+                children: [
+                  if (coach.posture.isEmpty)
+                    const Text(Posture.missing)
+                  else ...[
+                    for (final line in coach.postureSummary.values)
+                      ListTile(title: Text(line)),
+                    Text(Posture.caveat, style: style.bodySmall),
+                    ExpansionTile(
+                      title: const Text('측정값과 계산 기준 보기'),
+                      children: [
+                        for (final e in coach.posture.entries)
+                          ListTile(title: Text(e.key), subtitle: Text(e.value)),
+                        Text(Posture.notes, style: style.bodySmall),
+                      ],
+                    ),
+                  ],
+                ],
+              ),
+              if (coach.details.metrics.isNotEmpty)
+                ExpansionTile(
+                  key: ValueKey(r.id),
+                  tilePadding: EdgeInsets.zero,
+                  title: const Text('이동 상세 분석'),
+                  subtitle: const Text('속도와 이동 방향, 코트에서 다녀온 구역의 측정값 보기'),
+                  expandedCrossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    for (final item in coach.details.metrics.entries)
+                      Padding(
+                        padding: const EdgeInsets.symmetric(vertical: 6),
+                        child: Wrap(
+                          alignment: WrapAlignment.spaceBetween,
+                          spacing: 12,
+                          runSpacing: 3,
+                          children: [
+                            Text(item.key),
+                            Text(item.value, style: style.titleSmall),
+                          ],
+                        ),
+                      ),
+                    if (!coach.details.metrics.containsKey('초반 → 후반 평균 속도'))
+                      const Text('처음과 마지막 구간의 감지 시간이 충분할 때 활동량을 비교해요.'),
+                    const SizedBox(height: 8),
+                    Text(MotionDetails.notes, style: style.bodySmall),
+                  ],
+                ),
               ExpansionTile(
                 title: const Text('계산 기준'),
                 children: [
@@ -137,7 +191,7 @@ class _PlayerReportCardState extends State<PlayerReportCard> {
                 style: style.titleMedium,
               ),
               const SizedBox(height: 6),
-              Text(coach.cue),
+              Text(coach.summary),
               CoachPanel(
                 scope: widget.scope,
                 session: widget.tracker,

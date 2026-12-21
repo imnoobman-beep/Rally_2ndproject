@@ -16,6 +16,34 @@ internal class SequentialVideo(context: Context, path: String) : AutoCloseable {
     private var outputDone = false
     private var previous = -1
     private var pts = Long.MIN_VALUE
+    private var shuttle: ShuttleTracker? = ShuttleTracker()
+    private val rotation: Int
+    fun takeShuttle() = shuttle?.take()?.map { point ->
+        val x=point[1].toDouble()
+        val y=point[2].toDouble()
+        val (u,v)=when(rotation) {
+            90 -> 1.0-y to x
+            180 -> 1.0-x to 1.0-y
+            270 -> y to 1.0-x
+            else -> x to y
+        }
+        listOf(point[0],u,v,point[3],point[4])
+    }
+
+    private fun inspect(index: Int, ms: Long) {
+        val tracker=shuttle ?: return
+        try {
+            // The codec owns this image until the output buffer is released or reacquired.
+            val image=codec.getOutputImage(index) ?: return
+            val plane=image.planes[0]
+            val rect=image.cropRect
+            val offset=plane.buffer.position()+rect.top*plane.rowStride+rect.left*plane.pixelStride
+            tracker.feed(ms,plane.buffer,offset,plane.rowStride,plane.pixelStride,rect.width(),rect.height())
+        } catch (e: RuntimeException) {
+            shuttle=null
+            android.util.Log.w("RallyCodec","Shuttle analysis unavailable",e)
+        }
+    }
     private var requested = -1L
 
     init {
@@ -28,8 +56,10 @@ internal class SequentialVideo(context: Context, path: String) : AutoCloseable {
             }
             extractor.selectTrack(track)
             val format = extractor.getTrackFormat(track)
-            // Preserve retriever orientation for rotated phone videos via fallback.
-            require(!format.containsKey("rotation-degrees") || format.getInteger("rotation-degrees") == 0)
+            // Work in decoder coordinates, then rotate the pose bitmap and trace together.
+            rotation = if(format.containsKey("rotation-degrees")) format.getInteger("rotation-degrees") else 0
+            require(rotation in listOf(0,90,180,270))
+            if(rotation!=0) format.setInteger("rotation-degrees",0)
             format.setInteger(MediaFormat.KEY_COLOR_FORMAT, MediaCodecInfo.CodecCapabilities.COLOR_FormatYUV420Flexible)
             codec = MediaCodec.createDecoderByType(requireNotNull(format.getString(MediaFormat.KEY_MIME)))
             created = codec
@@ -74,6 +104,7 @@ internal class SequentialVideo(context: Context, path: String) : AutoCloseable {
                 continue
             }
             val next = info.presentationTimeUs
+            inspect(index, next / 1000)
             // Keep one frame on either side of the target, like OPTION_CLOSEST.
             val usePrevious = previous >= 0 && next >= target && target - pts <= next - target
             val result = if (usePrevious) bitmap(previous) else null
@@ -115,7 +146,11 @@ internal class SequentialVideo(context: Context, path: String) : AutoCloseable {
                 pixels[y*w+x] = (255 shl 24) or (r shl 16) or (g shl 8) or b
             }
         }
-        Bitmap.createBitmap(pixels,w,h,Bitmap.Config.ARGB_8888)
+        val raw=Bitmap.createBitmap(pixels,w,h,Bitmap.Config.ARGB_8888)
+        if(rotation==0) raw else {
+            val transform=android.graphics.Matrix().apply { setRotate(rotation.toFloat()) }
+            Bitmap.createBitmap(raw,0,0,w,h,transform,false).also { if(it!==raw)raw.recycle() }
+        }
     }
 
     override fun close() {

@@ -16,9 +16,23 @@ void main() {
     t.frames.add({1: const Offset(1, 8), 2: const Offset(2, 8)});
   }
   final m = MovementCoach(t, PlayerReport(t, 1));
+  test('ordered coaching and opt-in measurements', () {
+    final chat = CoachChat(m);
+    expect(chat.measured('좌우 이동 어때?'), isNull);
+    expect(chat.measured('측정 수치 보기'), contains('평균 속도'));
+    final ordered = RegExp(r'관찰한 모습.*의미.*구체적인 연습 방법', dotAll: true);
+    expect(m.summary, matches(ordered));
+    expect(
+      GeminiCoach.formatReply(
+        '{"practice":"중앙으로 돌아오세요.","meaning":"다음 움직임을 준비해요.","observation":"앞쪽에 있었어요."}',
+      ),
+      matches(ordered),
+    );
+    expect(() => GeminiCoach.formatReply('{}'), throwsFormatException);
+  });
   test('limit history and escape control tokens', () {
     final c = CoachChat(m);
-    expect(c.measured('내 기록 요약'), c.stats);
+    expect(c.measured('내 기록 요약'), m.summary);
     expect(c.measured('파트너와 평균 간격을 그대로 유지해야 하나요?'), isNull);
     expect(c.measured('평균 간격은 몇 미터야?'), c.stats);
     expect(c.measured('몇 타야?'), contains('알 수 없어요'));
@@ -80,7 +94,7 @@ void main() {
     await tester.tap(find.text('동의하고 전송'));
     await tester.pumpAndSettle();
     expect(count, 1);
-    expect(c.turns.first.answer, c.stats);
+    expect(c.turns.first.answer, m.summary);
     expect(c.turns.last.answer, '앞으로 이동하세요.');
   });
 }

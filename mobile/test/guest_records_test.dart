@@ -20,13 +20,28 @@ void main() {
       });
       final clip = await File('${dir.path}/sample.mp4').writeAsBytes([1, 2, 3]);
       final t = CourtTracker(1, nearOnly: true)..add(const [Offset(2, 10)]);
+      t.shuttle.courtFiltered = true;
+      t.shuttle.add([
+        [10, .1, .3, 1],
+        [43, .2, .4, 0],
+        [76, .3, .4, 0],
+        [110, .5, .5, 1],
+        [144, .6, .4, 0],
+      ]);
       expect(await GuestRecords.saveWithVideo(box, t, 250, clip.path), isTrue);
       final key = box.keys.single as String;
       await box.close();
       box = await Hive.openLazyBox<String>('clips');
       final copy = File((await GuestRecords.videoPath(box, key))!);
       expect(await copy.readAsBytes(), [1, 2, 3]);
-      expect((await GuestRecords.read(box, key)).nearOnly, true);
+      final saved = await GuestRecords.read(box, key);
+      expect(saved.nearOnly, true);
+      expect(saved.shuttle.courtFiltered, isTrue);
+      expect(saved.shuttle.encode(), t.shuttle.encode());
+      expect(saved.shuttle.trail(9), isEmpty);
+      expect(saved.shuttle.trail(80), hasLength(3));
+      expect(saved.shuttle.trail(111), [const Offset(.5, .5)]);
+      expect(saved.shuttle.trail(240), isEmpty);
       await GuestRecords.remove(box, key);
       expect(await copy.exists(), false);
       expect(await clip.exists(), true);
