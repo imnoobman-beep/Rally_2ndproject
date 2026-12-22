@@ -7,6 +7,10 @@ import 'player_report.dart';
 /// Only aggregate strings are exposed to the UI and to the coaching request.
 class MotionDetails {
   final metrics = <String, String>{};
+  double? peakSpeed;
+  double? activityConsistency;
+  int? visitedCells;
+
   static const dt = stepMs / 1000;
   static const notes =
       '코트 기준 좌우, 휴식 포함. 연속 위치가 없으면 구간을 끊고 0.25초에 10cm 미만 이동은 정지로 봐요. '
@@ -97,7 +101,10 @@ class MotionDetails {
     }
     if (segments == 0) return;
     metrics['평균 속도'] = '${fixed(distance / (segments * dt))} m/s';
-    if (hasPeak) metrics['최고 속도'] = '${fixed(peak)} m/s';
+    if (hasPeak) {
+      peakSpeed = peak;
+      metrics['최고 속도'] = '${fixed(peak)} m/s';
+    }
     if (hasChange) metrics['급가속 · 급정지 추정'] = '$starts회 · $stops회';
     if (left + right >= 1) {
       final l = (left * 100 / (left + right)).round();
@@ -134,6 +141,7 @@ class MotionDetails {
     }
 
     if (sparse(cells).isNotEmpty) metrics['방문 0.5초 미만'] = sparse(cells);
+    visitedCells = cells.where((n) => n * dt >= .5).length;
     metrics['방문 영역'] = coverage(cells);
     metrics['전위 · 중위 · 후위 방문 칸'] = [
       for (int j = 0; j < 9; j += 3) gridCount(cells, j),
@@ -148,6 +156,11 @@ class MotionDetails {
     if (periods.every(
       (p) => p.count * dt >= 5 && p.count >= (third - 1) * .8,
     )) {
+      final early = periods.first.active / periods.first.count;
+      final lateActivity = periods.last.active / periods.last.count;
+      if (early > 0 || lateActivity > 0) {
+        activityConsistency = 100 * (1 - (early - lateActivity).abs());
+      }
       final first = periods.first.speed, last = periods.last.speed;
       metrics['초반 → 후반 평균 속도'] = '${fixed(first)} → ${fixed(last)} m/s';
       metrics['초반 → 후반 활동 시간 비율'] = periods

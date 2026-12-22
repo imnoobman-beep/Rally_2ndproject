@@ -60,9 +60,9 @@ class _GrowthPanelState extends State<GrowthPanel> {
           items: [
             for (final m in [
               '분당 이동거리',
-              '전위 비중',
-              '중위 비중',
-              '후위 비중',
+              '활동 일관성',
+              '최고 이동 속도',
+              '코트 사용 범위',
               '중앙 복귀',
               if (games.first.doubles) '파트너 간격',
             ])
@@ -153,7 +153,9 @@ class _GrowthPanelState extends State<GrowthPanel> {
       final mode = doubles ?? (all.isNotEmpty && all.first.doubles);
       final games = all.where((g) => g.doubles == mode).toList();
       final now = games.isEmpty ? null : games[index];
-      final prev = index + 1 < games.length ? games[index + 1] : null;
+      final prev = now?.comparable == true
+          ? games.skip(index + 1).where((game) => game.comparable).firstOrNull
+          : null;
       final theme = Theme.of(context).textTheme;
       return Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -190,6 +192,16 @@ class _GrowthPanelState extends State<GrowthPanel> {
                     ),
               ],
             ),
+          if (now == null) ...[
+            GrowthRadar(
+              current: null,
+              previous: null,
+              history: const [],
+              selected: metric,
+              onSelect: (name) => setState(() => metric = name),
+            ),
+            const Text('영상을 분석하고 본인 기록을 저장하면 여기에 수치가 표시돼요.'),
+          ],
           if (now != null) ...[
             if (games.length > 1) trend(games),
             DropdownButton<int>(
@@ -223,7 +235,9 @@ class _GrowthPanelState extends State<GrowthPanel> {
               selected: metric,
               onSelect: (name) => setState(() => metric = name),
             ),
-            if (prev == null)
+            if (!now.comparable)
+              const Text('추적 자료가 부족해 레이더 지표를 계산하지 못했어요.')
+            else if (prev == null)
               Text(
                 games.length == 1
                     ? '같은 단식 또는 복식 영상을 하나 더 저장하면 변화를 비교할 수 있어요.'
