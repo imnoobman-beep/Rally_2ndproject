@@ -2,6 +2,7 @@ package com.rally.member.controller;
 
 import java.util.HashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 
 import javax.servlet.http.HttpServletRequest;
@@ -17,13 +18,12 @@ import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
+import org.springframework.web.client.RestClientException;
 
 import com.rally.member.dto.MemberDto;
-import com.rally.member.service.MemberService;
 import com.rally.member.service.KakaoLoginVerifier;
+import com.rally.member.service.MemberService;
 import com.rally.member.service.SocialTokenVerifier;
-import org.springframework.web.client.RestClientException;
-import java.util.Locale;
 
 @RestController
 @RequestMapping("/api/members")
