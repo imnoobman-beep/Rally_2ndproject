@@ -167,7 +167,7 @@ class AuthService {
 
   static Future<List<dynamic>> fetchMembers() async {
     try {
-      final res = await http.get(Uri.parse(baseUrl));
+      final res = await sessionClient.get(Uri.parse(baseUrl));
       if (res.statusCode == 200) {
         return jsonDecode(utf8.decode(res.bodyBytes));
       }
@@ -179,8 +179,8 @@ class AuthService {
 
   static Future<bool> updateRole(String targetId, String role) async {
     try {
-      final res = await http.put(
-        Uri.parse('$baseUrl/$targetId/role'),
+      final res = await sessionClient.put(
+        Uri.parse('$baseUrl/${Uri.encodeComponent(targetId)}/role'),
         headers: {'Content-Type': 'application/json; charset=UTF-8'},
         body: jsonEncode({'role': role}),
       );
@@ -192,7 +192,7 @@ class AuthService {
 
   static Future<bool> deleteMember(String targetId) async {
     try {
-      final res = await http.delete(Uri.parse('$baseUrl/$targetId'));
+      final res = await sessionClient.delete(Uri.parse('$baseUrl/${Uri.encodeComponent(targetId)}'));
       return res.statusCode == 200;
     } catch (e) {
       return false;

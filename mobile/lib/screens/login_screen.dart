@@ -5,6 +5,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../services/auth_service.dart';
 import 'join_screen.dart';
+import 'admin_member_screen.dart';
 
 class LoginScreen extends StatefulWidget {
   final WidgetBuilder homeBuilder;
@@ -26,10 +27,13 @@ class _LoginScreenState extends State<LoginScreen> {
   bool _loading = false;
 
   void _goHome() {
-    Navigator.pushReplacement(
-      context,
-      MaterialPageRoute(builder: widget.homeBuilder),
-    );
+    // Existing normal home route is preserved. Only an admin gets the
+    // additional admin page above it, so Back returns to the original home.
+    final navigator = Navigator.of(context);
+    navigator.pushReplacement(MaterialPageRoute(builder: widget.homeBuilder));
+    if (AuthService.isAdmin) {
+      navigator.push(MaterialPageRoute(builder: (_) => const AdminMemberScreen()));
+    }
   }
 
   Future<void> _loginWithPassword() async {
