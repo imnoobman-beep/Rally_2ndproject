@@ -1,0 +1,287 @@
+import 'dart:math' as math;
+
+import 'package:material_ui/material_ui.dart';
+
+import '../services/match_growth.dart';
+
+const _mint = Color(0xff67efd0);
+const _apricot = Color(0xffffb76c);
+
+class GrowthRadar extends StatelessWidget {
+  final MatchGrowth current;
+  final MatchGrowth? previous;
+  final List<MatchGrowth> history;
+  final String selected;
+  final ValueChanged<String> onSelect;
+  const GrowthRadar({
+    super.key,
+    required this.current,
+    required this.previous,
+    required this.history,
+    required this.selected,
+    required this.onSelect,
+  });
+
+  static List<String> axes(bool doubles) => [
+    '분당 이동거리',
+    '전위 비중',
+    '중위 비중',
+    if (doubles) '파트너 간격',
+    '후위 비중',
+    '중앙 복귀',
+  ];
+
+  static double? fraction(double? value, double limit) {
+    if (value == null || !value.isFinite) return null;
+    return limit > 0 ? (value / limit).clamp(0.0, 1.0) : 0.0;
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final names = axes(current.doubles);
+    final limits = [
+      for (final name in names)
+        if (name.endsWith('비중'))
+          100.0
+        else
+          history
+              .where((g) => g.doubles == current.doubles)
+              .fold<double>(0, (m, g) => math.max(m, g.metrics[name] ?? 0.0)),
+    ];
+    List<double?> values(MatchGrowth g) => [
+      for (final (i, name) in names.indexed)
+        fraction(g.metrics[name], limits[i]),
+    ];
+    final now = values(current);
+    final old = previous == null ? null : values(previous!);
+    final focus = names.indexOf(selected);
+    const small = TextStyle(
+      fontSize: 12,
+      color: Color(0xffc5dad4),
+      height: 1.45,
+    );
+    const bright = TextStyle(
+      fontSize: 15,
+      fontWeight: FontWeight.w700,
+      color: Colors.white,
+    );
+    final note = switch (selected) {
+      '중앙 복귀' => '바깥일수록 중앙에 돌아오는 데 더 오래 걸렸어요.',
+      '파트너 간격' => '바깥일수록 파트너와의 평균 간격이 넓었어요.',
+      '분당 이동거리' => '바깥일수록 같은 시간에 더 멀리 움직였어요.',
+      _ => '바깥일수록 이 구역에 머문 비율이 높아요.',
+    };
+    return Container(
+      margin: const EdgeInsets.symmetric(vertical: 14),
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 16),
+      decoration: BoxDecoration(
+        color: const Color(0xff103a33),
+        borderRadius: BorderRadius.circular(20),
+      ),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          const Text('움직임 비교', style: bright),
+          const SizedBox(height: 8),
+          Wrap(
+            spacing: 16,
+            runSpacing: 4,
+            children: [
+              const Text(
+                '●  선택 영상',
+                style: TextStyle(color: _mint, fontSize: 13),
+              ),
+              if (previous != null)
+                const Text(
+                  '◇  이전 영상',
+                  style: TextStyle(color: _apricot, fontSize: 13),
+                ),
+            ],
+          ),
+          Center(
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 420),
+              child: AspectRatio(
+                aspectRatio: 1,
+                child: LayoutBuilder(
+                  builder: (_, box) {
+                    final w = box.maxWidth;
+                    return Stack(
+                      children: [
+                        Positioned.fill(
+                          child: CustomPaint(
+                            painter: _RadarPainter(now, old, focus),
+                          ),
+                        ),
+                        for (final (i, name) in names.indexed)
+                          Align(
+                            alignment: Alignment(
+                              _axis(i, names.length).dx,
+                              _axis(i, names.length).dy,
+                            ),
+                            child: SizedBox(
+                              width: w * .255,
+                              height: w * .18,
+                              child: Semantics(
+                                button: true,
+                                selected: i == focus,
+                                label: '$name 선택 영상 ${current.display(name)}',
+                                child: InkWell(
+                                  onTap: () => onSelect(name),
+                                  child: Center(
+                                    child: FittedBox(
+                                      fit: BoxFit.scaleDown,
+                                      child: Column(
+                                        mainAxisSize: MainAxisSize.min,
+                                        children: [
+                                          Text(
+                                            name,
+                                            style: TextStyle(
+                                              color: i == focus
+                                                  ? _mint
+                                                  : Colors.white,
+                                              fontSize: 13,
+                                              fontWeight: FontWeight.w600,
+                                            ),
+                                          ),
+                                          Text(
+                                            current.display(name),
+                                            style: small,
+                                          ),
+                                        ],
+                                      ),
+                                    ),
+                                  ),
+                                ),
+                              ),
+                            ),
+                          ),
+                      ],
+                    );
+                  },
+                ),
+              ),
+            ),
+          ),
+          const Divider(color: Color(0x33ffffff)),
+          const SizedBox(height: 6),
+          Text(selected, style: bright),
+          const SizedBox(height: 4),
+          Wrap(
+            spacing: 12,
+            runSpacing: 3,
+            children: [
+              if (previous != null)
+                Text(
+                  '이전  ${previous!.display(selected)}',
+                  style: small.copyWith(color: _apricot),
+                ),
+              Text(
+                '선택  ${current.display(selected)}',
+                style: small.copyWith(color: _mint),
+              ),
+            ],
+          ),
+          const SizedBox(height: 6),
+          Text(note, style: small),
+          const SizedBox(height: 6),
+          const Text(
+            '축 이름을 눌러 비교하세요. 위치 비중은 100%, 나머지는 같은 경기 유형의 내 최댓값이 바깥선이에요. 자료가 부족하면 점을 표시하지 않아요.',
+            style: small,
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+Offset _axis(int i, int n) =>
+    Offset.fromDirection(-math.pi / 2 + 2 * math.pi * i / n);
+
+class _RadarPainter extends CustomPainter {
+  final List<double?> now;
+  final List<double?>? old;
+  final int focus;
+  _RadarPainter(this.now, this.old, this.focus);
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final n = now.length;
+    final center = size.center(Offset.zero);
+    final radius = size.shortestSide * (n == 5 ? .259 : .267);
+    Offset point(int i, double v) => center + _axis(i, n) * (radius * v);
+    final grid = Paint()
+      ..style = PaintingStyle.stroke
+      ..color = const Color(0x38ffffff);
+    for (int k = 1; k <= 4; k++) {
+      canvas.drawPath(
+        Path()..addPolygon([for (int i = 0; i < n; i++) point(i, k / 4)], true),
+        grid,
+      );
+    }
+    for (int i = 0; i < n; i++) {
+      canvas.drawLine(
+        center,
+        point(i, 1),
+        i == focus
+            ? (Paint()
+                ..color = _mint.withAlpha(150)
+                ..strokeWidth = 2)
+            : grid,
+      );
+    }
+    void series(List<double?> values, Color color, bool dashed) {
+      final pen = Paint()
+        ..color = color
+        ..strokeWidth = 2
+        ..style = PaintingStyle.stroke
+        ..strokeCap = StrokeCap.round;
+      if (!values.contains(null)) {
+        canvas.drawPath(
+          Path()..addPolygon([
+            for (int i = 0; i < n; i++) point(i, values[i]!),
+          ], true),
+          Paint()..color = color.withAlpha(dashed ? 16 : 45),
+        );
+      }
+      for (int i = 0; i < n; i++) {
+        final j = (i + 1) % n;
+        if (values[i] == null) continue;
+        final a = point(i, values[i]!);
+        if (values[j] != null) {
+          final b = point(j, values[j]!);
+          if (dashed) {
+            final len = (b - a).distance;
+            for (double d = 0; d < len; d += 8) {
+              canvas.drawLine(
+                Offset.lerp(a, b, d / len)!,
+                Offset.lerp(a, b, math.min(1.0, (d + 4) / len))!,
+                pen,
+              );
+            }
+          } else {
+            canvas.drawLine(a, b, pen);
+          }
+        }
+        if (dashed) {
+          canvas.drawPath(
+            Path()..addPolygon([
+              for (int k = 0; k < 4; k++) a + _axis(k, 4) * 5,
+            ], true),
+            pen,
+          );
+        } else {
+          canvas.drawCircle(a, 3.5, Paint()..color = color);
+        }
+      }
+    }
+
+    series(now, _mint, false);
+    if (old != null) series(old!, _apricot, true);
+  }
+
+  @override
+  bool shouldRepaint(_RadarPainter other) =>
+      other.now != now || other.old != old || other.focus != focus;
+}

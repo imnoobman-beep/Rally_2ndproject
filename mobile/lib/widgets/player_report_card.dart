@@ -30,9 +30,75 @@ class _PlayerReportCardState extends State<PlayerReportCard> {
   late final coaches = [
     for (final r in reports) MovementCoach(widget.tracker, r),
   ];
-  late int selected = reports
-      .indexWhere((r) => r.observed > 0)
-      .clamp(0, reports.length - 1);
+  bool choosing = false;
+  Future<void> choose(int? id) async {
+    final t = widget.tracker;
+    if (choosing) return;
+    setState(() => choosing = true);
+    try {
+      await t.choosePlayer(id);
+      if (mounted && id != null) setState(() => selected = id - 1);
+    } catch (_) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('본인 정보를 저장하지 못했어요. 다시 시도해 주세요.')),
+        );
+      }
+    } finally {
+      if (mounted) setState(() => choosing = false);
+    }
+  }
+
+  Widget picker(CourtTracker t) {
+    final me = t.myPlayer;
+    if (t.perSide == 1) {
+      return me == null ? const SizedBox.shrink() : Text('P$me · 나 (단식 자동 지정)');
+    }
+    final ids = [
+      for (final r in reports)
+        if (!r.far && r.observed > 0) r.id,
+    ];
+    if (ids.isEmpty) return const SizedBox.shrink();
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(
+          me == null ? '어느 선수가 본인인가요?' : '내 선수 · P$me',
+          style: Theme.of(context).textTheme.titleMedium,
+        ),
+        Text(
+          t.persistPlayer == null
+              ? '본인을 지정한 뒤 영상 기록을 저장해 주세요.'
+              : me == null
+              ? '코트 지도에서 번호를 확인하고 선택하면 마이페이지에 기록이 쌓여요.'
+              : '마이페이지의 내 영상 기록에 저장했어요.',
+        ),
+        Wrap(
+          spacing: 8,
+          children: [
+            for (final id in ids)
+              OutlinedButton.icon(
+                icon: Icon(
+                  me == id ? Icons.check_circle : Icons.person_outline,
+                ),
+                label: Text(me == id ? 'P$id · 지정됨' : 'P$id 나로 지정'),
+                onPressed: choosing || me == id ? null : () => choose(id),
+              ),
+            if (me != null)
+              TextButton(
+                onPressed: choosing ? null : () => choose(null),
+                child: const Text('본인 지정 해제'),
+              ),
+          ],
+        ),
+        const Divider(height: 24),
+      ],
+    );
+  }
+
+  late int selected = widget.tracker.myPlayer != null
+      ? widget.tracker.myPlayer! - 1
+      : reports.indexWhere((r) => r.observed > 0).clamp(0, reports.length - 1);
   @override
   Widget build(BuildContext context) {
     final r = reports[selected];
@@ -44,13 +110,16 @@ class _PlayerReportCardState extends State<PlayerReportCard> {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
+            picker(widget.tracker),
             Text('선수별 분석', style: style.titleLarge),
             Wrap(
               spacing: 8,
               children: [
                 for (final item in reports)
                   ChoiceChip(
-                    label: Text('P${item.id}'),
+                    label: Text(
+                      'P${item.id}${item.id == widget.tracker.myPlayer ? ' · 나' : ''}',
+                    ),
                     selected: item == r,
                     onSelected: (_) => setState(() => selected = item.id - 1),
                   ),

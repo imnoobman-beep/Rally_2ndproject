@@ -4,9 +4,13 @@ import 'dart:ui';
 import 'package:hive_flutter/hive_flutter.dart';
 
 import 'court_tracking.dart';
+import 'auth_service.dart';
 import 'guest_video_stub.dart' if (dart.library.io) 'guest_video.dart';
 
 class GuestRecords {
+  static String get owner => AuthService.currentId.isEmpty
+      ? 'guest'
+      : 'member:${AuthService.currentId}';
   static const boxName = 'rally_guest_tracks_v1';
   static final shared = GuestRecords();
   Future<LazyBox<String>>? _pending;
@@ -86,16 +90,62 @@ class GuestRecords {
         ],
     ];
     final payload = jsonEncode(
-      tracker.shuttle.sampled
+      tracker.shuttle.sampled || tracker.myPlayer != null
           ? {
               'frames': rows,
-              'shuttle': tracker.shuttle.encode(),
+              if (tracker.myPlayer != null)
+                'players': {owner: tracker.myPlayer},
+              if (tracker.shuttle.sampled) 'shuttle': tracker.shuttle.encode(),
               'courtFiltered': tracker.shuttle.courtFiltered,
             }
           : rows,
     );
     await box.put(key, payload);
+    _bind(box, key, tracker);
     return key;
+  }
+
+  static void _bind(LazyBox<String> box, String key, CourtTracker tracker) {
+    final account = owner;
+    tracker.persistPlayer = (id) async {
+      final raw = await box.get(key);
+      if (raw == null || !box.containsKey(key) || account != owner) {
+        throw StateError('Missing record');
+      }
+      final data = jsonDecode(raw);
+      final updated = data is Map ? data : {'frames': data};
+      final players = updated['players'] ??= <String, dynamic>{};
+      if (id == null) {
+        players.remove(account);
+      } else {
+        players[account] = id;
+      }
+      await box.put(key, jsonEncode(updated));
+    };
+  }
+
+  static Future<Map<String, int>> mine(
+    LazyBox<String> box,
+    String account,
+  ) async {
+    final result = <String, int>{};
+    final keys = box.keys.cast<String>().toList()
+      ..sort((a, b) => b.compareTo(a));
+    for (final key in keys) {
+      final raw = await box.get(key);
+      if (raw == null || !raw.contains('"players"')) continue;
+      try {
+        final data = jsonDecode(raw);
+        if (data is Map &&
+            data['players'] is Map &&
+            data['players'][account] is int) {
+          result[key] = data['players'][account];
+        }
+      } on FormatException {
+        continue;
+      }
+    }
+    return result;
   }
 
   static Future<CourtTracker> read(LazyBox<String> box, String key) async {
@@ -136,6 +186,12 @@ class GuestRecords {
       }
       tracker.frames.add(frame);
     }
+    if (decoded is Map &&
+        decoded['players'] is Map &&
+        decoded['players'][owner] is int) {
+      tracker.restorePlayer(decoded['players'][owner]);
+    }
+    _bind(box, key, tracker);
     return tracker;
   }
 }

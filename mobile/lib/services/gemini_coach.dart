@@ -1,4 +1,5 @@
 import 'motion_details.dart';
+import 'match_growth.dart';
 import 'movement_coach.dart';
 import 'posture.dart';
 
@@ -102,9 +103,25 @@ practice에는 앞의 관찰과 연결되는 연습 하나를 출발 위치, 이
     });
   }
 
-  static Future<String> answer(CoachChat chat, String q) async {
+  static Future<String> growth(MatchGrowth current, MatchGrowth previous) {
+    if (current.doubles != previous.doubles) {
+      throw ArgumentError('Different modes');
+    }
+    return _reply(
+      () => jsonEncode({
+        '단복식': current.doubles ? '복식' : '단식',
+        '이전 영상': previous.facts,
+        '선택 영상': current.facts,
+        '질문': '영상별로 여러 경기가 포함될 수 있습니다. 두 영상 모두에 있는 지표로만 이전 영상와 선택 영상의 차이를 한 가지 설명하고 다음 훈련 한 가지를 제안해 주세요. 변화만으로 실력 향상이나 하락을 단정하지 마세요. 영상 시간대나 제목 없이 한 문단으로 답하세요.',
+      }),
+    );
+  }
+
+  static Future<String> answer(CoachChat chat, String q) =>
+      _reply(() => request(chat, q));
+  static Future<String> _reply(String Function() payload) async {
     try {
-      final text = await (mockSend ?? _send)(request(chat, q))
+      final text = await (mockSend ?? _send)(payload())
           .timeout(const Duration(seconds: 45));
       if (text.trim().isNotEmpty) return text.trim();
     } on TimeoutException {
