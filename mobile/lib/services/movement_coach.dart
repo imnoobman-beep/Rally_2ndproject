@@ -35,13 +35,9 @@ class MovementCoach {
   MovementCoach(CourtTracker t, this.report) {
     final flight = t.shuttle;
     if (flight.sampled && flight.courtFiltered) {
-      final starts = flight.points
-          .where((p) => p.start)
-          .take(3)
-          .map((p) => '${(p.ms / 1000).toStringAsFixed(2)}초');
-      flightSummary = starts.isEmpty
-          ? '이어지는 궤적을 확인할 수 없음'
-          : '선택 코트와 연결된 셔틀콕 추정 궤적 시작 시점 예시 ${starts.join(', ')}';
+      flightSummary = flight.points.any((p) => p.start)
+          ? '선택 코트와 연결된 셔틀콕 추정 궤적이 있음'
+          : '이어지는 궤적을 확인할 수 없음';
     }
     final id = report.id;
     final partner = id.isOdd ? id + 1 : id - 1;
@@ -119,7 +115,7 @@ class MovementCoach {
   }
 
   static String explain(String observation, String meaning, String drill) =>
-      '관찰한 모습\n$observation\n\n의미\n$meaning\n\n구체적인 연습 방법\n$drill';
+      '$observation $meaning $drill'.replaceAll(RegExp(r'\s+'), ' ').trim();
 
   String get summary {
     if (!report.eligible) return report.advice;

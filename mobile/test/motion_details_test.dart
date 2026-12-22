@@ -87,7 +87,8 @@ void main() {
       saved.shuttle.courtFiltered = true;
       final flight = CoachChat(MovementCoach(saved, PlayerReport(saved, id)));
       final message = GeminiCoach.request(flight, '셔틀콕 궤적은?');
-      expect(message, contains('0.12초'));
+      expect(message, contains('추정 궤적이 있음'));
+      expect(message, isNot(contains('0.12초')));
       expect(message, isNot(contains('.1234567')));
       expect(GeminiCoach.request(flight, '자세 평가'), isNot(contains('셔틀콕 참고')));
       saved.poses.removeWhere((i, _) => i >= 11);
