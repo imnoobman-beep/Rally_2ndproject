@@ -8,7 +8,7 @@ const _mint = Color(0xff67efd0);
 const _apricot = Color(0xffffb76c);
 
 class GrowthRadar extends StatelessWidget {
-  final MatchGrowth current;
+  final MatchGrowth? current;
   final MatchGrowth? previous;
   final List<MatchGrowth> history;
   final String selected;
@@ -24,11 +24,11 @@ class GrowthRadar extends StatelessWidget {
 
   static List<String> axes(bool doubles) => [
     '분당 이동거리',
-    '전위 비중',
-    '중위 비중',
-    if (doubles) '파트너 간격',
-    '후위 비중',
+    '활동 일관성',
+    '최고 이동 속도',
+    '코트 사용 범위',
     '중앙 복귀',
+    if (doubles) '파트너 간격',
   ];
 
   static double? fraction(double? value, double limit) {
@@ -38,21 +38,26 @@ class GrowthRadar extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final names = axes(current.doubles);
+    final names = axes((current?.doubles ?? false));
     final limits = [
       for (final name in names)
-        if (name.endsWith('비중'))
+        if (name == '활동 일관성')
           100.0
+        else if (name == '코트 사용 범위')
+          9.0
         else
           history
-              .where((g) => g.doubles == current.doubles)
+              .where((g) => g.doubles == (current?.doubles ?? false))
               .fold<double>(0, (m, g) => math.max(m, g.metrics[name] ?? 0.0)),
     ];
     List<double?> values(MatchGrowth g) => [
       for (final (i, name) in names.indexed)
         fraction(g.metrics[name], limits[i]),
     ];
-    final now = values(current);
+    final match = current;
+    final now = match == null
+        ? List<double?>.filled(names.length, null)
+        : values(match);
     final old = previous == null ? null : values(previous!);
     final focus = names.indexOf(selected);
     const small = TextStyle(
@@ -69,7 +74,9 @@ class GrowthRadar extends StatelessWidget {
       '중앙 복귀' => '바깥일수록 중앙에 돌아오는 데 더 오래 걸렸어요.',
       '파트너 간격' => '바깥일수록 파트너와의 평균 간격이 넓었어요.',
       '분당 이동거리' => '바깥일수록 같은 시간에 더 멀리 움직였어요.',
-      _ => '바깥일수록 이 구역에 머문 비율이 높아요.',
+      '활동 일관성' => '100%에 가까울수록 처음과 마지막 ⅓의 활동 시간 비율이 비슷해요.',
+      '최고 이동 속도' => '가장 빠르게 움직인 0.5초 구간의 평균 속도예요.',
+      _ => '내 코트를 9칸으로 나눠 누적 0.5초 이상 머문 칸을 세어요.',
     };
     return Container(
       margin: const EdgeInsets.symmetric(vertical: 14),
@@ -88,10 +95,11 @@ class GrowthRadar extends StatelessWidget {
             spacing: 16,
             runSpacing: 4,
             children: [
-              const Text(
-                '●  선택 영상',
-                style: TextStyle(color: _mint, fontSize: 13),
-              ),
+              if (current != null)
+                const Text(
+                  '●  선택 영상',
+                  style: TextStyle(color: _mint, fontSize: 13),
+                ),
               if (previous != null)
                 const Text(
                   '◇  이전 영상',
@@ -126,7 +134,8 @@ class GrowthRadar extends StatelessWidget {
                               child: Semantics(
                                 button: true,
                                 selected: i == focus,
-                                label: '$name 선택 영상 ${current.display(name)}',
+                                label:
+                                    '$name 선택 영상 ${current?.display(name) ?? '—'}',
                                 child: InkWell(
                                   onTap: () => onSelect(name),
                                   child: Center(
@@ -146,7 +155,7 @@ class GrowthRadar extends StatelessWidget {
                                             ),
                                           ),
                                           Text(
-                                            current.display(name),
+                                            current?.display(name) ?? '—',
                                             style: small,
                                           ),
                                         ],
@@ -178,7 +187,7 @@ class GrowthRadar extends StatelessWidget {
                   style: small.copyWith(color: _apricot),
                 ),
               Text(
-                '선택  ${current.display(selected)}',
+                '선택  ${current?.display(selected) ?? '—'}',
                 style: small.copyWith(color: _mint),
               ),
             ],
@@ -187,7 +196,7 @@ class GrowthRadar extends StatelessWidget {
           Text(note, style: small),
           const SizedBox(height: 6),
           const Text(
-            '축 이름을 눌러 비교하세요. 위치 비중은 100%, 나머지는 같은 경기 유형의 내 최댓값이 바깥선이에요. 자료가 부족하면 점을 표시하지 않아요.',
+            '축 이름을 눌러 비교하세요. 활동 일관성은 100%, 코트 사용 범위는 9칸이 바깥선이에요. 다른 축은 같은 경기 유형의 기록 최댓값을 기준으로 표시해요. 자료가 부족하면 점을 표시하지 않아요.',
             style: small,
           ),
         ],

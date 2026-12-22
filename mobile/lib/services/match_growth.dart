@@ -14,16 +14,48 @@ class MatchGrowth {
   final Map<String, double> metrics;
   final Map<String, String> posture;
 
-  MatchGrowth(this.key, this.doubles, this.player, this.metrics, this.posture);
+  final bool comparable;
 
-  static MatchGrowth? fromTracker(String key, CourtTracker t, int id) {
+  MatchGrowth(
+    this.key,
+    this.doubles,
+    this.player,
+    this.metrics,
+    this.posture, {
+    this.comparable = true,
+  });
+
+  static MatchGrowth? fromTracker(
+    String key,
+    CourtTracker t,
+    int id, {
+    bool allowPreview = false,
+  }) {
     final report = PlayerReport(t, id);
-    if (!report.eligible || report.segments == 0) return null;
+    if (!report.eligible || report.segments == 0) {
+      if (!allowPreview) return null;
+      return MatchGrowth(
+        key,
+        report.doubles,
+        id,
+        {
+          if (report.observed > 0)
+            for (final (i, name) in PlayerReport.zones.indexed)
+              '$name 비중': 100 * report.share(i),
+        },
+        {},
+        comparable: false,
+      );
+    }
     final coach = MovementCoach(t, report);
+    final details = coach.details;
     return MatchGrowth(key, report.doubles, id, {
       '분당 이동거리': report.meters * 60000 / (report.segments * stepMs),
       for (final (i, name) in PlayerReport.zones.indexed)
         '$name 비중': 100 * report.share(i),
+      if (details.peakSpeed case final value?) '최고 이동 속도': value,
+      if (details.activityConsistency case final value?) '활동 일관성': value,
+      if (details.visitedCells case final value?) '코트 사용 범위': value.toDouble(),
       if (coach.returns >= 3) '중앙 복귀': coach.medianSeconds!,
       if (coach.pairReliable && coach.spacing != null) '파트너 간격': coach.spacing!,
     }, coach.postureSummary);
@@ -38,7 +70,7 @@ class MatchGrowth {
       try {
         final tracker = await GuestRecords.read(box, e.key);
         if (tracker.myPlayer != e.value) continue;
-        final item = fromTracker(e.key, tracker, e.value);
+        final item = fromTracker(e.key, tracker, e.value, allowPreview: true);
         if (item != null) list.add(item);
       } on FormatException {
         continue;
@@ -71,12 +103,15 @@ class MatchGrowth {
   static String unit(String label) => switch (label) {
     '분당 이동거리' => 'm/분',
     '중앙 복귀' => '초',
+    '최고 이동 속도' => 'm/s',
+    '코트 사용 범위' => '칸',
     '파트너 간격' => 'm',
     _ => '%',
   };
   String display(String name) {
     final v = metrics[name];
     if (v == null) return '—';
+    if (name == '코트 사용 범위') return '${v.toInt()}/9칸';
     return '${v.toStringAsFixed(name == "중앙 복귀" || name == "파트너 간격" ? 2 : 1)} ${unit(name)}';
   }
 

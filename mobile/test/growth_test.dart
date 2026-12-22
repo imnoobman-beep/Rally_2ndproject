@@ -80,6 +80,50 @@ void main() {
     addTearDown(() => GeminiCoach.mockSend = null);
     expect(await GeminiCoach.growth(games.first, games.last), 'ok');
   });
+  testWidgets('empty history shows an unfilled radar', (tester) async {
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: SingleChildScrollView(
+            child: GrowthPanel(box: MemoryBox(), rows: const {}),
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    final radar = tester.widget<GrowthRadar>(find.byType(GrowthRadar));
+    expect(radar.current, isNull);
+    expect(radar.previous, isNull);
+    expect(find.text('—'), findsWidgets);
+  });
+  testWidgets('one short singles video still shows the radar', (tester) async {
+    final box = MemoryBox()..matchData(1, 1, 1, 8);
+    final key = box.rows.keys.single;
+    box.data[key] = jsonEncode({
+      'players': {'guest': 1},
+      'frames': [
+        250,
+        [
+          [1, 2.0, 8.0],
+        ],
+      ],
+    });
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: SingleChildScrollView(
+            child: GrowthPanel(box: box, rows: box.rows),
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    final radar = tester.widget<GrowthRadar>(find.byType(GrowthRadar));
+    expect(GrowthRadar.axes(radar.current!.doubles), hasLength(5));
+    expect(radar.current!.metrics['전위 비중'], 100);
+    expect(radar.current!.metrics['분당 이동거리'], isNull);
+    expect(radar.previous, isNull);
+  });
   testWidgets('mode and history selection stay separate on a phone', (
     tester,
   ) async {

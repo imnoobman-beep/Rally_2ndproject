@@ -90,7 +90,11 @@ void main() {
     final box = _ListBox();
     await tester.pumpWidget(
       MaterialApp(
-        home: Scaffold(body: GuestHistory(box: box, mineOnly: true)),
+        home: Scaffold(
+          body: SingleChildScrollView(
+            child: GuestHistory(box: box, mineOnly: true),
+          ),
+        ),
       ),
     );
     await tester.pumpAndSettle();

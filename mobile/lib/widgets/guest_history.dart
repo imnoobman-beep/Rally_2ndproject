@@ -119,9 +119,6 @@ class _GuestHistoryState extends State<GuestHistory> {
       if (s.hasError) return const Text('기기 기록을 불러오지 못했어요.');
       final rows = s.data;
       if (rows == null) return const LinearProgressIndicator();
-      if (rows.isEmpty) {
-        return const Text('영상 분석에서 본인을 지정한 영상이 여기에 쌓여요. 단식은 자동으로 추가돼요.');
-      }
       return Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
