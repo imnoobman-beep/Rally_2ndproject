@@ -20,13 +20,13 @@ void main() {
     final chat = CoachChat(m);
     expect(chat.measured('좌우 이동 어때?'), isNull);
     expect(chat.measured('측정 수치 보기'), contains('평균 속도'));
-    final ordered = RegExp(r'관찰한 모습.*의미.*구체적인 연습 방법', dotAll: true);
-    expect(m.summary, matches(ordered));
+    final headings = RegExp(r'관찰한 모습|구체적인 연습 방법|\n');
+    expect(m.summary, isNot(matches(headings)));
     expect(
       GeminiCoach.formatReply(
         '{"practice":"중앙으로 돌아오세요.","meaning":"다음 움직임을 준비해요.","observation":"앞쪽에 있었어요."}',
       ),
-      matches(ordered),
+      '앞쪽에 있었어요. 다음 움직임을 준비해요. 중앙으로 돌아오세요.',
     );
     expect(() => GeminiCoach.formatReply('{}'), throwsFormatException);
   });

@@ -131,6 +131,27 @@ class CourtTracker {
   final shuttle = ShuttleTrace();
   final poses = <int, Map<int, List<double?>>>{};
 
+  int? _me;
+  Future<void> Function(int?)? persistPlayer;
+  int get firstNear => nearOnly ? 1 : perSide + 1;
+  bool selectable(int id) =>
+      id >= firstNear &&
+      id <= playerCount &&
+      frames.any((frame) => frame.containsKey(id));
+  int? get myPlayer =>
+      perSide == 1 ? (selectable(firstNear) ? firstNear : null) : _me;
+  void restorePlayer(int? id) {
+    _me = id != null && selectable(id) ? id : null;
+  }
+
+  Future<void> choosePlayer(int? id) async {
+    if (perSide != 2 || (id != null && !selectable(id))) {
+      throw ArgumentError.value(id);
+    }
+    await persistPlayer?.call(id);
+    _me = id;
+  }
+
   void addSample(List people, CourtMap map) {
     final samples = Map<Offset, List>.identity();
     for (final p in people) {

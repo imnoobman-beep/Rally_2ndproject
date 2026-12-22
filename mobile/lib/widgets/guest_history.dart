@@ -6,6 +6,7 @@ import 'package:material_ui/material_ui.dart';
 import '../services/guest_records.dart';
 import '../services/court_tracking.dart';
 import 'track_results.dart';
+import 'growth_panel.dart';
 
 class SaveGuestRecord extends StatefulWidget {
   final CourtTracker tracker;
@@ -32,7 +33,7 @@ class _SaveGuestRecordState extends State<SaveGuestRecord> {
           children: [
             const Text('원본 영상은 저장하지 않아요. 이 기기의 다른 사용자(회원·게스트)도 기록을 볼 수 있어요.'),
             TextField(
-              decoration: const InputDecoration(labelText: '경기 이름 (선택)'),
+              decoration: const InputDecoration(labelText: '영상 이름 (선택)'),
               maxLength: 24,
               onChanged: (v) => name = v.trim(),
             ),
@@ -53,7 +54,7 @@ class _SaveGuestRecordState extends State<SaveGuestRecord> {
     if (!mounted || ok != true) return;
     if (utf8.encode(name).length > 144) {
       ScaffoldMessenger.of(context)
-          .showSnackBar(const SnackBar(content: Text('경기 이름을 더 짧게 입력해 주세요.')));
+          .showSnackBar(const SnackBar(content: Text('영상 이름을 더 짧게 입력해 주세요.')));
       return;
     }
     setState(() => saving = true);
@@ -88,7 +89,8 @@ class _SaveGuestRecordState extends State<SaveGuestRecord> {
 
 class GuestHistory extends StatefulWidget {
   final LazyBox<String>? box;
-  const GuestHistory({super.key, this.box});
+  final bool mineOnly;
+  const GuestHistory({super.key, this.box, this.mineOnly = false});
   @override
   State<GuestHistory> createState() => _GuestHistoryState();
 }
@@ -98,6 +100,44 @@ class _GuestHistoryState extends State<GuestHistory> {
       ? GuestRecords.shared.open()
       : Future.value(widget.box!);
   int limit = 10;
+  late final account = GuestRecords.owner;
+  late final Stream<Map<String, int>> personal = store.asStream().asyncExpand(
+    (box) => Stream<void>.multi((events) {
+      final sub = box.watch().listen(
+        (_) => events.add(null),
+        onError: events.addError,
+        onDone: events.close,
+      );
+      events.onCancel = sub.cancel;
+      events.add(null);
+    }).asyncMap((_) => GuestRecords.mine(box, account)),
+  );
+
+  Widget myList(LazyBox<String> box) => StreamBuilder<Map<String, int>>(
+    stream: personal,
+    builder: (context, s) {
+      if (s.hasError) return const Text('기기 기록을 불러오지 못했어요.');
+      final rows = s.data;
+      if (rows == null) return const LinearProgressIndicator();
+      if (rows.isEmpty) {
+        return const Text('영상 분석에서 본인을 지정한 영상이 여기에 쌓여요. 단식은 자동으로 추가돼요.');
+      }
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          GrowthPanel(key: ObjectKey(rows), box: box, rows: rows),
+          Text('이 기기에 저장한 영상 ${rows.length}개'),
+          for (final e in rows.entries.take(limit))
+            tile(box, e.key, player: e.value),
+          if (rows.length > limit)
+            TextButton(
+              onPressed: () => setState(() => limit += 10),
+              child: const Text('더 보기'),
+            ),
+        ],
+      );
+    },
+  );
 
   Future<void> openRecord(LazyBox<String> box, String key, String title) async {
     try {
@@ -164,7 +204,7 @@ class _GuestHistoryState extends State<GuestHistory> {
     }
   }
 
-  Widget tile(LazyBox<String> box, String key) {
+  Widget tile(LazyBox<String> box, String key, {int? player}) {
     var title = '읽을 수 없는 기록', info = '';
     try {
       final meta = jsonDecode(key) as List;
@@ -174,7 +214,7 @@ class _GuestHistoryState extends State<GuestHistory> {
       final mode = meta[1] == 1 ? '단식' : '복식';
       final scope = meta.length > 4 && meta[4] == 'near' ? ' · 가까운 쪽' : '';
       final name = utf8.decode(base64Url.decode(meta[3]));
-      title = name.isEmpty ? '$mode 경기' : name;
+      title = name.isEmpty ? '$mode 영상' : name;
       info = '$time · $mode$scope · ${(meta[2] / 1000).ceil()}초';
     } catch (_) {
       /* Allow removal of a damaged entry. */
@@ -184,11 +224,13 @@ class _GuestHistoryState extends State<GuestHistory> {
         title: Text(title),
         subtitle: Text(info),
         onTap: () => openRecord(box, key, title),
-        trailing: IconButton(
-          tooltip: '기록 삭제',
-          icon: const Icon(Icons.delete_outline),
-          onPressed: () => remove(box, key, title),
-        ),
+        trailing: player != null
+            ? Text('P$player · 나')
+            : IconButton(
+                tooltip: '기록 삭제',
+                icon: const Icon(Icons.delete_outline),
+                onPressed: () => remove(box, key, title),
+              ),
       ),
     );
   }
@@ -205,6 +247,9 @@ class _GuestHistoryState extends State<GuestHistory> {
       }
       if (!s.hasData) return const Text('기록을 불러오는 중…');
       final box = s.data!;
+      if (widget.mineOnly) {
+        return myList(box);
+      }
       return StreamBuilder<BoxEvent>(
         stream: box.watch(),
         builder: (context, _) {
