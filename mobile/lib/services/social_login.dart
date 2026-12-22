@@ -8,6 +8,11 @@ import 'package:google_sign_in/google_sign_in.dart';
 import 'auth_service.dart';
 
 const _nativeKey = String.fromEnvironment('RALLY_KAKAO_NATIVE_KEY');
+const _naverClientId = String.fromEnvironment('RALLY_NAVER_CLIENT_ID');
+// Android OAuth clients authorize the package and signing certificate.
+// The SDK needs a Web OAuth client for serverClientId.
+const _googleAndroidClientId =
+    String.fromEnvironment('RALLY_GOOGLE_ANDROID_CLIENT_ID');
 bool _ready = false;
 String? _googleClient;
 const _naverChannel = MethodChannel('rally/naver_login');
@@ -91,6 +96,14 @@ Future<void> _loginOther(
         result({'success': false, 'message': '구글 Android 설정이 서버에 없습니다. 최신 Spring 코드를 배포해 주세요.'});
         return;
       }
+      if (_googleAndroidClientId.isNotEmpty &&
+          client == _googleAndroidClientId) {
+        result({
+          'success': false,
+          'message': '구글 서버 인증 설정에 Android ID가 들어 있습니다. 웹 OAuth Client ID를 설정해 주세요.',
+        });
+        return;
+      }
       stage = '구글 SDK 초기화';
       if (_googleClient != client) {
         await GoogleSignIn.instance.initialize(serverClientId: client)
@@ -107,11 +120,19 @@ Future<void> _loginOther(
       }
       result(await AuthService.loginWithProviderToken('google', {'idToken': token}));
     } else {
-      final client = keys['naver'] ?? '';
-      if (client.isEmpty) {
+      final serverClient = keys['naver'] ?? '';
+      if (serverClient.isEmpty) {
         result({'success': false, 'message': '서버의 NAVER_LOGIN_ID 설정이 비어 있습니다.'});
         return;
       }
+      if (_naverClientId.isNotEmpty && _naverClientId != serverClient) {
+        result({
+          'success': false,
+          'message': 'APK의 네이버 Client ID와 서버의 NAVER_LOGIN_ID가 일치하지 않습니다.',
+        });
+        return;
+      }
+      final client = _naverClientId.isNotEmpty ? _naverClientId : serverClient;
       stage = '네이버 SDK 인증';
       final tokens = await _naverChannel.invokeMapMethod<String, String>(
         'login', {'clientId': client},
