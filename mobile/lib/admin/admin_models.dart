@@ -51,6 +51,7 @@ enum AdminKind {
 
 String statusLabel(String value) =>
     const {
+      'UNKNOWN': '미확인',
       'ACTIVE': '정상',
       'SUSPENDED': '제한',
       'WITHDRAWN': '탈퇴',
@@ -82,8 +83,9 @@ class AdminRecord {
     this.owner = '',
     this.detail = '',
     this.role = 'USER',
+    this.originalDetail = '',
   });
-  final String id, title, status, owner, detail, role;
+  final String id, title, status, owner, detail, role, originalDetail;
   final AdminKind kind;
   AdminRecord copyWith({
     String? title,
@@ -98,6 +100,7 @@ class AdminRecord {
     owner: owner,
     detail: detail ?? this.detail,
     role: role ?? this.role,
+    originalDetail: originalDetail,
   );
 }
 
@@ -114,6 +117,7 @@ class ServiceHealth {
 
 class AdminLog {
   const AdminLog({
+    this.id = '',
     required this.time,
     required this.source,
     required this.level,
@@ -123,10 +127,12 @@ class AdminLog {
     this.detail = '',
     this.resolved = false,
   });
+  final String id;
   final DateTime time;
   final String source, level, type, message, requestId, detail;
   final bool resolved;
   AdminLog resolve() => AdminLog(
+    id: id,
     time: time,
     source: source,
     level: level,

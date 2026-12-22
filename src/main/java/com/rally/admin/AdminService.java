@@ -98,6 +98,7 @@ public final class AdminService {
     public boolean resolveError(long id,String verifiedActor) {
         return Boolean.TRUE.equals(transaction.execute(s->{
             String actor=required(verifiedActor,50);
+            verifyActor(actor);
             if(dao.resolveError(id,actor)!=1) return false;
             dao.addAudit(actor,"RESOLVE_ERROR","ERROR_LOG",Long.toString(id),"OPEN","RESOLVED");
             return true;
@@ -119,6 +120,7 @@ public final class AdminService {
         String actor=required(verifiedActor,50),name=required(title,200);
         if(body==null||body.length()>10000)throw new IllegalArgumentException("Invalid body");
         return transaction.execute(s->{
+            verifyActor(actor);
             int count=id==null?dao.createContent(kind,name,body,status,actor):dao.updateContent(id,kind,name,body,status,actor);
             if(count>0)dao.addAudit(actor,id==null?"CREATE_CONTENT":"UPDATE_CONTENT",kind,id==null?"NEW":id.toString(),null,status);
             return count;
@@ -146,4 +148,57 @@ public final class AdminService {
     public List<Map<String,Object>> activities(String kind,int max){return dao.listActivities(kind,limit(max));}
     public List<Map<String,Object>> metrics(String source,int max){return dao.listMetrics(required(source,40),limit(max));}
     public List<Map<String,Object>> health(){return dao.latestHealth();}
+    public synchronized void observePythonHealth(String status) {
+        transaction.execute(s->{
+            if(java.util.Objects.equals(dao.lastPythonStatus(),status))return null;
+            dao.addHealth("PYTHON",status,null);
+            if("DOWN".equals(status))recordError("PYTHON","ERROR","AI_CONNECTION_ERROR","AdminMonitor.checkPythonHealth",null,null);
+            return null;
+        });
+    }
+    private void verifyActor(String actor) {
+        if(!"ADMIN".equals(dao.roleForUpdate(actor)))throw new IllegalArgumentException("Admin required");
+    }
+    public boolean changeMemberRole(String actor,String id,String role) {
+        if(!Set.of("USER","ADMIN").contains(role)||actor.equals(id))throw new IllegalArgumentException("Invalid role change");
+        return Boolean.TRUE.equals(transaction.execute(s->{
+            verifyActor(actor);
+            String before=dao.roleForUpdate(id);
+            if(before==null)return false;
+            if(before.equals(role))return true;
+            if(dao.updateMemberRole(id,role)!=1)return false;
+            dao.addAudit(actor,"MEMBER_ROLE","MEMBER",id,before,role);return true;
+        }));
+    }
+    public boolean deleteMember(String actor,String id) {
+        if(actor.equals(id))throw new IllegalArgumentException("Cannot delete own account");
+        return Boolean.TRUE.equals(transaction.execute(s->{
+            verifyActor(actor);
+            String role=dao.roleForUpdate(id);
+            if(role==null||"ADMIN".equals(role))return false;
+            if(dao.deleteMember(id)!=1)return false;
+            dao.addAudit(actor,"DELETE_MEMBER","MEMBER",id,role,"DELETED");return true;
+        }));
+    }
+    public long createContentRecord(String kind,String title,String body,String status,String actor) {
+        if(!CONTENT_STATES.containsKey(kind)||!CONTENT_STATES.get(kind).contains(status)||body==null||body.length()>10000)
+            throw new IllegalArgumentException("Invalid content");
+        String name=required(title,200);
+        return transaction.execute(s->{
+            verifyActor(actor);
+            long id=dao.createContentId(kind,name,body,status,actor);
+            dao.addAudit(actor,"CREATE_CONTENT",kind,Long.toString(id),null,status);
+            return id;
+        });
+    }
+    public boolean handleTicket(long id,String kind,String status,String response,String actor) {
+        if(!Set.of("REPORT","INQUIRY").contains(kind)||!Set.of("PENDING","PROCESSING","RESOLVED").contains(status)||response==null||response.length()>10000)
+            throw new IllegalArgumentException("Invalid ticket");
+        return Boolean.TRUE.equals(transaction.execute(s->{
+            verifyActor(actor);
+            if(dao.handleTicket(id,kind,status,response,actor)!=1)return false;
+            dao.addAudit(actor,"HANDLE_TICKET",kind,Long.toString(id),null,status);return true;
+        }));
+    }
+
 }

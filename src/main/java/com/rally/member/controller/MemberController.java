@@ -32,6 +32,8 @@ public class MemberController {
 
     @Autowired
     private MemberService memberService;
+    @Autowired private com.rally.admin.AdminAccess adminAccess;
+    @Autowired private com.rally.admin.AdminController adminController;
 
     @Autowired
     private KakaoLoginVerifier kakaoLoginVerifier;
@@ -224,26 +226,21 @@ public class MemberController {
 
     // 4. 회원 목록 조회 (GET /api/members)
     @GetMapping
-    public List<MemberDto> list() {
+    public List<MemberDto> list(HttpServletRequest request) {
+        adminAccess.requireAdmin(request);
         return memberService.getMemberList();
     }
 
     // 5. 관리자 권한 수정 (PUT /api/members/{id}/role)
     @PutMapping("/{id}/role")
     public Map<String, Object> admin(@PathVariable("id") String id,
-                                     @RequestBody Map<String, String> params) {
-        Map<String, Object> res = new HashMap<>();
-        boolean success = memberService.updateAdminRole(id, params.get("role"));
-        res.put("success", success);
-        return res;
+                                     @RequestBody Map<String, String> params, HttpServletRequest request) {
+        return adminController.update("MEMBER",id,params,request);
     }
 
     // 6. 관리자 회원 삭제 (DELETE /api/members/{id})
     @DeleteMapping("/{id}")
-    public Map<String, Object> delete(@PathVariable("id") String id) {
-        Map<String, Object> res = new HashMap<>();
-        boolean success = memberService.deleteMember(id);
-        res.put("success", success);
-        return res;
+    public Map<String, Object> delete(@PathVariable("id") String id, HttpServletRequest request) {
+        return adminController.deleteMember(id,request);
     }
 }

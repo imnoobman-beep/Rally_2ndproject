@@ -81,5 +81,54 @@ public final class AdminDao {
         }
         return jdbc.queryForList(sql,limit);
     }
+    public String lastPythonStatus() {
+        List<String> values=jdbc.queryForList("SELECT status FROM admin_health_sample WHERE service_key='PYTHON' ORDER BY id DESC LIMIT 1",String.class);
+        return values.isEmpty()?null:values.get(0);
+    }
     public boolean pingDatabase() { return Integer.valueOf(1).equals(jdbc.queryForObject("SELECT 1",Integer.class)); }
+    public List<Map<String,Object>> listDomainRecords(String kind,int limit) {
+        String sql;
+        switch(kind) {
+            case "MEMBER": sql="SELECT id,name title,'UNKNOWN' status,id owner,CONCAT_WS(' | ',provider,join_date) detail,role FROM member ORDER BY join_date DESC"; break;
+            case "CLUB": sql="SELECT id,name title,'UNKNOWN' status,owner,CONCAT_WS(' | ',region,venue) detail FROM group_club ORDER BY id DESC"; break;
+            case "RECRUITMENT": sql="SELECT id,title,'UNKNOWN' status,CONCAT_WS(' | ',recruitment_type,starts_at_utc,capacity) detail FROM group_recruitment ORDER BY id DESC"; break;
+            case "MATCH": sql="SELECT id,title,status,CONCAT_WS(' | ',match_date,location_name) detail FROM match_entry ORDER BY id DESC"; break;
+            case "COMPETITION": sql="SELECT id,title,state status,venue detail FROM group_competition ORDER BY id DESC"; break;
+            case "POST": sql="SELECT id,title,'UNKNOWN' status,actor owner,body detail FROM group_club_post ORDER BY id DESC"; break;
+            case "COMMENT": sql="SELECT id,CONCAT('Comment #',id) title,'UNKNOWN' status,actor owner,body detail FROM group_club_comment ORDER BY id DESC"; break;
+            case "REVIEW": sql="SELECT id,location_name title,'UNKNOWN' status,member_id owner,CONCAT_WS(' | ',rating,content) detail FROM venue_review ORDER BY id DESC"; break;
+            case "ANALYSIS": sql="SELECT id,title,status,CONCAT_WS(' | ',created_at,completed_at) detail FROM analysis_job ORDER BY id DESC"; break;
+            default: throw new IllegalArgumentException("Unknown kind");
+        }
+        return jdbc.queryForList(sql+" LIMIT ?",limit);
+    }
+    public Map<String,Object> summary() {
+        Map<String,Object> result=new java.util.LinkedHashMap<>();
+        String[][] queries={{"members","member"},{"clubs","group_club"},{"recruitments","group_recruitment"},{"matches","match_entry WHERE status='SCHEDULED'"},{"failed","analysis_job WHERE status='FAILED'"},{"reports","admin_ticket WHERE kind='REPORT' AND status<>'RESOLVED'"},{"completed","analysis_job WHERE status='COMPLETED'"}};
+        for(String[] q:queries) {
+            try {result.put(q[0],jdbc.queryForObject("SELECT COUNT(*) FROM "+q[1],Long.class));}
+            catch(org.springframework.dao.DataAccessException e){result.put(q[0],null);}
+        }
+        return result;
+    }
+    public String roleForUpdate(String id) {
+        List<String> rows=jdbc.queryForList("SELECT role FROM member WHERE id=? FOR UPDATE",String.class,id);
+        return rows.isEmpty()?null:rows.get(0);
+    }
+    public int updateMemberRole(String id,String role) { return jdbc.update("UPDATE member SET role=? WHERE id=?",role,id); }
+    public int deleteMember(String id) { return jdbc.update("DELETE FROM member WHERE id=?",id); }
+    public int handleTicket(long id,String kind,String status,String response,String actor) {
+        return jdbc.update("UPDATE admin_ticket SET status=?,response=?,handled_by=? WHERE id=? AND kind=?",status,response,actor,id,kind);
+    }
+    public long createContentId(String kind,String title,String body,String status,String actor) {
+        org.springframework.jdbc.support.KeyHolder key=new org.springframework.jdbc.support.GeneratedKeyHolder();
+        jdbc.update(con->{
+            java.sql.PreparedStatement ps=con.prepareStatement("INSERT INTO admin_content(kind,title,body,status,created_by,updated_by) VALUES(?,?,?,?,?,?)",java.sql.Statement.RETURN_GENERATED_KEYS);
+            String[] fields={kind,title,body,status,actor,actor};
+            for(int i=0;i<fields.length;i++)ps.setString(i+1,fields[i]);
+            return ps;
+        },key);
+        return java.util.Objects.requireNonNull(key.getKey()).longValue();
+    }
+
 }

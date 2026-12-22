@@ -39,7 +39,9 @@ public final class AdminMonitor {
         collectJvmAndHost(storage).forEach((key,value)->dao.addMetric("SPRING_HOST",key,value,key.endsWith("_MB")?"MB":"%"));
     }
     // 운영 설정에서 받은 고정 Python 주소만 주입한다. 사용자 입력 URL을 전달하지 않는다.
-    public String probePythonHealth(java.net.URI configuredHealthUri) {
+    public String probePythonHealth(java.net.URI configuredHealthUri) { return probe(configuredHealthUri,true); }
+    public String checkPythonHealth(java.net.URI uri) { return probe(uri,false); }
+    private String probe(java.net.URI configuredHealthUri,boolean persist) {
         java.net.http.HttpClient client=java.net.http.HttpClient.newBuilder()
             .connectTimeout(java.time.Duration.ofSeconds(3)).build();
         long start=System.nanoTime();
@@ -51,7 +53,7 @@ public final class AdminMonitor {
             status=code>=200&&code<300?"UP":"DOWN";
         } catch(InterruptedException e) { Thread.currentThread().interrupt(); status="UNKNOWN"; }
           catch(java.io.IOException e) { status="DOWN"; }
-        dao.addHealth("PYTHON",status,(int)((System.nanoTime()-start)/1_000_000));
+        if(persist)dao.addHealth("PYTHON",status,(int)((System.nanoTime()-start)/1_000_000));
         return status;
     }
     public boolean probeMysql() {

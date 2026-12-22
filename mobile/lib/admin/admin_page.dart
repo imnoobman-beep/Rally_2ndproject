@@ -4,6 +4,8 @@ import 'package:material_ui/material_ui.dart';
 
 import 'admin_models.dart';
 import 'admin_repository.dart';
+import 'admin_live_repository.dart';
+import '../services/auth_service.dart';
 
 const adminForest = Color(0xff123e2c);
 const adminLime = Color(0xffd5f347);
@@ -79,6 +81,12 @@ class _RallyAdminPageState extends State<RallyAdminPage> {
         backgroundColor: adminForest,
         foregroundColor: Colors.white,
         actions: [
+          if (!repo.isDemo && Navigator.of(context).canPop())
+            IconButton(
+              tooltip: '메인으로 돌아가기',
+              onPressed: () => Navigator.of(context).pop(),
+              icon: const Icon(Icons.close),
+            ),
           if (_section != AdminSection.dashboard)
             IconButton(
               tooltip: '대시보드',
@@ -177,7 +185,7 @@ class _Dashboard extends StatefulWidget {
 }
 
 class _DashboardState extends State<_Dashboard> {
-  late Future<List<AdminRecord>> _data;
+  late Future<Map<String, int?>> _data;
   @override
   void initState() {
     super.initState();
@@ -185,12 +193,30 @@ class _DashboardState extends State<_Dashboard> {
   }
 
   void _reload() {
-    _data = Future.wait(AdminKind.values.map(widget.repository.list))
-        .then((rows) => rows.expand((r) => r).toList());
+    final repo = widget.repository;
+    if (repo is LiveAdminRepository) {
+      _data = repo.summary();
+      return;
+    }
+    _data = Future.wait(AdminKind.values.map(repo.list)).then((lists) {
+      final rows = lists.expand((r) => r);
+      int count(AdminKind k, [String? status]) => rows
+          .where((r) => r.kind == k && (status == null || r.status == status))
+          .length;
+      return {
+        'members': count(AdminKind.member),
+        'clubs': count(AdminKind.club),
+        'recruitments': count(AdminKind.recruitment),
+        'matches': count(AdminKind.match, 'OPEN'),
+        'failed': count(AdminKind.analysis, 'FAILED'),
+        'reports': count(AdminKind.report, 'PENDING'),
+        'completed': count(AdminKind.analysis, 'COMPLETED'),
+      };
+    });
   }
 
   @override
-  Widget build(BuildContext context) => FutureBuilder<List<AdminRecord>>(
+  Widget build(BuildContext context) => FutureBuilder<Map<String, int?>>(
     future: _data,
     builder: (context, snapshot) {
       if (snapshot.hasError) {
@@ -200,21 +226,15 @@ class _DashboardState extends State<_Dashboard> {
         return const Center(child: CircularProgressIndicator());
       }
       final rows = snapshot.data!;
-      int count(AdminKind kind, [String? status]) => rows
-          .where(
-            (r) => r.kind == kind && (status == null || r.status == status),
-          )
-          .length;
       final stats = [
-        ('전체 회원', count(AdminKind.member)),
-        ('운영 클럽', count(AdminKind.club, 'ACTIVE')),
-        ('진행 모집', count(AdminKind.recruitment, 'OPEN')),
-        ('예정 경기', count(AdminKind.match, 'OPEN')),
-        ('AI 실패', count(AdminKind.analysis, 'FAILED')),
-        ('미처리 신고', count(AdminKind.report, 'PENDING')),
+        ('전체 회원', rows['members']),
+        ('등록 클럽', rows['clubs']),
+        ('등록 모집', rows['recruitments']),
+        ('예정 경기', rows['matches']),
+        ('AI 실패', rows['failed']),
+        ('미처리 신고', rows['reports']),
       ];
-      final done = count(AdminKind.analysis, 'COMPLETED'),
-          failed = count(AdminKind.analysis, 'FAILED');
+      final done = rows['completed'], failed = rows['failed'];
       return RefreshIndicator(
         onRefresh: () async {
           setState(_reload);
@@ -257,7 +277,7 @@ class _DashboardState extends State<_Dashboard> {
                           children: [
                             Text(stat.$1),
                             Text(
-                              '${stat.$2}',
+                              '${stat.$2 ?? '—'}',
                               style: const TextStyle(
                                 fontSize: 26,
                                 fontWeight: FontWeight.w800,
@@ -286,16 +306,17 @@ class _DashboardState extends State<_Dashboard> {
                       ),
                     ),
                     const SizedBox(height: 10),
-                    LinearProgressIndicator(
-                      value: done + failed == 0 ? 0 : done / (done + failed),
-                      color: adminForest,
-                      backgroundColor: Colors.red.shade100,
-                      minHeight: 10,
-                      borderRadius: BorderRadius.circular(8),
-                    ),
+                    if (done != null && failed != null)
+                      LinearProgressIndicator(
+                        value: done + failed == 0 ? 0 : done / (done + failed),
+                        color: adminForest,
+                        backgroundColor: Colors.red.shade100,
+                        minHeight: 10,
+                        borderRadius: BorderRadius.circular(8),
+                      ),
                     const SizedBox(height: 8),
-                    Text('완료 $done건 · 실패 $failed건'),
-                    const Text('현재 보유 데이터 기준 · 기간별 통계는 API 연동 후 제공'),
+                    Text('완료 ${done ?? '미확인'}건 · 실패 ${failed ?? '미확인'}건'),
+                    const Text('— : DB 조회 불가 · 기간별 통계 미연동'),
                   ],
                 ),
               ),
@@ -436,6 +457,19 @@ class _RecordListState extends State<_RecordList> {
   @override
   Widget build(BuildContext context) => Column(
     children: [
+      if (!widget.repository.isDemo)
+        Padding(
+          padding: const EdgeInsets.all(12),
+          child: Text(
+            widget.kind.canCreate
+                ? '관리용 기록 · 사용자 앱 공개 및 발송 미연동'
+                : widget.kind == AdminKind.member
+                ? '권한 변경 및 일반 회원 삭제 · 이용 제한 미연동'
+                : [AdminKind.report, AdminKind.inquiry].contains(widget.kind)
+                ? '접수된 기록 처리 · 사용자 접수 및 응답 전달 미연동'
+                : '실제 DB 조회 전용 · 상태 변경 미연동',
+          ),
+        ),
       Padding(
         padding: const EdgeInsets.fromLTRB(16, 8, 16, 8),
         child: Row(
@@ -471,7 +505,15 @@ class _RecordListState extends State<_RecordList> {
         padding: const EdgeInsets.symmetric(horizontal: 16),
         child: Row(
           children: [
-            for (final status in ['ALL', ...widget.kind.statuses])
+            for (final status in [
+              'ALL',
+              ...widget.kind.statuses,
+              if (!widget.repository.isDemo) 'UNKNOWN',
+              if (!widget.repository.isDemo && widget.kind == AdminKind.match)
+                'SCHEDULED',
+              if (!widget.repository.isDemo && widget.kind == AdminKind.match)
+                'COMPLETED',
+            ])
               Padding(
                 padding: const EdgeInsets.only(right: 6),
                 child: FilterChip(
@@ -523,7 +565,14 @@ class _RecordListState extends State<_RecordList> {
                     trailing: Row(
                       mainAxisSize: MainAxisSize.min,
                       children: [
-                        Chip(label: Text(statusLabel(r.status))),
+                        Chip(
+                          label: Text(
+                            r.kind == AdminKind.member &&
+                                    !widget.repository.isDemo
+                                ? r.role
+                                : statusLabel(r.status),
+                          ),
+                        ),
                         const Icon(Icons.chevron_right),
                       ],
                     ),
@@ -568,6 +617,19 @@ class _EditRecordState extends State<_EditRecord> {
     super.dispose();
   }
 
+  bool get _live => !widget.repository.isDemo;
+  bool get _editable =>
+      !_live ||
+      widget.kind.canCreate ||
+      [AdminKind.report, AdminKind.inquiry].contains(widget.kind) ||
+      (widget.kind == AdminKind.member &&
+          widget.item?.id != AuthService.currentId);
+  bool get _canDelete =>
+      _live &&
+      widget.kind == AdminKind.member &&
+      widget.item != null &&
+      widget.item!.role != 'ADMIN' &&
+      widget.item!.id != AuthService.currentId;
   List<String> get _statuses {
     if (widget.item == null) return [widget.kind.statuses.first];
     if (widget.kind == AdminKind.analysis) {
@@ -581,7 +643,39 @@ class _EditRecordState extends State<_EditRecord> {
           .where((s) => s != 'SENT' || s == _status)
           .toList();
     }
-    return widget.kind.statuses;
+    return {...widget.kind.statuses, _status}.toList();
+  }
+
+  Future<void> _delete() async {
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (c) => AlertDialog(
+        title: const Text('회원 삭제'),
+        content: Text('${widget.item!.id} 회원을 실제 DB에서 삭제할까요?'),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(c, false),
+            child: const Text('취소'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(c, true),
+            child: const Text('삭제'),
+          ),
+        ],
+      ),
+    );
+    if (confirmed != true || !mounted) return;
+    setState(() => _busy = true);
+    try {
+      await (widget.repository as LiveAdminRepository).deleteMember(
+        widget.item!.id,
+      );
+      if (mounted) Navigator.pop(context, true);
+    } catch (e) {
+      if (mounted) setState(() => _error = e.toString());
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
   }
 
   Future<void> _save({bool retry = false}) async {
@@ -625,6 +719,8 @@ class _EditRecordState extends State<_EditRecord> {
           children: [
             if (widget.item != null)
               Text('${widget.item!.id} · ${widget.item!.owner}'),
+            if (widget.item?.originalDetail.isNotEmpty == true)
+              Text('접수 본문: ${widget.item!.originalDetail}'),
             const SizedBox(height: 12),
             TextField(
               controller: _title,
@@ -640,7 +736,8 @@ class _EditRecordState extends State<_EditRecord> {
               maxLines: 3,
               decoration: const InputDecoration(labelText: '세부 내용 / 처리 메모'),
             ),
-            if (widget.item != null)
+            if (widget.item != null &&
+                (!_live || (_editable && widget.kind != AdminKind.member)))
               DropdownButtonFormField<String>(
                 initialValue: _status,
                 decoration: const InputDecoration(labelText: '상태'),
@@ -654,6 +751,10 @@ class _EditRecordState extends State<_EditRecord> {
                     .toList(),
                 onChanged: _busy ? null : (s) => setState(() => _status = s!),
               ),
+            if (_live &&
+                widget.item != null &&
+                (!_editable || widget.kind == AdminKind.member))
+              Text('상태: ${statusLabel(_status)}'),
             if (widget.kind == AdminKind.member)
               DropdownButtonFormField<String>(
                 initialValue: _role,
@@ -662,7 +763,9 @@ class _EditRecordState extends State<_EditRecord> {
                   DropdownMenuItem(value: 'USER', child: Text('일반 회원')),
                   DropdownMenuItem(value: 'ADMIN', child: Text('관리자')),
                 ],
-                onChanged: _busy ? null : (v) => setState(() => _role = v!),
+                onChanged: _busy || !_editable
+                    ? null
+                    : (v) => setState(() => _role = v!),
               ),
             if (_error != null)
               Padding(
@@ -678,15 +781,23 @@ class _EditRecordState extends State<_EditRecord> {
         onPressed: _busy ? null : () => Navigator.pop(context),
         child: const Text('닫기'),
       ),
-      if (widget.kind == AdminKind.analysis && widget.item?.status == 'FAILED')
+      if (!_live &&
+          widget.kind == AdminKind.analysis &&
+          widget.item?.status == 'FAILED')
         TextButton(
           onPressed: _busy ? null : () => _save(retry: true),
           child: const Text('재시도'),
         ),
-      FilledButton(
-        onPressed: _busy ? null : () => _save(),
-        child: Text(_busy ? '처리 중' : '저장'),
-      ),
+      if (_canDelete)
+        TextButton(
+          onPressed: _busy ? null : _delete,
+          child: const Text('회원 삭제'),
+        ),
+      if (_editable)
+        FilledButton(
+          onPressed: _busy ? null : () => _save(),
+          child: Text(_busy ? '처리 중' : '저장'),
+        ),
     ],
   );
 }
@@ -1046,6 +1157,11 @@ class _Failure extends StatelessWidget {
       mainAxisSize: MainAxisSize.min,
       children: [
         const Text('데이터를 불러오지 못했습니다.'),
+        if (error is StateError)
+          Padding(
+            padding: const EdgeInsets.all(12),
+            child: Text(error.toString(), textAlign: TextAlign.center),
+          ),
         TextButton(onPressed: retry, child: const Text('다시 시도')),
       ],
     ),
