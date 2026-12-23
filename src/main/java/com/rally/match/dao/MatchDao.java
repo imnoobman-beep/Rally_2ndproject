@@ -74,7 +74,7 @@ public class MatchDao {
         return null;
     }
 
-    public void insert(MatchDto dto) {
+    public long insert(MatchDto dto) {
         String sql = "INSERT INTO match_entry "
                 + "(title, match_date, end_time, match_type, location_name, location_address, venue_type, latitude, longitude, status, host_id) "
                 + "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'SCHEDULED', ?)";
@@ -91,16 +91,25 @@ public class MatchDao {
             if (dto.getLongitude() != null) ps.setDouble(9, dto.getLongitude()); else ps.setNull(9, Types.DOUBLE);
             String host = (dto.getHostId() != null && !dto.getHostId().isEmpty()) ? dto.getHostId() : "test";
             ps.setString(10, host);
-            ps.executeUpdate();
-
-            try (ResultSet keys = ps.getGeneratedKeys()) {
-                if (keys.next()) {
-                    long newId = keys.getLong(1);
-                    joinMatch(newId, host); // 등록자 자동 참가 반영
+            conn.setAutoCommit(false);
+            try {
+                ps.executeUpdate();
+                long newId;
+                try (ResultSet keys = ps.getGeneratedKeys()) {
+                    if (!keys.next()) {
+                        throw new SQLException("Match insert returned no ID");
+                    }
+                    newId = keys.getLong(1);
                 }
+                insertParticipant(conn, newId, host);
+                conn.commit();
+                return newId;
+            } catch (SQLException e) {
+                conn.rollback();
+                throw e;
             }
         } catch (Exception e) {
-            e.printStackTrace();
+            throw new IllegalStateException("Failed to register match", e);
         }
     }
 
@@ -135,19 +144,25 @@ public class MatchDao {
             ps.setLong(1, id);
             ps.executeUpdate();
         } catch (Exception e) {
-            e.printStackTrace();
+            throw new IllegalStateException("Failed to delete match", e);
         }
     }
 
     public void joinMatch(Long matchId, String memberId) {
-        String sql = "INSERT IGNORE INTO match_participant (match_id, member_id, status) VALUES (?, ?, 'JOINED')";
-        try (Connection conn = getConnection();
-             PreparedStatement ps = conn.prepareStatement(sql)) {
+        try (Connection conn = getConnection()) {
+            insertParticipant(conn, matchId, memberId);
+        } catch (Exception e) {
+            throw new IllegalStateException("Failed to join match", e);
+        }
+    }
+
+    private void insertParticipant(Connection conn, long matchId, String memberId) throws SQLException {
+        String sql = "INSERT INTO match_participant (match_id, member_id, status) VALUES (?, ?, 'JOINED') "
+                + "ON DUPLICATE KEY UPDATE status = 'JOINED'";
+        try (PreparedStatement ps = conn.prepareStatement(sql)) {
             ps.setLong(1, matchId);
             ps.setString(2, memberId);
             ps.executeUpdate();
-        } catch (Exception e) {
-            e.printStackTrace();
         }
     }
 
@@ -159,7 +174,7 @@ public class MatchDao {
             ps.setString(2, memberId);
             ps.executeUpdate();
         } catch (Exception e) {
-            e.printStackTrace();
+            throw new IllegalStateException("Failed to cancel participation", e);
         }
     }
 
