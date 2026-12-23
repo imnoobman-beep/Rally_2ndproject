@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart';
 import '../services/proximity/club_proximity_api.dart';
 import '../services/proximity/club_proximity_controller.dart';
 import '../services/proximity/club_proximity_history.dart';
+import 'club_proximity_feedback.dart';
 import 'group_widgets.dart';
 
 class ClubProximityScreen extends StatefulWidget {
@@ -36,6 +37,27 @@ class _ClubProximityScreenState extends State<ClubProximityScreen> {
     return '${d.inSeconds}초';
   }
 
+  Widget _metric(BuildContext context, String label, int count) {
+    final colors = Theme.of(context).colorScheme;
+    final typography = Theme.of(context).textTheme;
+    return DecoratedBox(
+      decoration: BoxDecoration(
+        color: colors.surface,
+        borderRadius: BorderRadius.circular(12),
+      ),
+      child: Padding(
+        padding: const EdgeInsets.symmetric(vertical: 14, horizontal: 8),
+        child: Column(
+          children: [
+            Text('$count명', style: typography.headlineSmall),
+            const SizedBox(height: 4),
+            Text(label, textAlign: TextAlign.center),
+          ],
+        ),
+      ),
+    );
+  }
+
   Future<void> _chooseDay() async {
     final now = DateTime.now();
     final selected = await showDatePicker(
@@ -48,7 +70,12 @@ class _ClubProximityScreenState extends State<ClubProximityScreen> {
   }
 
   @override
-  Widget build(BuildContext context) => ListenableBuilder(
+  Widget build(BuildContext context) => ClubProximityFeedback(
+    api: widget.api,
+    child: _buildActivity(context),
+  );
+
+  Widget _buildActivity(BuildContext context) => ListenableBuilder(
     listenable: Listenable.merge([
       _activity,
       ClubProximityController.activityChanges,
@@ -75,7 +102,7 @@ class _ClubProximityScreenState extends State<ClubProximityScreen> {
       );
       final colors = Theme.of(context).colorScheme;
       return Scaffold(
-        appBar: AppBar(title: const Text('동호회 근접 활동')),
+        appBar: AppBar(title: const Text('함께 운동하기')),
         body: SafeArea(
           child: ListView(
             padding: const EdgeInsets.all(20),
@@ -97,18 +124,41 @@ class _ClubProximityScreenState extends State<ClubProximityScreen> {
                           const SizedBox(width: 8),
                           Expanded(
                             child: Text(
-                              a.active ? '활동 기록 중' : '활동 기록 중지',
+                              a.cleanupPending
+                                  ? '활동 종료 확인 필요'
+                                  : (a.active ? '활동 기록 중' : '활동 기록 중지'),
                               style: Theme.of(context).textTheme.titleLarge,
                             ),
                           ),
                         ],
                       ),
                       const SizedBox(height: 8),
-                      Text(
-                        a.active
-                            ? '근접 확인 ${a.confirmedCount}명 · 확인 중 ${a.candidateCount}명'
-                            : '참여에 동의한 같은 동호회 회원과의 근접 활동을 기록합니다.',
-                      ),
+                      if (a.active) ...[
+                        Text(
+                          a.confirmedCount == 0
+                              ? '주변 동호회 회원을 찾고 있어요.'
+                              : '동호회원과 근접 활동을 인식하고 있어요.',
+                        ),
+                        const SizedBox(height: 16),
+                        Row(
+                          children: [
+                            Expanded(
+                              child: _metric(
+                                context, '근접 확인', a.confirmedCount,
+                              ),
+                            ),
+                            const SizedBox(width: 12),
+                            Expanded(
+                              child: _metric(
+                                context, '확인 중', a.candidateCount,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ] else
+                        const Text(
+                          '참여에 동의한 같은 동호회 회원과의 근접 활동을 기록합니다.',
+                        ),
                       if (a.expiresAt != null)
                         Text('활동 종료 예정: ${groupDate(context, a.expiresAt!)}'),
                       const SizedBox(height: 12),
@@ -163,7 +213,7 @@ class _ClubProximityScreenState extends State<ClubProximityScreen> {
                 children: [
                   Expanded(
                     child: Text(
-                      '함께 활동한 회원',
+                      '함께 활동한 회원 (기록)',
                       style: Theme.of(context).textTheme.titleLarge,
                     ),
                   ),

@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:convert';
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter/widgets.dart';
 
 import '../auth_service.dart';
@@ -12,12 +13,22 @@ import 'club_proximity_outbox.dart';
 import 'proximity_session.dart';
 import 'proximity_tracker.dart';
 
+/// A fresh local confirmation, not a server-matched activity record.
+/// No peer token or member identity is exposed to the UI.
+class ClubProximityConfirmation {
+  final int confirmedCount;
+  const ClubProximityConfirmation(this.confirmedCount);
+}
+
 /// One foreground activity per device. The controller outlives individual routes.
 class ClubProximityController extends ChangeNotifier
     with WidgetsBindingObserver {
   static final _instances = <String, ClubProximityController>{};
   static ClubProximityController? _radioOwner;
   static final activityChanges = ValueNotifier<int>(0);
+  static final _confirmations = ValueNotifier<ClubProximityConfirmation?>(null);
+  static ValueListenable<ClubProximityConfirmation?> get confirmations =>
+      _confirmations;
 
   static String _key(ClubProximityApi api, String account) =>
       jsonEncode([api.transport.baseUrl, account, api.clubId]);
@@ -26,6 +37,7 @@ class ClubProximityController extends ChangeNotifier
     ClubProximityApi api, {
     BleService? ble,
     Future<ClubOutboxStore> Function()? openStore,
+    DateTime Function()? trackerNow,
   }) {
     final account = AuthService.currentId;
     final key = _key(api, account);
@@ -37,6 +49,7 @@ class ClubProximityController extends ChangeNotifier
         key,
         ble: ble,
         openStore: openStore,
+        trackerNow: trackerNow,
       ),
     );
     value._views++;
@@ -55,6 +68,7 @@ class ClubProximityController extends ChangeNotifier
   final String _account, _keyValue;
   final BleService _ble;
   final Future<ClubOutboxStore> Function() _openStore;
+  final DateTime Function()? _trackerNow;
   int _views = 0;
   ClubProximityController._(
     this.api,
@@ -62,8 +76,10 @@ class ClubProximityController extends ChangeNotifier
     this._keyValue, {
     BleService? ble,
     Future<ClubOutboxStore> Function()? openStore,
+    DateTime Function()? trackerNow,
   }) : _ble = ble ?? BleService(),
-       _openStore = openStore ?? HiveClubOutboxStore.open {
+       _openStore = openStore ?? HiveClubOutboxStore.open,
+       _trackerNow = trackerNow {
     WidgetsBinding.instance.addObserver(this);
     unawaited(_initialize());
   }
@@ -254,6 +270,7 @@ class ClubProximityController extends ChangeNotifier
       }
       _lease = issued;
       _tracker = ProximityTracker<String>(
+        now: _trackerNow,
         exitRssi: -76,
         timeout: const Duration(seconds: 8),
       );
@@ -350,6 +367,11 @@ class ClubProximityController extends ChangeNotifier
       final tracker = _tracker!;
       final before = tracker.completedCount;
       final changed = tracker.observe(signal.token, signal.rssi);
+      // Only the candidate -> confirmed transition produces success feedback.
+      // Subsequent signal packets, history refreshes and sync do not replay it.
+      if (changed == ProximityState.confirmed) {
+        _confirmations.value = ClubProximityConfirmation(tracker.confirmedCount);
+      }
       if (changed != null || before != tracker.completedCount) {
         _queueNew(lease, tracker);
         unawaited(_sync());

@@ -1,13 +1,15 @@
 import 'dart:async';
 
-import 'package:flutter/widgets.dart';
+import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:rally_mobile/screens/club_proximity_feedback.dart';
 import 'package:rally_mobile/services/auth_service.dart';
 import 'package:rally_mobile/services/group_client.dart';
 import 'package:rally_mobile/services/proximity/ble_service.dart';
 import 'package:rally_mobile/services/proximity/club_proximity_api.dart';
 import 'package:rally_mobile/services/proximity/club_proximity_controller.dart';
 import 'package:rally_mobile/services/proximity/club_proximity_outbox.dart';
+import 'package:rally_mobile/services/proximity/proximity_session.dart';
 
 class MemoryStore implements ClubOutboxStore {
   final data = <String, String>{};
@@ -62,11 +64,77 @@ class TestApi extends ClubProximityApi {
 
   @override
   Future<void> requireActive(String token) async {}
+
+  @override
+  Future<ClubPeerEligibility> checkPeer(String ownToken, String peerToken) async =>
+      ClubPeerEligibility(true, DateTime.now().millisecondsSinceEpoch + 20000);
+
+  @override
+  Future<ClubObservationResult> observe(
+    String ownToken,
+    ProximitySession<String> session,
+  ) async => const ClubObservationResult(1, true);
   @override
   Future<List<ClubProximityActivity>> history({DateTime? day}) async => [];
 }
 
 void main() {
+  testWidgets('confirmation feedback appears only on a new confirmed peer', (
+    tester,
+  ) async {
+    AuthService.currentUser = {'id': 'proximity-feedback-test'};
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+    final api = TestApi(9);
+    final ble = TestBle();
+    var now = DateTime(2026, 1, 1);
+    final controller = ClubProximityController.acquire(
+      api,
+      ble: ble,
+      openStore: () async => MemoryStore(),
+      trackerNow: () => now,
+    );
+    await tester.pumpWidget(
+      MaterialApp(
+        home: ClubProximityFeedback(
+          api: api,
+          child: const Scaffold(body: Text('activity')),
+        ),
+      ),
+    );
+    await tester.pump();
+    await controller.start();
+    final peer = ClubBleObservation('2222222222222222', -55);
+    // First packet requests eligibility, next qualified packet starts the candidate.
+    ble.signals.add(peer);
+    await tester.pump();
+    ble.signals.add(peer);
+    await tester.pump();
+    expect(find.text('근접 인식 성공!'), findsNothing);
+    now = now.add(const Duration(seconds: 5));
+    ble.signals.add(peer);
+    await tester.pump();
+    expect(find.text('근접 인식 성공!'), findsNothing);
+    now = now.add(const Duration(seconds: 5));
+    ble.signals.add(peer);
+    await tester.pump();
+    expect(find.text('근접 인식 성공!'), findsOneWidget);
+    expect(find.text('동호회원 1명과 근접 확인'), findsOneWidget);
+    await tester.pump(const Duration(milliseconds: 2500));
+    expect(find.text('근접 인식 성공!'), findsNothing);
+
+    // Repeated packets from the same confirmed peer do not replay feedback.
+    now = now.add(const Duration(seconds: 1));
+    ble.signals.add(peer);
+    await tester.pump();
+    expect(find.text('근접 인식 성공!'), findsNothing);
+    await controller.stop();
+    controller.releaseView();
+    await tester.pumpWidget(const SizedBox.shrink());
+    await tester.pump();
+    await ble.signals.close();
+    AuthService.currentUser = null;
+  });
+
   testWidgets('failed BLE stop reserves the radio until retry succeeds', (
     tester,
   ) async {

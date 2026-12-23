@@ -3,7 +3,9 @@ import 'package:material_ui/material_ui.dart';
 import '../services/club_community_api.dart';
 import '../services/group_personal_api.dart';
 import '../services/recruitment_api.dart';
+import '../services/proximity/club_proximity_api.dart';
 import 'club_community_panel.dart';
+import 'club_proximity_feedback.dart';
 import 'group_favorite_button.dart';
 
 class ClubDetailScreen extends StatelessWidget {
@@ -20,7 +22,12 @@ class ClubDetailScreen extends StatelessWidget {
   final bool showSchedule, showPastSchedule, showPublicProfile;
 
   @override
-  Widget build(BuildContext context) => Scaffold(
+  Widget build(BuildContext context) => ClubProximityFeedback(
+    api: ClubProximityApi(recruitmentApi.transport, id),
+    child: _buildDetail(),
+  );
+
+  Widget _buildDetail() => Scaffold(
     appBar: AppBar(
       title: const Text('동호회'),
       actions: [

@@ -343,17 +343,31 @@ class _ClubCommunityPanelState extends State<ClubCommunityPanel> {
           listenable: ClubProximityController.activityChanges,
           builder: (context, _) {
             final active = ClubProximityController.isParticipating(proximity);
-            return ListTile(
-              contentPadding: EdgeInsets.zero,
-              leading: Icon(
-                active ? Icons.bluetooth_searching : Icons.bluetooth,
+            final colors = Theme.of(context).colorScheme;
+            return Card(
+              margin: const EdgeInsets.symmetric(vertical: 8),
+              color: colors.primaryContainer,
+              child: ListTile(
+                contentPadding: const EdgeInsets.symmetric(
+                  horizontal: 16,
+                  vertical: 8,
+                ),
+                leading: CircleAvatar(
+                  backgroundColor: colors.primary,
+                  foregroundColor: colors.onPrimary,
+                  child: Icon(
+                    active ? Icons.bluetooth_searching : Icons.bluetooth,
+                  ),
+                ),
+                title: const Text('함께 운동하기'),
+                subtitle: Text(
+                  active
+                      ? '활동 상태 · 종료 및 기록 보기'
+                      : '동호회원 근접 인식 및 활동 기록',
+                ),
+                trailing: const Icon(Icons.chevron_right),
+                onTap: () => _open(ClubProximityScreen(api: proximity)),
               ),
-              title: const Text('동호회 근접 활동'),
-              subtitle: Text(
-                active ? '활동 상태 · 종료 및 이력 확인' : '활동 시작 · 함께 활동한 회원 확인',
-              ),
-              trailing: const Icon(Icons.chevron_right),
-              onTap: () => _open(ClubProximityScreen(api: proximity)),
             );
           },
         ),
