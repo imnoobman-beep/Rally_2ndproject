@@ -1,14 +1,20 @@
+import 'package:flutter/foundation.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../services/club_api.dart';
 import '../services/club_board_api.dart';
 import '../services/club_community_api.dart';
 import '../services/group_client.dart';
+import '../services/proximity/club_proximity_api.dart';
 import '../services/recruitment_api.dart';
 import 'club_board_screen.dart';
 import 'club_checkin_screen.dart';
 import 'club_editor.dart';
 import 'club_finance_screen.dart';
+import 'club_home_summary.dart';
+import 'club_profile.dart';
+import 'club_proximity_screen.dart';
+import 'club_proximity_widgets.dart';
 import 'group_widgets.dart';
 import 'recruitment_activity.dart';
 import 'recruitment_form.dart';
@@ -17,14 +23,14 @@ class ClubCommunityPanel extends StatefulWidget {
   const ClubCommunityPanel({
     super.key,
     required this.api,
-    this.club,
     this.recruitmentApi,
+    this.showPublicProfile = false,
     this.showSchedule = false,
     this.showPastSchedule = false,
   });
   final ClubCommunityApi api;
-  final Club? club;
   final RecruitmentApi? recruitmentApi;
+  final bool showPublicProfile;
   final bool showSchedule;
   final bool showPastSchedule;
 
@@ -32,29 +38,82 @@ class ClubCommunityPanel extends StatefulWidget {
   State<ClubCommunityPanel> createState() => _ClubCommunityPanelState();
 }
 
+enum _ClubSection {
+  home('홈'),
+  schedule('일정'),
+  board('게시판'),
+  members('회원'),
+  operations('운영 관리');
+
+  const _ClubSection(this.label);
+  final String label;
+}
+
+typedef _ClubView = ({ClubCommunity community, ClubDetail? detail});
+
 class _ClubCommunityPanelState extends State<ClubCommunityPanel> {
-  late Future<ClubCommunity> _data = widget.api.view();
-  late int _section = widget.showSchedule ? 1 : 0;
+  late Future<_ClubView> _data = _fetch();
+  late _ClubSection _section = widget.showSchedule
+      ? _ClubSection.schedule
+      : _ClubSection.home;
+  late bool _publicProfile = widget.showPublicProfile;
   late bool _showPast = widget.showPastSchedule;
   bool _busy = false;
   String? _error;
 
+  Future<_ClubView> _fetch({ClubCommunity? community}) async {
+    final info = community ?? await widget.api.view();
+    final detail = widget.recruitmentApi == null
+        ? null
+        : await ClubApi(widget.api.transport).detail(widget.api.clubId);
+    return (community: info, detail: detail);
+  }
+
   void _reload() => setState(() {
-    _data = widget.api.view()..ignore();
+    _data = _fetch()..ignore();
     _error = null;
   });
 
-  void _open(Widget page) {
-    Navigator.of(context).push<void>(MaterialPageRoute(builder: (_) => page));
+  void _scrollToTop() {
+    final position = Scrollable.maybeOf(context)?.position;
+    if (position != null && position.hasPixels) {
+      position.jumpTo(position.minScrollExtent);
+    }
   }
 
-  void _finance({int? eventId}) {
+  void _select(_ClubSection section) {
+    setState(() {
+      _section = section;
+      _data = _fetch()..ignore();
+      _error = null;
+    });
+    _scrollToTop();
+  }
+
+  void _showProfile(bool value) {
+    setState(() {
+      _publicProfile = value;
+      _data = _fetch()..ignore();
+      _error = null;
+    });
+    _scrollToTop();
+  }
+
+  Future<void> _open(Widget page, {bool refresh = false}) async {
+    await Navigator.of(context)
+        .push<void>(MaterialPageRoute(builder: (_) => page));
+    if (refresh && mounted) _reload();
+  }
+
+  void _finance({int? eventId, bool personal = false}) {
     _open(
       ClubFinanceScreen(
         transport: widget.api.transport,
         clubId: widget.api.clubId,
         eventId: eventId,
+        personal: personal,
       ),
+      refresh: true,
     );
   }
 
@@ -68,24 +127,35 @@ class _ClubCommunityPanelState extends State<ClubCommunityPanel> {
       final data = await action();
       if (mounted) {
         setState(() {
-          _data = Future.value(data);
+          _data = _fetch(community: data)..ignore();
+          if (!data.canEnter) {
+            _section = _ClubSection.home;
+          }
         });
       }
     } on GroupRequestException catch (error) {
-      if (mounted) setState(() => _error = error.message);
+      if (mounted) {
+        setState(() {
+          _error = error.message;
+          if (error.isAuthorizationFailure) _data = _fetch()..ignore();
+        });
+      }
     } finally {
       if (mounted) setState(() => _busy = false);
     }
   }
 
-  Future<void> _edit(ClubEntry entry) async {
-    final saved = await Navigator.of(context).push<bool>(
+  Future<void> _edit(ClubEntry entry, {Club? club}) async {
+    await Navigator.of(context).push<bool>(
       MaterialPageRoute(
         builder: (_) => ClubEditor(
           entry: entry,
-          club: widget.club,
+          club: club,
           save: (values) async {
-            if (entry == ClubEntry.notice) {
+            if (entry == ClubEntry.club) {
+              await ClubApi(widget.api.transport)
+                  .save(values, id: widget.api.clubId);
+            } else if (entry == ClubEntry.notice) {
               await widget.api.addNotice(values);
             } else {
               await widget.api.addEvent(values);
@@ -94,7 +164,25 @@ class _ClubCommunityPanelState extends State<ClubCommunityPanel> {
         ),
       ),
     );
-    if (mounted && saved == true) _reload();
+    if (mounted) _reload();
+  }
+
+  Future<void> _createRecruitment(Club club) async {
+    final api = widget.recruitmentApi;
+    if (api == null) return;
+    await Navigator.of(context).push<Recruitment>(
+      MaterialPageRoute(
+        builder: (_) => RecruitmentForm(api: api, club: club),
+      ),
+    );
+    if (mounted) _reload();
+  }
+
+  void _openRecruitment(int id) {
+    final api = widget.recruitmentApi;
+    if (api != null) {
+      _open(RecruitmentActivityScreen(api: api, id: id), refresh: true);
+    }
   }
 
   Future<void> _leave() async {
@@ -108,7 +196,7 @@ class _ClubCommunityPanelState extends State<ClubCommunityPanel> {
   }
 
   Widget? _membershipAction(ClubCommunity data) {
-    if (!data.signedIn) return const Text('가입하려면 로그인 또는 개발용 사용자 설정이 필요합니다.');
+    if (!data.signedIn) return const Text('가입하려면 로그인해 주세요.');
     return switch (data.membership) {
       ClubMembership.none ||
       ClubMembership.cancelled ||
@@ -120,11 +208,7 @@ class _ClubCommunityPanelState extends State<ClubCommunityPanel> {
         onPressed: _busy ? null : () => _update(widget.api.leave),
         child: const Text('가입 신청 취소'),
       ),
-      ClubMembership.member => TextButton(
-        onPressed: _busy ? null : _leave,
-        child: const Text('동호회 탈퇴'),
-      ),
-      _ => null,
+      ClubMembership.member || ClubMembership.owner => null,
     };
   }
 
@@ -132,18 +216,34 @@ class _ClubCommunityPanelState extends State<ClubCommunityPanel> {
   Widget build(BuildContext context) => GroupLoad(
     future: _data,
     retry: _reload,
-    builder: (data) {
-      final owner = data.membership == ClubMembership.owner;
-      final member = owner || data.membership == ClubMembership.member;
+    builder: (view) {
+      final data = view.community;
+      final detail = view.detail;
+      final club = detail?.club;
+      final owner = data.canManage;
+      final member = data.canEnter;
+      final public = !member || _publicProfile;
       final memberAction = _membershipAction(data);
+      final sections = _ClubSection.values.where(
+        (section) => owner || section != _ClubSection.operations,
+      );
+      final activeSection = sections.contains(_section)
+          ? _section
+          : _ClubSection.home;
+      final openPosts =
+          detail?.recruitments.where(
+            (post) => post.state == RecruitmentState.open,
+          ) ??
+          const <Recruitment>[];
       return Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
+          if (club != null) ClubProfileCard(club: club, compact: !public),
           Row(
             children: [
               Expanded(
                 child: Text(
-                  data.membership.label,
+                  data.signedIn ? data.membership.label : '미로그인',
                   style: Theme.of(context).textTheme.titleMedium,
                 ),
               ),
@@ -154,98 +254,166 @@ class _ClubCommunityPanelState extends State<ClubCommunityPanel> {
               ),
             ],
           ),
-          if (memberAction != null)
-            Align(alignment: Alignment.centerLeft, child: memberAction),
           if (_error case final error?)
             Text(
               error,
               style: TextStyle(color: Theme.of(context).colorScheme.error),
             ),
-          if (member) ...[
+          if (public) ...[
+            if (memberAction != null)
+              Align(alignment: Alignment.centerLeft, child: memberAction),
+            if (member)
+              FilledButton.icon(
+                onPressed: _busy ? null : () => _showProfile(false),
+                icon: const Icon(Icons.groups_outlined),
+                label: const Text('동호회 공간 입장'),
+              ),
+            if (member && !owner)
+              Align(
+                alignment: Alignment.centerLeft,
+                child: TextButton(
+                  onPressed: _busy ? null : _leave,
+                  child: const Text('동호회 탈퇴'),
+                ),
+              ),
+            if (detail != null) ...[
+              const SizedBox(height: 16),
+              _heading('진행 중인 모집'),
+              ClubRecruitmentList(posts: openPosts, onOpen: _openRecruitment),
+            ],
+          ] else ...[
+            if (club != null)
+              Align(
+                alignment: Alignment.centerRight,
+                child: TextButton(
+                  onPressed: _busy ? null : () => _showProfile(true),
+                  child: const Text('공개 프로필 보기'),
+                ),
+              ),
             Wrap(
               spacing: 8,
+              runSpacing: 4,
               children: [
-                for (final (index, label) in ['홈', '일정', '회원'].indexed)
+                for (final section in sections)
                   ChoiceChip(
-                    label: Text(label),
-                    selected: _section == index,
-                    onSelected: (_) => setState(() => _section = index),
+                    label: Text(section.label),
+                    selected: activeSection == section,
+                    onSelected: _busy ? null : (_) => _select(section),
                   ),
-                TextButton(
-                  onPressed: () => _open(
-                    ClubBoardScreen(
-                      api: ClubBoardApi(
-                        widget.api.transport,
-                        widget.api.clubId,
-                      ),
-                      notices: data.notices,
-                    ),
-                  ),
-                  child: const Text('게시판'),
-                ),
-                TextButton(onPressed: _finance, child: const Text('회비·정산')),
               ],
             ),
-            const SizedBox(height: 8),
-            if (_section == 0) ..._home(data, owner),
-            if (_section == 1) ..._events(data, owner),
-            if (_section == 2) ..._members(data, owner),
+            const SizedBox(height: 14),
+            if (member &&
+                !kIsWeb &&
+                defaultTargetPlatform == TargetPlatform.android)
+              ClubProximityEntry(
+                api: ClubProximityApi(widget.api.transport, widget.api.clubId),
+                onlyRunning: activeSection != _ClubSection.home,
+                margin: const EdgeInsets.only(bottom: 16),
+                onOpen: () => _open(
+                  ClubProximityScreen(
+                    api: ClubProximityApi(
+                      widget.api.transport,
+                      widget.api.clubId,
+                    ),
+                    clubName: club?.name,
+                  ),
+                  refresh: true,
+                ),
+              ),
+            if (activeSection == _ClubSection.home) ..._home(data, openPosts),
+            if (activeSection == _ClubSection.schedule)
+              ..._events(data, owner, club),
+            if (activeSection == _ClubSection.board)
+              ClubBoardPanel(
+                api: ClubBoardApi(widget.api.transport, widget.api.clubId),
+                notices: data.notices,
+                onAuthorizationFailure: _reload,
+                onCreateNotice: owner && !_busy
+                    ? () => _edit(ClubEntry.notice)
+                    : null,
+              ),
+            if (activeSection == _ClubSection.members) ..._members(data),
+            if (activeSection == _ClubSection.operations && owner)
+              ..._operations(data, detail),
           ],
         ],
       );
     },
   );
 
-  List<Widget> _home(ClubCommunity data, bool owner) => [
-    if (owner)
-      Align(
-        alignment: Alignment.centerLeft,
-        child: OutlinedButton(
-          onPressed: _busy ? null : () => _edit(ClubEntry.notice),
-          child: const Text('공지 쓰기'),
-        ),
-      ),
-    if (data.notices.isEmpty)
-      const GroupEmpty('아직 공지가 없습니다.', icon: Icons.campaign_outlined),
-    for (final notice in data.notices)
-      ListTile(
-        contentPadding: EdgeInsets.zero,
-        title: Text(notice.title),
-        subtitle: Text(notice.body),
-      ),
-  ];
+  Widget _heading(String title) =>
+      Text(title, style: Theme.of(context).textTheme.titleMedium);
 
-  List<Widget> _members(ClubCommunity data, bool owner) => [
-    if (owner) ...[
-      Text('가입 신청', style: Theme.of(context).textTheme.titleMedium),
-      if (data.requests.isEmpty) const Text('대기 중인 신청이 없습니다.'),
-      for (final request in data.requests)
+  List<Widget> _home(ClubCommunity data, Iterable<Recruitment> openPosts) {
+    final now = DateTime.now();
+    final upcoming =
+        data.events
+            .where((event) => !event.cancelled && event.startsAt.isAfter(now))
+            .toList()
+          ..sort((a, b) => a.startsAt.compareTo(b.startsAt));
+    return [
+      _heading('주요 공지'),
+      if (data.notices.isEmpty)
+        const GroupEmpty('아직 공지가 없습니다.', icon: Icons.campaign_outlined),
+      for (final notice in data.notices.take(2))
         ListTile(
           contentPadding: EdgeInsets.zero,
-          title: Text(request.name),
-          trailing: Wrap(
-            children: [
-              TextButton(
-                onPressed: _busy
-                    ? null
-                    : () => _update(() => widget.api.decide(request.id, true)),
-                child: const Text('승인'),
-              ),
-              TextButton(
-                onPressed: _busy
-                    ? null
-                    : () => _update(() => widget.api.decide(request.id, false)),
-                child: const Text('거절'),
-              ),
-            ],
+          title: Text(notice.title),
+          subtitle: Text(
+            notice.body,
+            maxLines: 2,
+            overflow: TextOverflow.ellipsis,
+          ),
+          onTap: () => _select(_ClubSection.board),
+        ),
+      Align(
+        alignment: Alignment.centerRight,
+        child: TextButton(
+          onPressed: () => _select(_ClubSection.board),
+          child: const Text('게시판 보기'),
+        ),
+      ),
+      const Divider(),
+      _heading('다가오는 일정'),
+      if (upcoming.isEmpty) const GroupEmpty('예정된 일정이 없습니다.'),
+      for (final event in upcoming.take(2))
+        ListTile(
+          contentPadding: EdgeInsets.zero,
+          title: Text(event.title),
+          subtitle: Text(
+            '${groupDate(context, event.startsAt)} · ${event.venue}',
+          ),
+          trailing: const Icon(Icons.chevron_right),
+          onTap: () {
+            _showPast = false;
+            _select(_ClubSection.schedule);
+          },
+        ),
+      if (widget.recruitmentApi != null) ...[
+        const Divider(),
+        ClubHomeSummary(
+          transport: widget.api.transport,
+          clubId: widget.api.clubId,
+          onOpenBoard: () => _select(_ClubSection.board),
+          onOpenFinance: () => _finance(personal: true),
+        ),
+        const Divider(),
+        _heading('진행 중인 모집'),
+        ClubRecruitmentList(posts: openPosts.take(2), onOpen: _openRecruitment),
+        Align(
+          alignment: Alignment.centerRight,
+          child: TextButton(
+            onPressed: () => _showProfile(true),
+            child: const Text('전체 모집 보기'),
           ),
         ),
-      const SizedBox(height: 14),
-    ],
-    Text(
-      '회원 ${data.members.length}명',
-      style: Theme.of(context).textTheme.titleMedium,
-    ),
+      ],
+    ];
+  }
+
+  List<Widget> _members(ClubCommunity data) => [
+    _heading('회원 ${data.members.length}명'),
     for (final member in data.members)
       ListTile(
         contentPadding: EdgeInsets.zero,
@@ -254,7 +422,67 @@ class _ClubCommunityPanelState extends State<ClubCommunityPanel> {
       ),
   ];
 
-  List<Widget> _events(ClubCommunity data, bool owner) {
+  List<Widget> _operations(ClubCommunity data, ClubDetail? detail) => [
+    if (detail != null)
+      ListTile(
+        contentPadding: EdgeInsets.zero,
+        leading: const Icon(Icons.settings_outlined),
+        title: const Text('동호회 정보 및 가입 조건'),
+        trailing: const Icon(Icons.chevron_right),
+        onTap: _busy ? null : () => _edit(ClubEntry.club, club: detail.club),
+      ),
+    ListTile(
+      contentPadding: EdgeInsets.zero,
+      leading: const Icon(Icons.calendar_today_outlined),
+      title: const Text('일정 관리'),
+      subtitle: const Text('일정 등록 · 참가자 · 출석 · 비용 분담'),
+      trailing: const Icon(Icons.chevron_right),
+      onTap: () => _select(_ClubSection.schedule),
+    ),
+    ListTile(
+      contentPadding: EdgeInsets.zero,
+      leading: const Icon(Icons.receipt_long_outlined),
+      title: const Text('회비·정산 및 장부'),
+      subtitle: const Text('청구 · 납부 확인 · 수입 · 지출'),
+      trailing: const Icon(Icons.chevron_right),
+      onTap: () => _finance(),
+    ),
+    const Divider(),
+    _heading('가입 신청 (${data.requests.length})'),
+    if (data.requests.isEmpty) const Text('대기 중인 신청이 없습니다.'),
+    for (final request in data.requests)
+      ListTile(
+        contentPadding: EdgeInsets.zero,
+        title: Text(request.name),
+        trailing: Wrap(
+          children: [
+            TextButton(
+              onPressed: _busy
+                  ? null
+                  : () => _update(() => widget.api.decide(request.id, true)),
+              child: const Text('승인'),
+            ),
+            TextButton(
+              onPressed: _busy
+                  ? null
+                  : () => _update(() => widget.api.decide(request.id, false)),
+              child: const Text('거절'),
+            ),
+          ],
+        ),
+      ),
+    if (detail != null) ...[
+      const Divider(),
+      _heading('모집 관리'),
+      ClubRecruitmentList(
+        posts: detail.recruitments,
+        onOpen: _openRecruitment,
+        onCreate: _busy ? null : () => _createRecruitment(detail.club),
+      ),
+    ],
+  ];
+
+  List<Widget> _events(ClubCommunity data, bool owner, Club? club) {
     final now = DateTime.now();
     final events = data.events
         .where(
@@ -267,7 +495,7 @@ class _ClubCommunityPanelState extends State<ClubCommunityPanel> {
         Align(
           alignment: Alignment.centerLeft,
           child: FilledButton.icon(
-            onPressed: _busy ? null : () => _edit(ClubEntry.event),
+            onPressed: _busy ? null : () => _edit(ClubEntry.event, club: club),
             icon: const Icon(Icons.add),
             label: const Text('일정 등록'),
           ),
@@ -290,11 +518,11 @@ class _ClubCommunityPanelState extends State<ClubCommunityPanel> {
       if (events.isEmpty)
         GroupEmpty(_showPast ? '지난 일정이 없습니다.' : '예정된 일정이 없습니다.'),
       for (final event in _showPast ? events.reversed : events)
-        _eventCard(event, owner),
+        _eventCard(event, owner, club),
     ];
   }
 
-  Widget _eventCard(ClubEvent event, bool owner) {
+  Widget _eventCard(ClubEvent event, bool owner, Club? club) {
     final now = DateTime.now();
     final future = !event.cancelled && event.startsAt.isAfter(now);
     final open = future && event.deadline.isAfter(now);
@@ -345,7 +573,7 @@ class _ClubCommunityPanelState extends State<ClubCommunityPanel> {
                     widget.recruitmentApi != null &&
                     (event.guestRecruitmentId != null || open))
                   TextButton(
-                    onPressed: _busy ? null : () => _guestPost(event),
+                    onPressed: _busy ? null : () => _guestPost(event, club),
                     child: Text(
                       event.guestRecruitmentId == null ? '게스트 모집' : '게스트 모집 관리',
                     ),
@@ -364,6 +592,7 @@ class _ClubCommunityPanelState extends State<ClubCommunityPanel> {
                         title: event.title,
                         manager: owner,
                       ),
+                      refresh: true,
                     ),
                     child: Text(owner ? '출석 관리' : '내 출석'),
                   ),
@@ -380,13 +609,13 @@ class _ClubCommunityPanelState extends State<ClubCommunityPanel> {
     );
   }
 
-  Future<void> _guestPost(ClubEvent event) async {
+  Future<void> _guestPost(ClubEvent event, Club? club) async {
     final api = widget.recruitmentApi!;
     final postId = event.guestRecruitmentId;
     await Navigator.of(context).push<Object>(
       MaterialPageRoute(
         builder: (_) => postId == null
-            ? RecruitmentForm(api: api, club: widget.club, event: event)
+            ? RecruitmentForm(api: api, club: club, event: event)
             : RecruitmentActivityScreen(api: api, id: postId),
       ),
     );

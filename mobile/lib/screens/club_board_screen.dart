@@ -5,18 +5,27 @@ import '../services/club_community_api.dart';
 import '../services/group_client.dart';
 import 'group_widgets.dart';
 
-class ClubBoardScreen extends StatefulWidget {
-  const ClubBoardScreen({super.key, required this.api, required this.notices});
+class ClubBoardPanel extends StatefulWidget {
+  const ClubBoardPanel({
+    super.key,
+    required this.api,
+    required this.notices,
+    this.onCreateNotice,
+    this.onAuthorizationFailure,
+  });
   final ClubBoardApi api;
   final List<ClubNotice> notices;
+  final VoidCallback? onCreateNotice;
+  final VoidCallback? onAuthorizationFailure;
 
   @override
-  State<ClubBoardScreen> createState() => _ClubBoardScreenState();
+  State<ClubBoardPanel> createState() => _ClubBoardPanelState();
 }
 
-class _ClubBoardScreenState extends State<ClubBoardScreen> {
+class _ClubBoardPanelState extends State<ClubBoardPanel> {
   BoardCategory? _category;
   Future<({List<BoardPost> items, bool hasMore})>? _posts;
+  bool _checking = false;
 
   void _select(BoardCategory? category) {
     setState(() {
@@ -32,7 +41,15 @@ class _ClubBoardScreenState extends State<ClubBoardScreen> {
         .list(category, before: current.isEmpty ? null : current.last.id)
         .then(
           (page) => (items: [...current, ...page], hasMore: page.length == 30),
-        );
+        )
+        .catchError((Object error) {
+          if (error is GroupRequestException &&
+              error.isAuthorizationFailure &&
+              mounted) {
+            widget.onAuthorizationFailure?.call();
+          }
+          throw error;
+        });
     result.ignore();
     setState(() {
       _posts = result;
@@ -40,113 +57,132 @@ class _ClubBoardScreenState extends State<ClubBoardScreen> {
   }
 
   Future<void> _create() async {
-    final detail = await Navigator.of(context).push<BoardDetail>(
+    final category = _category;
+    if (category == null || _checking) return;
+    setState(() => _checking = true);
+    try {
+      await widget.api.list(category);
+    } on GroupRequestException catch (error) {
+      if (mounted) {
+        if (error.isAuthorizationFailure) widget.onAuthorizationFailure?.call();
+        if (_category != null) _load();
+      }
+      return;
+    } finally {
+      if (mounted) setState(() => _checking = false);
+    }
+    if (!mounted || _category != category) return;
+    await Navigator.of(context).push<BoardDetail>(
       MaterialPageRoute(
-        builder: (_) => _PostEditor(api: widget.api, category: _category!),
+        builder: (_) => _PostEditor(api: widget.api, category: category),
       ),
     );
-    if (mounted && detail != null) _load();
+    if (mounted) _load();
   }
 
   Future<void> _open(int id) async {
     await Navigator.of(context).push<void>(
       MaterialPageRoute(
-        builder: (_) => _PostDetails(api: widget.api, id: id),
+        builder: (_) => ClubBoardPostScreen(api: widget.api, id: id),
       ),
     );
     if (mounted) _load();
   }
 
   @override
-  Widget build(BuildContext context) => Scaffold(
-    appBar: AppBar(title: const Text('동호회 게시판')),
-    body: SafeArea(
-      child: ListView(
-        padding: const EdgeInsets.all(20),
+  Widget build(BuildContext context) => Column(
+    crossAxisAlignment: CrossAxisAlignment.stretch,
+    children: [
+      Wrap(
+        spacing: 8,
         children: [
-          Wrap(
-            spacing: 8,
+          ChoiceChip(
+            label: const Text('공지사항'),
+            selected: _category == null,
+            onSelected: (_) => _select(null),
+          ),
+          for (final category in BoardCategory.values)
+            ChoiceChip(
+              label: Text(category.label),
+              selected: _category == category,
+              onSelected: (_) => _select(category),
+            ),
+        ],
+      ),
+      const SizedBox(height: 12),
+      if (_posts case final posts?) ...[
+        GroupLoad(
+          future: posts,
+          retry: _load,
+          builder: (page) => Column(
             children: [
-              ChoiceChip(
-                label: const Text('공지사항'),
-                selected: _category == null,
-                onSelected: (_) => _select(null),
+              Align(
+                alignment: Alignment.centerRight,
+                child: FilledButton.icon(
+                  onPressed: _checking ? null : _create,
+                  icon: const Icon(Icons.edit_outlined),
+                  label: const Text('글쓰기'),
+                ),
               ),
-              for (final category in BoardCategory.values)
-                ChoiceChip(
-                  label: Text(category.label),
-                  selected: _category == category,
-                  onSelected: (_) => _select(category),
+              if (page.items.isEmpty) const GroupEmpty('등록된 게시글이 없습니다.'),
+              for (final post in page.items)
+                ListTile(
+                  title: Text(post.title),
+                  subtitle: Text(
+                    '${post.author} · ${groupDate(context, post.createdAt)}',
+                  ),
+                  trailing: const Icon(Icons.chevron_right),
+                  onTap: () => _open(post.id),
+                ),
+              if (page.hasMore)
+                TextButton(
+                  onPressed: () => _load(page.items),
+                  child: const Text('이전 게시글 더 보기'),
                 ),
             ],
           ),
-          const SizedBox(height: 12),
-          if (_posts case final posts?) ...[
-            Align(
-              alignment: Alignment.centerRight,
-              child: FilledButton.icon(
-                onPressed: _create,
-                icon: const Icon(Icons.edit_outlined),
-                label: const Text('글쓰기'),
-              ),
+        ),
+      ] else ...[
+        if (widget.onCreateNotice != null)
+          Align(
+            alignment: Alignment.centerRight,
+            child: FilledButton.icon(
+              onPressed: widget.onCreateNotice,
+              icon: const Icon(Icons.edit_outlined),
+              label: const Text('공지 쓰기'),
             ),
-            GroupLoad(
-              future: posts,
-              retry: _load,
-              builder: (page) => Column(
-                children: [
-                  if (page.items.isEmpty) const GroupEmpty('등록된 게시글이 없습니다.'),
-                  for (final post in page.items)
-                    ListTile(
-                      title: Text(post.title),
-                      subtitle: Text(
-                        '${post.author} · ${groupDate(context, post.createdAt)}',
-                      ),
-                      trailing: const Icon(Icons.chevron_right),
-                      onTap: () => _open(post.id),
-                    ),
-                  if (page.hasMore)
-                    TextButton(
-                      onPressed: () => _load(page.items),
-                      child: const Text('이전 게시글 더 보기'),
-                    ),
-                ],
-              ),
-            ),
-          ] else ...[
-            if (widget.notices.isEmpty) const GroupEmpty('등록된 공지가 없습니다.'),
-            for (final notice in widget.notices)
-              Card(
-                child: ExpansionTile(
-                  title: Text(notice.title),
-                  children: [
-                    Padding(
-                      padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
-                      child: Align(
-                        alignment: Alignment.centerLeft,
-                        child: Text(notice.body),
-                      ),
-                    ),
-                  ],
+          ),
+        if (widget.notices.isEmpty) const GroupEmpty('등록된 공지가 없습니다.'),
+        for (final notice in widget.notices)
+          Card(
+            child: ExpansionTile(
+              title: Text(notice.title),
+              children: [
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
+                  child: Align(
+                    alignment: Alignment.centerLeft,
+                    child: Text(notice.body),
+                  ),
                 ),
-              ),
-          ],
-        ],
-      ),
-    ),
+              ],
+            ),
+          ),
+      ],
+    ],
   );
 }
 
-class _PostDetails extends StatefulWidget {
-  const _PostDetails({required this.api, required this.id});
+class ClubBoardPostScreen extends StatefulWidget {
+  const ClubBoardPostScreen({super.key, required this.api, required this.id});
   final ClubBoardApi api;
   final int id;
 
   @override
-  State<_PostDetails> createState() => _PostDetailsState();
+  State<ClubBoardPostScreen> createState() => _PostDetailsState();
 }
 
-class _PostDetailsState extends State<_PostDetails> {
+class _PostDetailsState extends State<ClubBoardPostScreen> {
   final _comment = TextEditingController();
   late Future<BoardDetail> _detail = widget.api.detail(widget.id);
   bool _busy = false;
@@ -175,7 +211,10 @@ class _PostDetailsState extends State<_PostDetails> {
     try {
       await action();
     } on GroupRequestException catch (error) {
-      if (mounted) setState(() => _error = error.message);
+      if (mounted) {
+        if (error.isAuthorizationFailure) _reload();
+        setState(() => _error = error.message);
+      }
     } finally {
       if (mounted) setState(() => _busy = false);
     }
@@ -199,7 +238,13 @@ class _PostDetailsState extends State<_PostDetails> {
         ),
       ),
     );
-    if (result != null) _showResult(result);
+    if (mounted) {
+      if (result != null) {
+        _showResult(result);
+      } else {
+        _reload();
+      }
+    }
   }
 
   Future<void> _delete({BoardComment? comment}) async {
@@ -327,6 +372,7 @@ class _PostEditorState extends State<_PostEditor> {
   late final _body = TextEditingController(text: widget.initial?.body);
   late BoardCategory _category = widget.category;
   bool _busy = false;
+  bool _denied = false;
   String? _error;
 
   @override
@@ -337,7 +383,7 @@ class _PostEditorState extends State<_PostEditor> {
   }
 
   Future<void> _save() async {
-    if (_busy || !_form.currentState!.validate()) return;
+    if (_busy || _denied || !_form.currentState!.validate()) return;
     setState(() {
       _busy = true;
       _error = null;
@@ -354,6 +400,7 @@ class _PostEditorState extends State<_PostEditor> {
       if (mounted) {
         setState(() {
           _busy = false;
+          _denied = error.isAuthorizationFailure;
           _error = error.message;
         });
       }
@@ -407,7 +454,7 @@ class _PostEditorState extends State<_PostEditor> {
                 style: TextStyle(color: Theme.of(context).colorScheme.error),
               ),
             FilledButton(
-              onPressed: _busy ? null : _save,
+              onPressed: _busy || _denied ? null : _save,
               child: const Text('저장'),
             ),
           ],

@@ -1,8 +1,10 @@
 import 'package:material_ui/material_ui.dart';
 
+import '../services/club_api.dart';
 import '../services/recruitment_api.dart';
 import 'club_directory.dart';
-import 'group_competition_screen.dart';
+import 'club_proximity_screen.dart';
+import 'club_proximity_widgets.dart';
 import 'group_partner_screen.dart';
 import 'group_personal_screen.dart';
 import 'group_widgets.dart';
@@ -34,15 +36,36 @@ class _GroupTabState extends State<GroupTab> {
   Widget build(BuildContext context) => Column(
     crossAxisAlignment: CrossAxisAlignment.stretch,
     children: [
-      Wrap(
-        spacing: 8,
+      Row(
         children: [
           for (final (index, label) in ['MY 동호회', '동호회 찾기', '모집'].indexed)
-            ChoiceChip(
-              label: Text(label),
-              selected: _tab == index,
-              selectedColor: widget.sand,
-              onSelected: (_) => setState(() => _tab = index),
+            Expanded(
+              child: Padding(
+                padding: EdgeInsets.only(left: index == 0 ? 0 : 6),
+                child: ChoiceChip(
+                  label: Center(
+                    child: Text(
+                      label,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                    ),
+                  ),
+                  showCheckmark: false,
+                  labelPadding: const EdgeInsets.symmetric(horizontal: 2),
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 4,
+                    vertical: 8,
+                  ),
+                  selected: _tab == index,
+                  selectedColor: widget.forest,
+                  backgroundColor: widget.sand,
+                  labelStyle: TextStyle(
+                    color: _tab == index ? Colors.white : widget.forest,
+                    fontWeight: FontWeight.w700,
+                  ),
+                  onSelected: (_) => setState(() => _tab = index),
+                ),
+              ),
             ),
         ],
       ),
@@ -54,12 +77,6 @@ class _GroupTabState extends State<GroupTab> {
             onPressed: () => _open(GroupPartnerScreen(api: widget.api)),
             icon: const Icon(Icons.person_search_outlined),
             label: const Text('파트너 찾기'),
-          ),
-          TextButton.icon(
-            onPressed: () =>
-                _open(GroupCompetitionScreen(transport: widget.api.transport)),
-            icon: const Icon(Icons.emoji_events_outlined),
-            label: const Text('교류전·리그'),
           ),
           TextButton.icon(
             onPressed: () => _open(GroupFavoritesScreen(api: widget.api)),
@@ -74,6 +91,13 @@ class _GroupTabState extends State<GroupTab> {
         ],
       ),
       const SizedBox(height: 14),
+      if (_tab != 0)
+        ClubActivityResumeBanner(
+          transport: widget.api.transport,
+          onOpen: (owner) => _open(
+            ClubProximityScreen(api: owner.api, clubName: owner.clubName),
+          ),
+        ),
       if (_tab == 2)
         _RecruitmentList(api: widget.api, forest: widget.forest)
       else
@@ -97,21 +121,32 @@ class _RecruitmentList extends StatefulWidget {
 
 class _RecruitmentListState extends State<_RecruitmentList> {
   late Future<List<Recruitment>> _posts = widget.api.list();
+  late Future<bool> _canWrite = _checkPermission();
   RecruitmentType? _type;
   bool _openOnly = false;
   DateTime? _date;
   int? _maxFee;
   String _query = '';
 
+  Future<bool> _checkPermission() async {
+    try {
+      await ClubApi(widget.api.transport).mine();
+      return true;
+    } catch (_) {
+      return false;
+    }
+  }
+
   void _reload() => setState(() {
     _posts = widget.api.list();
+    _canWrite = _checkPermission();
   });
 
   Future<void> _create() async {
-    final saved = await Navigator.of(context).push<Recruitment>(
+    await Navigator.of(context).push<Recruitment>(
       MaterialPageRoute(builder: (_) => RecruitmentForm(api: widget.api)),
     );
-    if (mounted && saved != null) _reload();
+    if (mounted) _reload();
   }
 
   Future<void> _open(int id) async {
@@ -127,13 +162,20 @@ class _RecruitmentListState extends State<_RecruitmentList> {
   Widget build(BuildContext context) => Column(
     crossAxisAlignment: CrossAxisAlignment.stretch,
     children: [
-      Align(
-        alignment: Alignment.centerRight,
-        child: FilledButton.icon(
-          onPressed: _create,
-          icon: const Icon(Icons.add),
-          label: const Text('모집 글 작성'),
-        ),
+      FutureBuilder<bool>(
+        future: _canWrite,
+        builder: (context, snapshot) =>
+            snapshot.connectionState == ConnectionState.done &&
+                snapshot.data == true
+            ? Align(
+                alignment: Alignment.centerRight,
+                child: FilledButton.icon(
+                  onPressed: _create,
+                  icon: const Icon(Icons.add),
+                  label: const Text('모집 글 작성'),
+                ),
+              )
+            : const SizedBox.shrink(),
       ),
       const SizedBox(height: 8),
       TextField(

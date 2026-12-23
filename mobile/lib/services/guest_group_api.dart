@@ -20,13 +20,13 @@ class _OfflineGroups extends GroupClient {
     Map<String, String>? query,
     int expectedStatus = 200,
   }) async {
-    if (method == 'GET') {
+    if (method == 'GET' && !path.contains('mine') && !path.contains('my')) {
       try {
         return parse(const []);
       } on FormatException {
         // A member-only detail view needs an account.
       }
     }
-    throw const GroupRequestException('로그인 후 이용할 수 있어요.');
+    throw const GroupRequestException('로그인 후 이용할 수 있어요.', statusCode: 401);
   }
 }

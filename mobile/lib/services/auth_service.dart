@@ -24,11 +24,13 @@ class AuthService {
     required String pw,
   }) async {
     try {
-      final res = await sessionClient.post(
-        Uri.parse('$baseUrl/login'),
-        headers: {'Content-Type': 'application/json; charset=UTF-8'},
-        body: jsonEncode({'id': id.trim(), 'pw': pw.trim()}),
-      ).timeout(const Duration(seconds: 12));
+      final res = await sessionClient
+          .post(
+            Uri.parse('$baseUrl/login'),
+            headers: {'Content-Type': 'application/json; charset=UTF-8'},
+            body: jsonEncode({'id': id.trim(), 'pw': pw.trim()}),
+          )
+          .timeout(const Duration(seconds: 12));
       if (res.statusCode == 200) {
         final data = jsonDecode(utf8.decode(res.bodyBytes));
         if (data['success'] == true && data['user'] != null) {
@@ -88,11 +90,13 @@ class AuthService {
   /// Resolve a Kakao access token on the server, never trust an app-supplied ID.
   static Future<AuthResult> loginWithKakaoToken(String token) async {
     try {
-      final res = await sessionClient.post(
-        Uri.parse('$baseUrl/social/kakao'),
-        headers: {'Content-Type': 'application/json; charset=UTF-8'},
-        body: jsonEncode({'accessToken': token}),
-      ).timeout(const Duration(seconds: 20));
+      final res = await sessionClient
+          .post(
+            Uri.parse('$baseUrl/social/kakao'),
+            headers: {'Content-Type': 'application/json; charset=UTF-8'},
+            body: jsonEncode({'accessToken': token}),
+          )
+          .timeout(const Duration(seconds: 20));
       if (res.statusCode == 200) {
         final data = jsonDecode(utf8.decode(res.bodyBytes));
         if (data['success'] == true && data['user'] != null) {
@@ -107,7 +111,8 @@ class AuthService {
   }
 
   static Future<Map<String, String>> oauthKeys() async {
-    final response = await sessionClient.get(Uri.parse('$baseUrl/oauth/keys'))
+    final response = await sessionClient
+        .get(Uri.parse('$baseUrl/oauth/keys'))
         .timeout(const Duration(seconds: 12));
     if (response.statusCode != 200) throw StateError('OAuth configuration');
     final data = jsonDecode(utf8.decode(response.bodyBytes)) as Map;
@@ -115,22 +120,30 @@ class AuthService {
   }
 
   static Future<AuthResult> loginWithProviderToken(
-    String provider, Map<String, String> tokens,
+    String provider,
+    Map<String, String> tokens,
   ) async {
     try {
-      final response = await sessionClient.post(
-        Uri.parse('$baseUrl/social/$provider'),
-        headers: {'Content-Type': 'application/json; charset=UTF-8'},
-        body: jsonEncode(tokens),
-      ).timeout(const Duration(seconds: 25));
+      final response = await sessionClient
+          .post(
+            Uri.parse('$baseUrl/social/$provider'),
+            headers: {'Content-Type': 'application/json; charset=UTF-8'},
+            body: jsonEncode(tokens),
+          )
+          .timeout(const Duration(seconds: 25));
       if (response.statusCode == 200) {
-        final data = Map<String, dynamic>.from(jsonDecode(utf8.decode(response.bodyBytes)));
+        final data = Map<String, dynamic>.from(
+          jsonDecode(utf8.decode(response.bodyBytes)),
+        );
         if (data['success'] == true && data['user'] != null) {
           currentUser = Map<String, dynamic>.from(data['user']);
         }
         return data;
       }
-      return {'success': false, 'message': '인증 서버 응답 오류 (${response.statusCode})'};
+      return {
+        'success': false,
+        'message': '인증 서버 응답 오류 (${response.statusCode})',
+      };
     } catch (_) {
       return {'success': false, 'message': '인증 서버 연결에 실패했습니다.'};
     }
@@ -143,6 +156,8 @@ class AuthService {
   }) async {
     if (provider == 'KAKAO_TOKEN') return loginWithKakaoToken(id);
     try {
+      // The verified server endpoint rotates the session after authentication.
+      // Use the same credential-aware client for browser and native login.
       final res = await sessionClient.post(
         Uri.parse('$baseUrl/social'),
         headers: {'Content-Type': 'application/json; charset=UTF-8'},
@@ -192,21 +207,29 @@ class AuthService {
 
   static Future<bool> deleteMember(String targetId) async {
     try {
-      final res = await sessionClient.delete(Uri.parse('$baseUrl/${Uri.encodeComponent(targetId)}'));
+      final res = await sessionClient.delete(
+        Uri.parse('$baseUrl/${Uri.encodeComponent(targetId)}'),
+      );
       return res.statusCode == 200;
     } catch (e) {
       return false;
     }
   }
 
-  static Future<void> logout() async {
-    currentUser = null;
+  static Future<bool> logout() async {
     try {
-      await sessionClient
+      final res = await sessionClient
           .post(Uri.parse('$baseUrl/logout'))
           .timeout(const Duration(seconds: 12));
+      if (res.statusCode != 200 ||
+          jsonDecode(utf8.decode(res.bodyBytes))['success'] != true) {
+        return false;
+      }
+      currentUser = null;
+      return true;
     } catch (e) {
-      debugPrint('로그아웃 서버 연결 오류: $e');
+      debugPrint('로그아웃 오류: $e');
+      return false;
     }
   }
 }

@@ -5,7 +5,6 @@ import '../services/group_personal_api.dart';
 import '../services/recruitment_api.dart';
 import 'club_detail.dart';
 import 'club_finance_screen.dart';
-import 'group_competition_screen.dart';
 import 'group_widgets.dart';
 import 'recruitment_activity.dart';
 
@@ -53,7 +52,11 @@ class _GroupFavoritesScreenState extends State<GroupFavoritesScreen> {
                 subtitle: Text('${club.region} · ${club.venue}'),
                 trailing: const Icon(Icons.chevron_right),
                 onTap: () => _open(
-                  ClubDetailScreen(id: club.id, recruitmentApi: widget.api),
+                  ClubDetailScreen(
+                    id: club.id,
+                    recruitmentApi: widget.api,
+                    showPublicProfile: true,
+                  ),
                 ),
               ),
             const Divider(height: 28),
@@ -132,9 +135,7 @@ class _GroupInboxScreenState extends State<GroupInboxScreen> {
         transport: widget.api.transport,
         clubId: club,
       ),
-      ('COMPETITION', _, _) => GroupCompetitionScreen(
-        transport: widget.api.transport,
-      ),
+      ('COMPETITION', _, _) => null,
       (_, _, final int post) => RecruitmentActivityScreen(
         api: widget.api,
         id: post,
@@ -182,12 +183,14 @@ class _GroupInboxScreenState extends State<GroupInboxScreen> {
         builder: (page) => ListView(
           padding: const EdgeInsets.all(20),
           children: [
-            if (page.items.isEmpty)
+            if (!page.items.any((alert) => alert.kind != 'COMPETITION'))
               const GroupEmpty(
                 '새로운 모임 알림이 없습니다.',
                 icon: Icons.notifications_none,
               ),
-            for (final alert in page.items)
+            for (final alert in page.items.where(
+              (alert) => alert.kind != 'COMPETITION',
+            ))
               ListTile(
                 leading: Icon(
                   alert.read

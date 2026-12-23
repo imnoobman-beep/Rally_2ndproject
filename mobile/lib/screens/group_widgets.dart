@@ -70,35 +70,48 @@ class GroupLoad<T> extends StatelessWidget {
     required this.future,
     required this.retry,
     required this.builder,
+    this.unavailableHeader,
   });
   final Future<T> future;
   final VoidCallback retry;
   final Widget Function(T value) builder;
+  final Widget? unavailableHeader;
+
+  Widget _unavailable(Widget content) => unavailableHeader == null
+      ? content
+      : Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [unavailableHeader!, content],
+        );
 
   @override
   Widget build(BuildContext context) => FutureBuilder<T>(
     future: future,
     builder: (context, snapshot) {
       if (snapshot.connectionState != ConnectionState.done) {
-        return const Padding(
-          padding: EdgeInsets.all(24),
-          child: Center(child: CircularProgressIndicator()),
+        return _unavailable(
+          const Padding(
+            padding: EdgeInsets.all(24),
+            child: Center(child: CircularProgressIndicator()),
+          ),
         );
       }
       if (snapshot.hasError) {
         final error = snapshot.error;
-        return Padding(
-          padding: const EdgeInsets.symmetric(vertical: 16, horizontal: 12),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Text(
-                error is GroupRequestException
-                    ? error.message
-                    : '정보를 불러오지 못했습니다.',
-              ),
-              TextButton(onPressed: retry, child: const Text('다시 시도')),
-            ],
+        return _unavailable(
+          Padding(
+            padding: const EdgeInsets.symmetric(vertical: 16, horizontal: 12),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Text(
+                  error is GroupRequestException
+                      ? error.message
+                      : '정보를 불러오지 못했습니다.',
+                ),
+                TextButton(onPressed: retry, child: const Text('다시 시도')),
+              ],
+            ),
           ),
         );
       }

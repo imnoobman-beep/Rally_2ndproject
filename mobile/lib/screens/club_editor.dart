@@ -32,6 +32,7 @@ class _ClubEditorState extends State<ClubEditor> {
   int _repeatEveryWeeks = 1;
   DateTime? _startsAt, _deadline;
   bool _saving = false;
+  bool _denied = false;
   String? _error;
 
   Future<void> _pickDate({required bool deadline}) async {
@@ -51,7 +52,7 @@ class _ClubEditorState extends State<ClubEditor> {
   }
 
   Future<void> _submit() async {
-    if (_saving || !_formKey.currentState!.validate()) return;
+    if (_saving || _denied || !_formKey.currentState!.validate()) return;
     if (widget.entry == ClubEntry.event) {
       final now = DateTime.now();
       final startsAt = _startsAt;
@@ -87,6 +88,7 @@ class _ClubEditorState extends State<ClubEditor> {
       if (mounted) {
         setState(() {
           _saving = false;
+          _denied = error.isAuthorizationFailure;
           _error = error.message;
         });
       }
@@ -212,7 +214,9 @@ class _ClubEditorState extends State<ClubEditor> {
                   initialValue: _eventType,
                   decoration: const InputDecoration(labelText: '일정 유형'),
                   items: [
-                    for (final type in ClubEventType.values)
+                    for (final type in ClubEventType.values.where(
+                      (type) => type != ClubEventType.exchange,
+                    ))
                       DropdownMenuItem(value: type, child: Text(type.label)),
                   ],
                   onChanged: _saving
@@ -281,7 +285,7 @@ class _ClubEditorState extends State<ClubEditor> {
                 ),
               const SizedBox(height: 16),
               FilledButton(
-                onPressed: _saving ? null : _submit,
+                onPressed: _saving || _denied ? null : _submit,
                 child: Text(_saving ? '저장 중…' : '저장'),
               ),
             ],

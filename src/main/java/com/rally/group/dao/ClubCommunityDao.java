@@ -103,6 +103,11 @@ public class ClubCommunityDao {
                 + "AND event_id IN (SELECT id FROM group_club_event WHERE club_id = ? AND starts_at_utc > UTC_TIMESTAMP(3))",
                 actor, clubId);
         jdbc.update("UPDATE group_club_member SET status = 'CANCELLED' WHERE club_id = ? AND actor = ?", clubId, actor);
+        // A previously issued BLE lease must not revive if this member rejoins.
+        long now = System.currentTimeMillis();
+        jdbc.update("UPDATE group_proximity_lease SET stopped_at_ms = GREATEST(issued_at_ms, ?) "
+                + "WHERE club_id = ? AND actor = ? AND stopped_at_ms IS NULL AND expires_at_ms > ?",
+                now, clubId, actor, now);
     }
 
     public void addNotice(long clubId, String title, String body) {

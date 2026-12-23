@@ -5,6 +5,7 @@ import com.rally.group.dao.GroupAlertDao;
 import com.rally.group.dao.RecruitmentApplicationDao;
 import com.rally.group.dao.RecruitmentDao;
 import com.rally.group.dto.ClubCommunity.Event;
+import com.rally.group.dto.ClubCommunity.Membership;
 import com.rally.group.dto.RecruitmentDto;
 import com.rally.group.dto.RecruitmentDto.CreateRequest;
 import com.rally.group.dto.RecruitmentDto.Lifecycle;
@@ -141,7 +142,8 @@ public class RecruitmentService {
     }
 
     boolean owns(RecruitmentDto post, String actor) {
-        return actor != null && applications.owner(post.id).map(actor::equals).orElse(false);
+        return actor != null && applications.owner(post.id).map(actor::equals).orElse(false)
+                && (post.clubId == null || clubs.status(post.clubId, actor) == Membership.OWNER);
     }
 
     void requireOwner(RecruitmentDto post, String actor) {

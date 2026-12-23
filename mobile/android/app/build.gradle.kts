@@ -23,7 +23,7 @@ val kakaoNativeKey = (findProperty("dart-defines") as? String).orEmpty()
 
 android {
     namespace = "com.example.rally_mobile"
-    compileSdk = flutter.compileSdkVersion
+    compileSdk = maxOf(flutter.compileSdkVersion, 37)
     ndkVersion = flutter.ndkVersion
 
     compileOptions {

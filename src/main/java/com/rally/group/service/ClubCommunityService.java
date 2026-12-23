@@ -76,14 +76,17 @@ public class ClubCommunityService {
     }
 
     public ClubCommunity view(long id, String actor) {
-        ClubDto club = clubs.find(id, actor).orElseThrow(() -> missing("동호회를 찾을 수 없습니다."));
-        Membership membership = club.membership;
-        boolean member = isMember(membership);
-        return new ClubCommunity(actor != null, membership,
-                membership == Membership.OWNER ? community.pending(id) : List.of(),
-                member ? community.members(id) : List.of(),
-                member ? community.notices(id) : List.of(),
-                member ? community.events(id, actor) : List.of());
+        return transactions.execute(transaction -> {
+            lockClub(id);
+            ClubDto club = clubs.find(id, actor).orElseThrow(() -> missing("동호회를 찾을 수 없습니다."));
+            Membership membership = actor == null ? Membership.NONE : club.membership;
+            boolean member = isMember(membership);
+            return new ClubCommunity(actor != null, membership,
+                    membership == Membership.OWNER ? community.pending(id) : List.of(),
+                    member ? community.members(id) : List.of(),
+                    member ? community.notices(id) : List.of(),
+                    member ? community.events(id, actor) : List.of());
+        });
     }
 
     public ClubCommunity join(long id, String actor) {
@@ -148,6 +151,7 @@ public class ClubCommunityService {
             String title = text(input.title, "일정 제목", 120, true);
             String venue = text(input.venue, "장소", 120, true);
             EventType type = input.type == null ? EventType.REGULAR : input.type;
+            if (type == EventType.EXCHANGE) throw invalid("교류전 일정 유형은 더 이상 등록할 수 없습니다.");
             int capacity = number(input.capacity == null ? 999 : input.capacity, 1, 999, "참가 정원");
             int fee = number(input.fee == null ? 0 : input.fee, 0, 10_000_000, "참가비");
             int count = number(input.repeatCount == null ? 1 : input.repeatCount, 1, 12, "등록 회차");
@@ -247,6 +251,7 @@ public class ClubCommunityService {
     }
 
     Membership status(long id, String actor) {
+        if (actor == null) return Membership.NONE;
         if (actor.equals(clubs.owner(id).orElse(null))) return Membership.OWNER;
         return community.membership(id, actor);
     }
@@ -262,7 +267,7 @@ public class ClubCommunityService {
     }
 
     void requireOwner(long id, String actor) {
-        if (!actor.equals(clubs.owner(id).orElse(null))) throw forbidden("동호회 운영자만 처리할 수 있습니다.");
+        if (actor == null || !actor.equals(clubs.owner(id).orElse(null))) throw forbidden("동호회 운영자만 처리할 수 있습니다.");
     }
 
     private static LocalDateTime utc(Instant time) {

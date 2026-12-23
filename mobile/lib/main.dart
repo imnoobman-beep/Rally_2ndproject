@@ -1,4 +1,5 @@
 import 'services/guest_group_api.dart';
+
 import 'dart:math' as math;
 
 import 'package:material_ui/material_ui.dart';
@@ -50,7 +51,10 @@ class MyApp extends StatelessWidget {
     // [앱 첫 실행] 2초 스플래시 화면 → 로그인 화면 → 기존 메인 화면.
     // 로그아웃 시에는 기존처럼 로그인 화면으로 바로 돌아갑니다.
     home: SplashScreen(
-      loginBuilder: (_) => LoginScreen(homeBuilder: (_) => const RallyScreen(), guestBuilder: (_) => const RallyScreen(guest: true)),
+      loginBuilder: (_) => LoginScreen(
+        homeBuilder: (_) => const RallyScreen(),
+        guestBuilder: (_) => const RallyScreen(guest: true),
+      ),
     ),
   );
 }
@@ -260,7 +264,10 @@ class _RallyScreenState extends State<RallyScreen>
             shrinkWrap: true,
             primary: false,
             padding: EdgeInsets.fromLTRB(
-              18, 0, 18, MediaQuery.paddingOf(context).bottom + 16,
+              18,
+              0,
+              18,
+              MediaQuery.paddingOf(context).bottom + 16,
             ),
             children: [RallyCalendarPanel(calendar: _calendar)],
           ),
@@ -284,7 +291,10 @@ class _RallyScreenState extends State<RallyScreen>
         IconButton.filledTonal(
           tooltip: '경기 달력 열기',
           onPressed: _openCalendar,
-          style: IconButton.styleFrom(backgroundColor: sand, foregroundColor: forest),
+          style: IconButton.styleFrom(
+            backgroundColor: sand,
+            foregroundColor: forest,
+          ),
           icon: const Icon(Icons.calendar_month_outlined),
         ),
     ],
@@ -306,9 +316,20 @@ class _RallyScreenState extends State<RallyScreen>
           ),
         ];
       case 2:
-        return [AnalysisTab(guest: widget.guest, forest: forest, lime: lime, sand: sand)];
+        return [
+          AnalysisTab(
+            guest: widget.guest,
+            forest: forest,
+            lime: lime,
+            sand: sand,
+          ),
+        ];
       case 3:
-        return [widget.guest ? const GroupTab(api: GuestGroupApi(), forest: forest, sand: sand) : const GroupTab(forest: forest, sand: sand)];
+        return [
+          widget.guest
+              ? const GroupTab(api: GuestGroupApi(), forest: forest, sand: sand)
+              : const GroupTab(forest: forest, sand: sand),
+        ];
       case 4:
         return [const MyPageTab()];
       default:
@@ -350,17 +371,26 @@ class _RallyScreenState extends State<RallyScreen>
           IconButton(
             tooltip: widget.guest ? '로그인 화면으로 돌아가기' : '로그아웃',
             icon: const Icon(Icons.logout),
-            onPressed: () {
+            onPressed: () async {
               if (widget.guest) {
                 Navigator.pop(context);
                 return;
               }
-              AuthService.logout();
+              final success = await AuthService.logout();
+              if (!context.mounted) return;
+              if (!success) {
+                ScaffoldMessenger.of(context).showSnackBar(
+                  const SnackBar(content: Text('로그아웃에 실패했습니다. 다시 시도해 주세요.')),
+                );
+                return;
+              }
               Navigator.pushReplacement(
                 context,
                 MaterialPageRoute(
-                  builder: (_) =>
-                      LoginScreen(homeBuilder: (_) => const RallyScreen(), guestBuilder: (_) => const RallyScreen(guest: true)),
+                  builder: (_) => LoginScreen(
+                    homeBuilder: (_) => const RallyScreen(),
+                    guestBuilder: (_) => const RallyScreen(guest: true),
+                  ),
                 ),
               );
             },
@@ -390,8 +420,10 @@ class _RallyScreenState extends State<RallyScreen>
                     MediaQuery.paddingOf(context).bottom + 24,
                   ),
                   children: [
-                    if (pageIndex != 0) _pageHeading(pageIndex),
-                    if (pageIndex != 0) const SizedBox(height: 14),
+                    if (pageIndex != 0 && pageIndex != 3)
+                      _pageHeading(pageIndex),
+                    if (pageIndex != 0 && pageIndex != 3)
+                      const SizedBox(height: 14),
                     ...content(pageIndex),
                   ],
                 ),
@@ -718,4 +750,3 @@ class _ShuttleFlightPainter extends CustomPainter {
       oldDelegate.to != to ||
       oldDelegate.count != count;
 }
-

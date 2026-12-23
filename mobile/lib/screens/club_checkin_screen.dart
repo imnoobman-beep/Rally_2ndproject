@@ -22,11 +22,19 @@ class ClubCheckInScreen extends StatefulWidget {
 }
 
 class _ClubCheckInScreenState extends State<ClubCheckInScreen> {
-  late Future<List<ClubCheckIn>> _roster = widget.api.checkIns(widget.eventId);
+  late bool _manager = widget.manager;
+  late Future<List<ClubCheckIn>> _roster = _fetch();
   bool _saving = false;
 
+  Future<List<ClubCheckIn>> _fetch() async {
+    if (widget.manager) {
+      _manager = (await widget.api.view()).canManage;
+    }
+    return widget.api.checkIns(widget.eventId);
+  }
+
   void _reload() {
-    final roster = widget.api.checkIns(widget.eventId)..ignore();
+    final roster = _fetch()..ignore();
     setState(() {
       _roster = roster;
     });
@@ -47,6 +55,10 @@ class _ClubCheckInScreenState extends State<ClubCheckInScreen> {
       }
     } on GroupRequestException catch (error) {
       if (mounted) {
+        if (error.isAuthorizationFailure) {
+          _manager = false;
+          _reload();
+        }
         ScaffoldMessenger.of(context)
             .showSnackBar(SnackBar(content: Text(error.message)));
       }
@@ -57,7 +69,7 @@ class _ClubCheckInScreenState extends State<ClubCheckInScreen> {
 
   @override
   Widget build(BuildContext context) => Scaffold(
-    appBar: AppBar(title: Text(widget.manager ? '출석 관리' : '내 출석')),
+    appBar: AppBar(title: const Text('출석')),
     body: SafeArea(
       child: GroupLoad(
         future: _roster,
@@ -69,7 +81,7 @@ class _ClubCheckInScreenState extends State<ClubCheckInScreen> {
               widget.title,
               style: Theme.of(context).textTheme.headlineSmall,
             ),
-            if (widget.manager)
+            if (_manager)
               Text(
                 '출석 ${roster.where((person) => person.status == ClubCheckInStatus.present).length}명 / 확정 ${roster.length}명',
               ),
@@ -80,7 +92,7 @@ class _ClubCheckInScreenState extends State<ClubCheckInScreen> {
                 contentPadding: EdgeInsets.zero,
                 title: Text(person.name),
                 subtitle: Text(person.status.label),
-                trailing: widget.manager
+                trailing: _manager
                     ? DropdownButton<ClubCheckInStatus>(
                         value: person.status,
                         onChanged: _saving
