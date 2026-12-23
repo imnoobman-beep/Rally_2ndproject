@@ -158,7 +158,7 @@ class PoseDetector(private val context: Context, val accelerated: Boolean = fals
         if (mode == "sample") {
             bitmap.recycle()
             return mapOf("feet" to boxes.map {
-                listOf((it.x - dx).toDouble() / (size - 2*dx), (it.y - dy).toDouble() / (size - 2*dy)) + it.joints
+                listOf((it.x - dx).toDouble() / (size - 2*dx), (it.y - dy).toDouble() / (size - 2*dy)) + it.joints + listOf(dx.toDouble(), dy.toDouble(), size.toDouble())
             })
         }
         val pen = Paint(Paint.ANTI_ALIAS_FLAG).apply {
@@ -201,7 +201,7 @@ class PoseDetector(private val context: Context, val accelerated: Boolean = fals
                 val footX = if (ankles) (rows[50][i] + rows[53][i]) / 2 else x
                 val footY = if (ankles) maxOf(rows[51][i], rows[54][i]) else box.bottom
                 // Preserve isotropic input pixels for 2D angles. COCO shoulders, hips, knees, ankles.
-                val joints = listOf(5,6,11,12,13,14,15,16).flatMap { joint ->
+                val joints = listOf(5,6,11,12,13,14,15,16,7,8,9,10).flatMap { joint ->
                     val k = 5 + 3 * joint
                     List(3) { rows[k + it][i].toDouble() }
                 }

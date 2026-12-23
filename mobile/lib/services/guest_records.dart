@@ -90,9 +90,23 @@ class GuestRecords {
         ],
     ];
     final payload = jsonEncode(
-      tracker.shuttle.sampled || tracker.myPlayer != null
+      tracker.shuttle.sampled ||
+              tracker.myPlayer != null ||
+              tracker.overheadSwing.counts.isNotEmpty
           ? {
               'frames': rows,
+              if (tracker.attackAttempts.isNotEmpty)
+                'attackAttempts': {
+                  for (final e in tracker.attackAttempts.entries)
+                    '${e.key}': [
+                      for (final a in e.value) [a.ms, a.distance, a.speed],
+                    ],
+                },
+              if (tracker.overheadSwing.counts.isNotEmpty)
+                'overheadSwings': {
+                  for (final e in tracker.overheadSwing.counts.entries)
+                    '${e.key}': e.value,
+                },
               if (tracker.myPlayer != null)
                 'players': {owner: tracker.myPlayer},
               if (tracker.shuttle.sampled) 'shuttle': tracker.shuttle.encode(),
@@ -192,6 +206,40 @@ class GuestRecords {
       tracker.restorePlayer(decoded['players'][owner]);
     }
     _bind(box, key, tracker);
+    if (decoded is Map && decoded['overheadSwings'] is Map) {
+      for (final entry in (decoded['overheadSwings'] as Map).entries) {
+        final id = int.tryParse(entry.key.toString());
+        final count = entry.value;
+        if (id != null &&
+            id >= 1 &&
+            id <= tracker.playerCount &&
+            count is int &&
+            count >= 0) {
+          tracker.overheadSwing.counts[id] = count;
+        }
+      }
+    }
+    if (decoded is Map && decoded['attackAttempts'] is Map) {
+      for (final entry in (decoded['attackAttempts'] as Map).entries) {
+        final id = int.tryParse(entry.key.toString());
+        final rows = entry.value;
+        if (id == null || id < 1 || id > tracker.playerCount || rows is! List)
+          continue;
+        tracker.attackAttempts[id] = [
+          for (final row in rows)
+            if (row is List &&
+                row.length == 3 &&
+                row[0] is int &&
+                row[1] is num &&
+                row[2] is num)
+              (
+                ms: row[0] as int,
+                distance: (row[1] as num).toDouble(),
+                speed: (row[2] as num).toDouble(),
+              ),
+        ];
+      }
+    }
     return tracker;
   }
 }

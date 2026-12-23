@@ -1,7 +1,9 @@
 import 'package:flutter/services.dart';
 
 import 'posture.dart';
+import 'overhead_swing.dart';
 part 'court_flights.dart';
+part 'attack_attempts.dart';
 
 const poseChannel = MethodChannel('rally/pose');
 const stepMs = 250;
@@ -152,6 +154,10 @@ class CourtTracker {
     _me = id;
   }
 
+  final attackAttempts = <int, List<AttackAttempt>>{};
+  final _attackPoses = <int, List<_AttackPose>>{};
+  final overheadSwing = OverheadSwing();
+
   void addSample(List people, CourtMap map) {
     final samples = Map<Offset, List>.identity();
     for (final p in people) {
@@ -160,8 +166,18 @@ class CourtTracker {
     add(samples.keys.toList());
     for (final e in frames.last.entries) {
       final row = samples[e.value]!;
-      if (row.length != 26) continue;
-      final values = Posture.measure(row);
+      if (row.length == 41) {
+        _recordAttackPose(e.key, row);
+      }
+      overheadSwing.sample(
+        frames.length - 1,
+        e.key,
+        row.length == 41 ? row.sublist(0, 38) : row,
+      );
+      if (row.length != 26 && row.length != 38 && row.length != 41) continue;
+      final values = Posture.measure(
+        row.length == 26 ? row : row.sublist(0, 26),
+      );
       if (values.any((v) => v != null)) {
         (poses[frames.length - 1] ??= {})[e.key] = values;
       }
@@ -268,6 +284,9 @@ Future<CourtTracker> trackVideo(
   } finally {
     await poseChannel.invokeMethod('release', {'path': path, 'ms': 0});
   }
-  if (!cancelled()) flights.select(result, map);
+  if (!cancelled()) {
+    flights.select(result, map);
+    result._findAttacks(map);
+  }
   return result;
 }

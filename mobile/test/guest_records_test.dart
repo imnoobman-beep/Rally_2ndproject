@@ -28,6 +28,7 @@ void main() {
         [110, .5, .5, 1],
         [144, .6, .4, 0],
       ]);
+      t.attackAttempts[1] = [(ms: 110, distance: .7, speed: .9)];
       expect(await GuestRecords.saveWithVideo(box, t, 250, clip.path), isTrue);
       final key = box.keys.single as String;
       await box.close();
@@ -36,6 +37,7 @@ void main() {
       expect(await copy.readAsBytes(), [1, 2, 3]);
       final saved = await GuestRecords.read(box, key);
       expect(saved.nearOnly, true);
+      expect(saved.attackAttempts[1], [(ms: 110, distance: .7, speed: .9)]);
       expect(saved.shuttle.courtFiltered, isTrue);
       expect(saved.shuttle.encode(), t.shuttle.encode());
       expect(saved.shuttle.trail(9), isEmpty);
