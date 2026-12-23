@@ -12,9 +12,10 @@ import 'screens/splash_screen.dart';
 import 'screens/admin_member_screen.dart';
 import 'screens/mypage_tab.dart' show MyPageTab;
 import 'services/auth_service.dart';
+import 'services/rally_calendar.dart';
+import 'widgets/home_calendar.dart';
 import 'services/social_login.dart'
     if (dart.library.js_interop) 'services/social_login_web.dart';
-import 'package:flutter/widgets.dart' show WidgetsFlutterBinding;
 
 const forest = Color(0xff123e2c);
 const lime = Color(0xffd5f347);
@@ -73,6 +74,10 @@ class _RallyScreenState extends State<RallyScreen>
     Icons.person_outline,
   ];
   int tab = 0;
+  late final RallyCalendar _calendar = RallyCalendar(
+    guest: widget.guest,
+    memberId: AuthService.currentId,
+  );
 
   // [좌우 슬라이드] 버튼과 손가락 스와이프가 동일한 PageView를 이동시킵니다.
   final PageController _pageController = PageController();
@@ -231,24 +236,74 @@ class _RallyScreenState extends State<RallyScreen>
   @override
   void dispose() {
     // 페이지 이동 컨트롤러도 화면 종료 시 정리합니다.
+    _calendar.dispose();
     _pageController.dispose();
     _shuttleFlight.dispose();
     super.dispose();
   }
 
+  void _openCalendar() {
+    showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      useSafeArea: true,
+      showDragHandle: true,
+      backgroundColor: cream,
+      builder: (context) => Center(
+        heightFactor: 1,
+        child: ConstrainedBox(
+          constraints: BoxConstraints(
+            maxWidth: 560,
+            maxHeight: MediaQuery.sizeOf(context).height * 0.84,
+          ),
+          child: ListView(
+            shrinkWrap: true,
+            primary: false,
+            padding: EdgeInsets.fromLTRB(
+              18, 0, 18, MediaQuery.paddingOf(context).bottom + 16,
+            ),
+            children: [RallyCalendarPanel(calendar: _calendar)],
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _pageHeading(int pageIndex) => Row(
+    mainAxisAlignment: MainAxisAlignment.spaceBetween,
+    children: [
+      Text(
+        labels[pageIndex],
+        style: const TextStyle(
+          color: forest,
+          fontSize: 30,
+          fontWeight: FontWeight.w900,
+        ),
+      ),
+      if (pageIndex == 1)
+        IconButton.filledTonal(
+          tooltip: '경기 달력 열기',
+          onPressed: _openCalendar,
+          style: IconButton.styleFrom(backgroundColor: sand, foregroundColor: forest),
+          icon: const Icon(Icons.calendar_month_outlined),
+        ),
+    ],
+  );
+
   List<Widget> content(int pageIndex) {
     switch (pageIndex) {
       case 0:
-        return [HomeTab(guest: widget.guest)];
+        return [HomeTab(guest: widget.guest, calendar: _calendar)];
       case 1:
         return [
-  MatchTab(
-  guest: widget.guest,
-  currentUserId: AuthService.currentId,
-  forestColor: forest,
-  limeColor: lime,
-  sandColor: sand,
-  ),
+          MatchTab(
+            guest: widget.guest,
+            currentUserId: AuthService.currentId,
+            calendar: _calendar,
+            forestColor: forest,
+            limeColor: lime,
+            sandColor: sand,
+          ),
         ];
       case 2:
         return [AnalysisTab(guest: widget.guest, forest: forest, lime: lime, sand: sand)];
@@ -335,15 +390,7 @@ class _RallyScreenState extends State<RallyScreen>
                     MediaQuery.paddingOf(context).bottom + 24,
                   ),
                   children: [
-                    if (pageIndex != 0)
-                      Text(
-                        labels[pageIndex],
-                        style: const TextStyle(
-                          color: forest,
-                          fontSize: 30,
-                          fontWeight: FontWeight.w900,
-                        ),
-                      ),
+                    if (pageIndex != 0) _pageHeading(pageIndex),
                     if (pageIndex != 0) const SizedBox(height: 14),
                     ...content(pageIndex),
                   ],

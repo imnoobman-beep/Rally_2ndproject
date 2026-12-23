@@ -1,6 +1,8 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../services/match_api.dart';
+import '../services/rally_calendar.dart';
+import 'calendar_prompt.dart';
 import 'map_search_dialog.dart';
 
 class MatchFormSheet extends StatefulWidget {
@@ -10,6 +12,7 @@ class MatchFormSheet extends StatefulWidget {
   final String userId;
   final String initialVenueFilter;
   final VoidCallback onSaved;
+  final RallyCalendar? calendar;
 
   const MatchFormSheet({
     super.key,
@@ -19,6 +22,7 @@ class MatchFormSheet extends StatefulWidget {
     required this.userId,
     required this.initialVenueFilter,
     required this.onSaved,
+    this.calendar,
   });
 
   @override
@@ -38,6 +42,7 @@ class _MatchFormSheetState extends State<MatchFormSheet> {
   List<dynamic> _placeResults = [];
   int _request = 0;
   bool _searchingPlace = false;
+  bool _saving = false;
   String _selectedPlaceName = '';
   String _selectedPlaceAddress = '';
   double? _selectedLat;
@@ -152,6 +157,7 @@ class _MatchFormSheetState extends State<MatchFormSheet> {
   }
 
   Future<void> _save() async {
+    if (_saving) return;
     if (_titleCtrl.text.trim().isEmpty || _selectedPlaceName.isEmpty) {
       ScaffoldMessenger.of(
         context,
@@ -171,17 +177,50 @@ class _MatchFormSheetState extends State<MatchFormSheet> {
       'hostId': widget.userId,
     };
 
-    final ok = await MatchApi.createMatch(payload);
-    if (ok && mounted) {
+    final calendar = widget.calendar;
+    setState(() => _saving = true);
+    try {
+      final add = calendar == null ? false : await askToAddToCalendar(context);
+      if (!mounted || add == null) return;
+      final result = await MatchApi.createMatch(
+        payload,
+        resolveCalendarId: add,
+      );
+      if (!result.ok) {
+        if (mounted) _notice('경기를 등록하지 못했어요. 다시 시도해 주세요.');
+        return;
+      }
+
+      var message = '경기가 등록되었습니다.';
+      if (add) {
+        try {
+          final id = result.id;
+          if (id == null) throw StateError('Missing match ID');
+          await calendar.addMatch(id, payload, CalendarKind.hosted);
+          message = '경기와 달력 일정을 등록했습니다.';
+        } catch (_) {
+          message = '경기는 등록됐어요. 경기 상세에서 달력 추가를 다시 시도해 주세요.';
+        }
+      }
+      if (!mounted) return;
+      _notice(message);
       Navigator.pop(context);
       widget.onSaved();
-      ScaffoldMessenger.of(context)
-          .showSnackBar(const SnackBar(content: Text('경기가 등록되었습니다!')));
+    } finally {
+      if (mounted) setState(() => _saving = false);
     }
   }
 
+  void _notice(String message) {
+    ScaffoldMessenger.of(context)
+        .showSnackBar(SnackBar(content: Text(message)));
+  }
+
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context) =>
+      PopScope(canPop: !_saving, child: _buildForm(context));
+
+  Widget _buildForm(BuildContext context) {
     final forest = widget.forestColor;
     return SafeArea(
       child: Padding(
@@ -492,45 +531,48 @@ class _MatchFormSheetState extends State<MatchFormSheet> {
                   ),
                 ),
               if (_placeResults.isNotEmpty)
-                Container(
+                ConstrainedBox(
                   constraints: const BoxConstraints(maxHeight: 180),
-                  decoration: BoxDecoration(
+                  child: Material(
                     color: Colors.white,
-                    border: Border.all(color: Colors.black12),
-                    borderRadius: BorderRadius.circular(8),
-                  ),
-                  child: ListView.separated(
-                    shrinkWrap: true,
-                    itemCount: _placeResults.length > 5
-                        ? 5
-                        : _placeResults.length,
-                    separatorBuilder: (context, index) =>
-                        const Divider(height: 1),
-                    itemBuilder: (context, i) {
-                      final p = _placeResults[i];
-                      final name = (p['place_name'] ?? '').toString();
-                      final cat = (p['category_name'] ?? '').toString();
-                      final vType =
-                          (p['venue_type'] ?? _classifyVenueType(name, cat))
-                              .toString();
-                      final addr = (p['address_name'] ?? '').toString();
-                      return ListTile(
-                        dense: true,
-                        title: Text('$name ($vType)'),
-                        subtitle: Text(addr),
-                        onTap: () {
-                          setState(() {
-                            _selectedPlaceName = name;
-                            _selectedPlaceAddress = addr;
-                            _selectedVenueType = vType;
-                            _selectedLat = double.tryParse('${p['y'] ?? ''}');
-                            _selectedLng = double.tryParse('${p['x'] ?? ''}');
-                            _placeQueryCtrl.text = name;
-                            _placeResults = [];
-                          });
-                        },
-                      );
-                    },
+                    clipBehavior: Clip.antiAlias,
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(8),
+                      side: const BorderSide(color: Colors.black12),
+                    ),
+                    child: ListView.separated(
+                      shrinkWrap: true,
+                      itemCount: _placeResults.length > 5
+                          ? 5
+                          : _placeResults.length,
+                      separatorBuilder: (context, index) =>
+                          const Divider(height: 1),
+                      itemBuilder: (context, i) {
+                        final p = _placeResults[i];
+                        final name = (p['place_name'] ?? '').toString();
+                        final cat = (p['category_name'] ?? '').toString();
+                        final vType =
+                            (p['venue_type'] ?? _classifyVenueType(name, cat))
+                                .toString();
+                        final addr = (p['address_name'] ?? '').toString();
+                        return ListTile(
+                          dense: true,
+                          title: Text('$name ($vType)'),
+                          subtitle: Text(addr),
+                          onTap: () {
+                            setState(() {
+                              _selectedPlaceName = name;
+                              _selectedPlaceAddress = addr;
+                              _selectedVenueType = vType;
+                              _selectedLat = double.tryParse('${p['y'] ?? ''}');
+                              _selectedLng = double.tryParse('${p['x'] ?? ''}');
+                              _placeQueryCtrl.text = name;
+                              _placeResults = [];
+                            });
+                          },
+                        );
+                      },
+                    ),
                   ),
                 ),
               const SizedBox(height: 18),
@@ -540,8 +582,12 @@ class _MatchFormSheetState extends State<MatchFormSheet> {
                   foregroundColor: Colors.white,
                   padding: const EdgeInsets.symmetric(vertical: 14),
                 ),
-                onPressed: _save,
-                child: const Text('경기 등록하기'),
+                onPressed: _saving ? null : _save,
+                child: Text(_saving ? '등록 중…' : '경기 등록하기'),
+              ),
+              TextButton(
+                onPressed: _saving ? null : () => Navigator.pop(context),
+                child: const Text('닫기'),
               ),
             ],
           ),
@@ -550,4 +596,3 @@ class _MatchFormSheetState extends State<MatchFormSheet> {
     );
   }
 }
-
