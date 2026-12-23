@@ -7,7 +7,9 @@ list(APPEND FLUTTER_PLUGIN_LIST
   firebase_core
   firebase_app_check
   firebase_auth
+  flutter_ble_peripheral
   geolocator_windows
+  permission_handler_windows
   url_launcher_windows
 )
 
