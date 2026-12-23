@@ -108,6 +108,23 @@ class TestApi extends ClubProximityApi {
   }
 }
 
+// A platform stream cancellation can complete outside the widget test's
+// virtual clock. Wait for the actual transition, rather than assuming that
+// a single frame completes the asynchronous operation.
+Future<void> waitForTransition(
+  WidgetTester tester,
+  bool Function() complete,
+) async {
+  for (var i = 0; i < 100 && !complete(); i++) {
+    await tester.runAsync(
+      () => Future<void>.delayed(const Duration(milliseconds: 10)),
+    );
+    await tester.pump();
+  }
+  expect(complete(), isTrue);
+  await tester.pump();
+}
+
 void main() {
   test('day history requests date bounds and keeps peer identity separate from label', () async {
     final date = DateTime(2026, 12, 23);
@@ -200,6 +217,8 @@ void main() {
     now = now.add(const Duration(seconds: 5));
     ble.signals.add(peer);
     await tester.pump();
+    expect(controller.confirmedCount, 1);
+    await tester.pump();
     expect(find.text('근접 인식 성공!'), findsOneWidget);
     expect(find.text('동호회원 1명과 근접 확인'), findsOneWidget);
     await tester.pump(const Duration(milliseconds: 2500));
@@ -228,7 +247,10 @@ void main() {
     expect(controller.confirmedCount, 1);
     expect(replayCount, 0);
     ClubProximityController.confirmations.removeListener(countConfirmation);
-    await controller.stop();
+    // Stop persists the completed observations and awaits stream cancellation.
+    // Let those futures finish outside the widget test's fake clock.
+    await tester.runAsync(controller.stop);
+    expect(controller.phase, ClubActivityPhase.idle);
     controller.releaseView();
     await tester.pumpWidget(const SizedBox.shrink());
     await tester.pump();
@@ -298,7 +320,7 @@ void main() {
       AuthService.currentUser = {'id': 'different-account'};
       expect(ClubProximityController.ownerForTransport(api.transport), isNull);
       AuthService.currentUser = {'id': 'resume-entry-test'};
-      await controller.stop();
+      await tester.runAsync(controller.stop);
       await tester.pump();
       expect(find.text('동호회 활동'), findsNothing);
       expect(find.text('RALLY 동호회'), findsNothing);
@@ -347,7 +369,10 @@ void main() {
       expect(find.text('활동 종료'), findsOneWidget);
       expect(tester.takeException(), isNull);
       await tester.tap(find.text('활동 종료'));
-      await tester.pump();
+      await waitForTransition(
+        tester,
+        () => controller.phase == ClubActivityPhase.idle,
+      );
       expect(controller.phase, ClubActivityPhase.idle);
       expect(find.text('동의하고 활동 시작'), findsOneWidget);
       expect(tester.takeException(), isNull);
@@ -381,7 +406,7 @@ void main() {
     await tester.pump();
     await a.start();
     ble.failStop = true;
-    await a.stop();
+    await tester.runAsync(a.stop);
     expect(a.active, isFalse);
     expect(a.cleanupPending, isTrue);
     expect(a.canStart, isFalse);
@@ -393,7 +418,7 @@ void main() {
     );
     expect(ClubProximityController.isActiveFor(api), isFalse);
     ble.failStop = false;
-    await a.stop();
+    await tester.runAsync(a.stop);
     expect(a.cleanupPending, isFalse);
     expect(b.canStart, isTrue);
     a.releaseView();
@@ -439,7 +464,7 @@ void main() {
       await b.start();
       expect(otherApi.starts, 0);
       tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.paused);
-      await tester.pump();
+      await waitForTransition(tester, () => a.phase == ClubActivityPhase.idle);
       expect(a.active, isFalse);
       expect(a.endReason, ClubActivityEndReason.background);
       expect(ble.stops, 1);
@@ -482,11 +507,12 @@ void main() {
       expect(api.starts, 0);
       ble.readiness = ClubBleReadiness.ready;
       await a.refreshReadiness();
+      await waitForTransition(tester, () => a.canStart);
       await a.start();
       expect(a.active, isTrue);
       ble.readiness = ClubBleReadiness.bluetoothOff;
       ble.statuses.add(ble.readiness);
-      await tester.pump();
+      await waitForTransition(tester, () => a.phase == ClubActivityPhase.idle);
       expect(a.active, isFalse);
       expect(a.endReason, ClubActivityEndReason.bluetoothUnavailable);
       a.releaseView();
@@ -517,6 +543,7 @@ void main() {
       tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.paused);
       tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
       ble.advertisingGate!.complete();
+      await waitForTransition(tester, () => a.phase == ClubActivityPhase.idle);
       await starting;
       expect(a.active, isFalse);
       expect(a.endReason, ClubActivityEndReason.startInterrupted);
@@ -566,8 +593,8 @@ void main() {
       expect(a.connectionError, isNotNull);
       expect(a.active, isTrue);
       api.denyHistory = true;
-      await a.refreshHistory();
-      await tester.pump();
+      await tester.runAsync(a.refreshHistory);
+      await waitForTransition(tester, () => a.phase == ClubActivityPhase.idle);
       expect(a.history, isEmpty);
       expect(a.matchedObservations, isNull);
       expect(a.accessDenied, isTrue);

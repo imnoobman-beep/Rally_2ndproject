@@ -1,4 +1,6 @@
--- 모임 탭 전용 스키마. 기존 데이터 보존. 다른 탭 테이블은 생성하거나 변경하지 않는다.
+-- 모임 탭 설치/갱신 진입점 (MySQL 8.4). 전체 복사 후 실행 가능.
+-- 기존 데이터 보존. 다른 탭 테이블은 생성하거나 변경하지 않는다.
+-- 변경 이력: migrations/README.md. 신규 변경은 번호별 SQL에도 기록한다.
 
 CREATE DATABASE IF NOT EXISTS rally CHARACTER SET utf8mb4;
 USE rally;
@@ -18,6 +20,7 @@ CREATE TABLE IF NOT EXISTS group_recruitment (
     recruitment_type VARCHAR(20) NOT NULL,
     starts_at_utc DATETIME(3) NOT NULL,
     location_name VARCHAR(120) NOT NULL,
+    venue_info JSON NULL,
     capacity INT NOT NULL,
     description VARCHAR(1000) NOT NULL DEFAULT ''
 ) ENGINE=InnoDB DEFAULT CHARACTER SET utf8mb4;
@@ -29,6 +32,7 @@ CREATE TABLE IF NOT EXISTS group_club (
     name VARCHAR(120) NOT NULL,
     region VARCHAR(120) NOT NULL,
     venue VARCHAR(120) NOT NULL,
+    venue_info JSON NULL,
     schedule_label VARCHAR(120) NOT NULL,
     description VARCHAR(1000) NOT NULL DEFAULT '',
     owner VARCHAR(191) COLLATE utf8mb4_bin NOT NULL
@@ -87,6 +91,7 @@ CREATE TABLE IF NOT EXISTS group_club_event (
     title VARCHAR(120) NOT NULL,
     starts_at_utc DATETIME(3) NOT NULL,
     venue VARCHAR(120) NOT NULL,
+    venue_info JSON NULL,
     FOREIGN KEY (club_id) REFERENCES group_club(id)
 ) ENGINE=InnoDB DEFAULT CHARACTER SET utf8mb4;
 

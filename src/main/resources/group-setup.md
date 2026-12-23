@@ -4,19 +4,24 @@
 
 | 파일 | 용도 | 기존 데이터 |
 | --- | --- | --- |
-| `group-schema.sql` | 모임 탭 전용 테이블 31개와 뷰 2개 생성 | 보존 |
+| `group-schema.sql` | 모임 탭 전용 테이블 31개와 뷰 2개 설치·갱신 (일반 실행 파일) | 보존 |
+| `group-seed.sql` | 개발용 샘플 동호회·일정·모집 (테스트 계정 ID 지정 후 선택 실행) | 보존 |
+| `migrations/` | 번호별 갱신 SQL과 변경 이력 (전체 스키마 적용 시 별도 실행 불필요) | 보존 |
+| `group-proximity-schema.sql` | 근접 인식 단독 설치 호환용; 일반 갱신은 group-schema.sql 사용 | 보존 |
 | `group-reset.sql` | 모임 탭 전체 데이터 초기화 (직접 등록한 데이터 포함), 더미 시드 관리 객체 제거 | 모임 데이터만 삭제 |
 
 ### 새 환경 및 개발 재개
 
 1. MySQL Workbench에서 로컬 MySQL의 `rally`에 접속합니다.
-2. [group-schema.sql](group-schema.sql) 전체를 실행합니다. 기존 모임 데이터는 보존됩니다.
+2. Tomcat을 중지하고 DB를 백업한 뒤 [group-schema.sql](group-schema.sql) 전체를 실행합니다. 기존 모임 데이터는 보존되며 동일 파일을 반복 실행할 수 있습니다.
 3. 모임 전체 데이터를 비우고 다시 시작할 때만 Tomcat을 중지한 후 [group-reset.sql](group-reset.sql) 전체를 실행합니다. 마지막 결과에서 각 테이블의 `row_count`가 0인지 확인합니다.
 4. Tomcat을 재배포하고 실행합니다. 초기 동호회 및 모집 목록은 빈 목록입니다.
 
 초기화는 외래 키에 따라 자식 데이터부터 삭제하며, 삭제 도중 SQL 오류가 발생하면 롤백합니다. 외부 테이블이 모임 테이블을 참조하거나 모임 테이블이 누락된 경우 삭제를 시작하지 않습니다. 테이블 정의, 자동 증가 ID 및 다른 탭의 데이터는 유지합니다. 초기화는 로컬 개발 DB에서만 실행합니다.
 
 **주의:** 공용 `rally.sql`에는 현재 `DROP DATABASE IF EXISTS rally`가 포함되어 있습니다. 모임 탭 설치·초기화를 위해 이 파일을 실행하지 않습니다.
+
+개발용 샘플이 필요한 경우에만 `group-seed.sql`의 첫 SET에 기존 테스트 계정 ID를 지정해 별도로 실행합니다. 운영 DB에서 실행하지 않습니다. 기본 갱신에는 더미 데이터가 자동 삽입되지 않습니다. 변경 이력은 [migrations/README.md](migrations/README.md)를 참고합니다.
 
 ## 실제 로그인 기반 기능 테스트
 

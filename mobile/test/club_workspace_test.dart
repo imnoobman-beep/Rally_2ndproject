@@ -264,11 +264,13 @@ void main() {
     await tester.tap(find.text('운영 관리'));
     await tester.pumpAndSettle();
     await tester.ensureVisible(find.text('승인'));
+    await tester.pumpAndSettle();
     await tester.tap(find.text('승인'));
     await tester.pumpAndSettle();
     expect(fixture.approved, isTrue);
     expect(find.text('신청자'), findsNothing);
     await tester.ensureVisible(find.text('게시판'));
+    await tester.pumpAndSettle();
     await tester.tap(find.text('게시판'));
     await tester.pumpAndSettle();
     expect(find.text('공지사항'), findsOneWidget);

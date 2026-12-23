@@ -4,6 +4,7 @@ import '../services/club_api.dart';
 import '../services/recruitment_api.dart';
 import 'group_widgets.dart';
 import 'group_venue_field.dart';
+import 'group_recruitment_card.dart';
 
 class ClubProfileCard extends StatelessWidget {
   const ClubProfileCard({super.key, required this.club, this.compact = false});
@@ -25,13 +26,29 @@ class ClubProfileCard extends StatelessWidget {
             GroupVenueLink(venue: venue),
           Text('${club.schedule} · 회원 ${club.memberCount}명'),
           if (!compact) ...[
-            if (club.monthlyFee case final fee?) Text('월 회비 ${groupFee(fee)}'),
-            if (club.joinTerms.isNotEmpty) Text('가입 조건 · ${club.joinTerms}'),
+            const SizedBox(height: 12),
+            Wrap(
+              spacing: 8,
+              runSpacing: 8,
+              children: [
+                Chip(label: Text(club.recruiting ? '회원 모집 중' : '회원 모집 없음')),
+                Chip(
+                  label: Text(
+                    club.monthlyFee == null
+                        ? '회비 미등록'
+                        : '월 회비 ${groupFee(club.monthlyFee!)}',
+                  ),
+                ),
+              ],
+            ),
+            const Divider(),
+            Text('가입 조건', style: Theme.of(context).textTheme.titleSmall),
+            Text(club.joinTerms.isEmpty ? '등록된 가입 조건이 없습니다.' : club.joinTerms),
             if (club.description.isNotEmpty) ...[
-              const SizedBox(height: 8),
+              const SizedBox(height: 12),
+              Text('동호회 소개', style: Theme.of(context).textTheme.titleSmall),
               Text(club.description),
             ],
-            if (club.recruiting) const Text('신규 회원 모집 중'),
           ],
         ],
       ),
@@ -65,13 +82,7 @@ class ClubRecruitmentList extends StatelessWidget {
         ),
       if (posts.isEmpty) const GroupEmpty('표시할 동호회 모집이 없습니다.'),
       for (final post in posts)
-        ListTile(
-          contentPadding: EdgeInsets.zero,
-          title: Text(post.title),
-          subtitle: Text('${post.type.label} · ${post.state.label}'),
-          trailing: const Icon(Icons.chevron_right),
-          onTap: () => onOpen(post.id),
-        ),
+        GroupRecruitmentCard(post: post, onOpen: () => onOpen(post.id)),
     ],
   );
 }

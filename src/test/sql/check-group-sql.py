@@ -1,0 +1,40 @@
+"""Static consistency checks for the manually maintained MySQL scripts.
+
+Run from any working directory. Does not connect to or modify a database.
+This complements, but does not replace, testing against isolated MySQL.
+"""
+from pathlib import Path
+import re
+
+resources = Path(__file__).resolve().parents[2] / "main" / "resources"
+schema = (resources / "group-schema.sql").read_text(encoding="utf-8")
+reset = (resources / "group-reset.sql").read_text(encoding="utf-8")
+seed = (resources / "group-seed.sql").read_text(encoding="utf-8")
+proximity = (resources / "group-proximity-schema.sql").read_text(encoding="utf-8")
+
+tables = dict(re.findall(
+    r"CREATE TABLE IF NOT EXISTS (group_\w+)\s*\((.*?)\) ENGINE=InnoDB",
+    schema, re.S,
+))
+assert len(tables) == 31
+assert len(re.findall(r"CREATE OR REPLACE VIEW group_\w+", schema)) == 2
+deleted = re.findall(r"DELETE FROM (group_\w+);", reset)
+assert len(deleted) == len(tables) and set(deleted) == set(tables)
+for table, definition in tables.items():
+    for parent in re.findall(r"REFERENCES (group_\w+)\(", definition):
+        assert parent in tables
+        assert deleted.index(table) < deleted.index(parent), (table, parent)
+for table in ("group_club", "group_club_event", "group_recruitment"):
+    assert "venue_info JSON NULL" in tables[table]
+assert not re.search(r"\b(?:DROP DATABASE|DROP TABLE|TRUNCATE TABLE|DELETE FROM)\b", schema, re.I)
+for file in sorted((resources / "migrations").glob("*.sql")):
+    migration = file.read_text(encoding="utf-8").split("USE rally;", 1)[1].strip()
+    assert migration in schema, file.name
+    if "proximity" in file.name:
+        assert migration in proximity
+assert seed.startswith("-- 개발 DB")
+assert "SET @group_seed_login_id = NULL;" in seed
+assert "IF @group_seed_login_id IS NULL OR NOT EXISTS" in seed
+assert not re.search(r"\b(?:DELETE FROM|TRUNCATE TABLE|DROP TABLE|DROP DATABASE)\b", seed, re.I)
+assert set(re.findall(r"INSERT INTO (group_\w+)", seed)) <= set(tables)
+print("PASS: 31 tables, 2 views, reset dependency order, migration parity, safe seed defaults")
