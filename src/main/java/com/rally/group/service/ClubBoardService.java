@@ -43,9 +43,12 @@ public class ClubBoardService {
             if (input.category == null) throw invalid("게시판 종류를 선택해 주세요.");
             input.title = text(input.title, "제목", 120, true);
             input.body = text(input.body, "내용", 3000, true);
-            if (postId == null) return detail(clubId, board.create(clubId, actor, input), actor);
-            if (!post(clubId, postId, actor, owner).canEdit) throw forbidden("작성자만 수정할 수 있습니다.");
-            board.edit(clubId, postId, input);
+            if (postId != null && !post(clubId, postId, actor, owner).canEdit) {
+                throw forbidden("작성자만 수정할 수 있습니다.");
+            }
+            byte[] image = BoardImage.decode(input.imageBase64());
+            if (postId == null) return detail(clubId, board.create(clubId, actor, input, image), actor);
+            board.edit(clubId, postId, input, image);
             return detail(clubId, postId, actor);
         });
     }

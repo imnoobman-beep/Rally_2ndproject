@@ -79,6 +79,12 @@ public class ClubCommunityController {
         return service.addEvent(id, actors.require(request), body);
     }
 
+    @PutMapping("/{id}/events/{eventId}")
+    public ClubCommunity editEvent(@PathVariable("id") long id, @PathVariable("eventId") long eventId,
+            @RequestBody ClubCommunity.EventInput body, HttpServletRequest request) {
+        return service.editEvent(id, eventId, actors.require(request), body);
+    }
+
     @DeleteMapping("/{id}/events/{eventId}")
     public ClubCommunity cancelEvent(@PathVariable("id") long id, @PathVariable("eventId") long eventId,
             HttpServletRequest request) {

@@ -18,7 +18,7 @@ import org.springframework.stereotype.Repository;
 
 @Repository
 public class ClubCommunityDao {
-    private static final String EVENTS = "SELECT e.id, e.club_id, e.title, e.starts_at_utc, e.venue, e.venue_info, "
+    private static final String EVENTS = "SELECT e.id, e.club_id, e.title, e.starts_at_utc, e.ends_at_utc, e.venue, e.venue_info, "
             + "c.name AS club_name, COALESCE(r.event_type, 'REGULAR') AS event_type, "
             + "COALESCE(r.deadline_utc, e.starts_at_utc) AS deadline, r.capacity, COALESCE(r.fee, 0) AS fee, "
             + "COALESCE(r.cancelled, FALSE) AS cancelled, g.recruitment_id AS guest_post, "
@@ -66,6 +66,14 @@ public class ClubCommunityDao {
 
     public List<String> members(long clubId) {
         return memberActors(clubId).stream().map(GroupActor::label).collect(java.util.stream.Collectors.toList());
+    }
+
+    public List<MemberProfile> memberProfiles(long clubId) {
+        return jdbc.query("SELECT owner AS actor, TRUE AS manager FROM group_club WHERE id = ? "
+                        + "UNION ALL SELECT actor, FALSE AS manager FROM group_club_member "
+                        + "WHERE club_id = ? AND status = 'MEMBER' ORDER BY manager DESC, actor",
+                (row, index) -> new MemberProfile(GroupActor.label(row.getString("actor")), row.getBoolean("manager")),
+                clubId, clubId);
     }
 
     public List<String> memberActors(long clubId) {
@@ -120,22 +128,33 @@ public class ClubCommunityDao {
                 (row, index) -> new Notice(row.getLong("id"), row.getString("title"), row.getString("body")), clubId);
     }
 
-    public void addEvent(long clubId, String title, LocalDateTime startsAt, String venue, EventType type,
+    public void addEvent(long clubId, String title, LocalDateTime startsAt, LocalDateTime endsAt, String venue, EventType type,
             LocalDateTime deadline, int capacity, int fee, VenueInfo venueInfo) {
         GeneratedKeyHolder keys = new GeneratedKeyHolder();
         jdbc.update(connection -> {
             PreparedStatement statement = connection.prepareStatement(
-                    "INSERT INTO group_club_event (club_id, title, starts_at_utc, venue, venue_info) VALUES (?, ?, ?, ?, ?)",
+                    "INSERT INTO group_club_event (club_id, title, starts_at_utc, ends_at_utc, venue, venue_info) VALUES (?, ?, ?, ?, ?, ?)",
                     Statement.RETURN_GENERATED_KEYS);
             statement.setLong(1, clubId);
             statement.setString(2, title);
             statement.setObject(3, startsAt);
-            statement.setString(4, venue);
-            statement.setString(5, VenueInfoStorage.write(venueInfo));
+            statement.setObject(4, endsAt);
+            statement.setString(5, venue);
+            statement.setString(6, VenueInfoStorage.write(venueInfo));
             return statement;
         }, keys);
         jdbc.update("INSERT INTO group_club_event_rules (event_id, event_type, deadline_utc, capacity, fee) VALUES (?, ?, ?, ?, ?)",
                 Objects.requireNonNull(keys.getKey()).longValue(), type.name(), deadline, capacity, fee);
+    }
+
+    public void editEvent(long eventId, String title, LocalDateTime startsAt, LocalDateTime endsAt,
+            String venue, EventType type, LocalDateTime deadline, int capacity, int fee, VenueInfo venueInfo) {
+        jdbc.update("UPDATE group_club_event SET title = ?, starts_at_utc = ?, ends_at_utc = ?, venue = ?, venue_info = ? WHERE id = ?",
+                title, startsAt, endsAt, venue, VenueInfoStorage.write(venueInfo), eventId);
+        jdbc.update("INSERT INTO group_club_event_rules (event_id, event_type, deadline_utc, capacity, fee) "
+                + "VALUES (?, ?, ?, ?, ?) AS changes ON DUPLICATE KEY UPDATE event_type = changes.event_type, "
+                + "deadline_utc = changes.deadline_utc, capacity = changes.capacity, fee = changes.fee",
+                eventId, type.name(), deadline, capacity, fee);
     }
 
     public Optional<Event> scheduledOccurrence(long clubId, String title, String venue, LocalDateTime startsAt) {
@@ -180,6 +199,8 @@ public class ClubCommunityDao {
                     row.getBoolean("attending"), row.getBoolean("guest"), row.getBoolean("cancelled"),
                     row.getObject("guest_post", Long.class), roster ? roster(id) : List.of());
             event.venueInfo = VenueInfoStorage.read(row.getString("venue_info"));
+            LocalDateTime end = row.getObject("ends_at_utc", LocalDateTime.class);
+            event.endsAt = end == null ? null : end.toInstant(ZoneOffset.UTC).toString();
             return event;
         };
     }

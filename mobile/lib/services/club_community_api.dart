@@ -51,6 +51,19 @@ class ClubCheckIn {
   final ClubCheckInStatus status;
 }
 
+class ClubMemberProfile {
+  const ClubMemberProfile(this.name, {this.owner = false});
+  factory ClubMemberProfile.fromJson(Object? value) {
+    final data = GroupClient.object(value);
+    return ClubMemberProfile(
+      data['name'] as String,
+      owner: data['owner'] == true,
+    );
+  }
+  final String name;
+  final bool owner;
+}
+
 class ClubCommunity {
   const ClubCommunity(
     this.signedIn,
@@ -58,8 +71,9 @@ class ClubCommunity {
     this.requests,
     this.notices,
     this.events,
-    this.members,
-  );
+    this.members, {
+    this.memberProfiles = const [],
+  });
 
   factory ClubCommunity.fromJson(Object? data) {
     if (data case {
@@ -76,6 +90,10 @@ class ClubCommunity {
         GroupClient.listOf(notices, ClubNotice.fromJson),
         GroupClient.listOf(events, ClubEvent.fromJson),
         List<String>.from((data as Map)['members'] as List? ?? const []),
+        memberProfiles: GroupClient.listOf(
+          data['memberProfiles'] ?? const [],
+          ClubMemberProfile.fromJson,
+        ),
       );
     }
     throw const FormatException('Invalid community');
@@ -90,6 +108,10 @@ class ClubCommunity {
   final List<ClubNotice> notices;
   final List<ClubEvent> events;
   final List<String> members;
+  final List<ClubMemberProfile> memberProfiles;
+  List<ClubMemberProfile> get roster => memberProfiles.isNotEmpty
+      ? memberProfiles
+      : members.map((name) => ClubMemberProfile(name)).toList();
 }
 
 class MemberRequest {
@@ -115,11 +137,23 @@ class ClubNotice {
   final String title, body;
 }
 
+enum ClubEventStatus {
+  upcoming('예정'),
+  inProgress('진행 중'),
+  ended('종료'),
+  unknownEnd('종료 미등록'),
+  cancelled('취소');
+
+  const ClubEventStatus(this.label);
+  final String label;
+}
+
 class ClubEvent {
   const ClubEvent({
     required this.id,
     required this.title,
     required this.startsAt,
+    this.endsAt,
     required this.deadline,
     required this.venue,
     required this.attendees,
@@ -148,6 +182,9 @@ class ClubEvent {
         id: id,
         title: title,
         startsAt: DateTime.parse(startsAt).toLocal(),
+        endsAt: fields['endsAt'] is String
+            ? DateTime.parse(fields['endsAt'] as String).toLocal()
+            : null,
         deadline: DateTime.parse(fields['deadline'] as String? ?? startsAt)
             .toLocal(),
         venue: venue,
@@ -175,6 +212,27 @@ class ClubEvent {
   final int? capacity, guestRecruitmentId;
   final String title, venue;
   final DateTime startsAt, deadline;
+  final DateTime? endsAt;
+  ClubEventStatus statusAt(DateTime now) {
+    if (cancelled) return ClubEventStatus.cancelled;
+    if (startsAt.isAfter(now)) return ClubEventStatus.upcoming;
+    final end = endsAt;
+    if (end == null || !end.isAfter(startsAt)) {
+      return ClubEventStatus.unknownEnd;
+    }
+    return now.isBefore(end)
+        ? ClubEventStatus.inProgress
+        : ClubEventStatus.ended;
+  }
+
+  bool canChangeAttendance(DateTime now) =>
+      !cancelled &&
+      !guest &&
+      startsAt.isAfter(now) &&
+      (attending ||
+          (deadline.isAfter(now) &&
+              (capacity == null || attendees < capacity!)));
+  bool get hasGuestRecruitment => guestRecruitmentId != null;
   final ClubEventType type;
   final bool attending, guest, cancelled;
   final List<String> participants;
@@ -231,6 +289,8 @@ class ClubCommunityApi {
       _request('POST', ['notices'], notice);
   Future<ClubCommunity> addEvent(Map<String, Object?> event) =>
       _request('POST', ['events'], event);
+  Future<ClubCommunity> editEvent(int eventId, Map<String, Object?> event) =>
+      _request('PUT', ['events', '$eventId'], event);
   Future<ClubCommunity> cancelEvent(int eventId) =>
       _request('DELETE', ['events', '$eventId']);
   Future<ClubCommunity> attend(int eventId, bool attending) => _request(

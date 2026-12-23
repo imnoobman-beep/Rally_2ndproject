@@ -88,11 +88,13 @@ public class ClubCommunityService {
             ClubDto club = clubs.find(id, actor).orElseThrow(() -> missing("동호회를 찾을 수 없습니다."));
             Membership membership = actor == null ? Membership.NONE : club.membership;
             boolean member = isMember(membership);
-            return new ClubCommunity(actor != null, membership,
+            ClubCommunity result = new ClubCommunity(actor != null, membership,
                     membership == Membership.OWNER ? community.pending(id) : List.of(),
                     member ? community.members(id) : List.of(),
                     member ? community.notices(id) : List.of(),
                     member ? community.events(id, actor) : List.of());
+            if (member) result.memberProfiles = community.memberProfiles(id);
+            return result;
         });
     }
 
@@ -153,6 +155,7 @@ public class ClubCommunityService {
         return change(id, actor, () -> {
             requireOwner(id, actor);
             Instant startsAt = future(input.startsAt, "모임 일시");
+            Instant endsAt = eventEnd(input.endsAt, startsAt);
             Instant deadline = input.deadline == null ? startsAt : future(input.deadline, "신청 마감");
             if (deadline.isAfter(startsAt)) throw invalid("신청 마감은 모임 시작 이전이어야 합니다.");
             String title = text(input.title, "일정 제목", 120, true);
@@ -169,23 +172,73 @@ public class ClubCommunityService {
                 long days = 7L * index * weeks;
                 Instant occurrence = startsAt.plus(days, ChronoUnit.DAYS);
                 Instant cutoff = deadline.plus(days, ChronoUnit.DAYS);
-                if (utc(occurrence).getYear() > 9999) throw invalid("반복 일정의 마지막 일시 범위를 확인해 주세요.");
+                Instant end = endsAt == null ? null : endsAt.plus(days, ChronoUnit.DAYS);
+                if (utc(occurrence).getYear() > 9999 || (end != null && utc(end).getYear() > 9999)) throw invalid("반복 일정의 마지막 일시 범위를 확인해 주세요.");
                 var existing = community.scheduledOccurrence(id, title, venue, utc(occurrence));
                 if (existing.isPresent()) {
                     Event event = existing.get();
                     if (event.type != type || !cutoff.equals(Instant.parse(event.deadline))
                             || !Integer.valueOf(capacity).equals(event.capacity) || event.fee != fee
-                            || !Objects.equals(venueInfo, event.venueInfo)) {
+                            || !Objects.equals(venueInfo, event.venueInfo)
+                            || !Objects.equals(end, event.endsAt == null ? null : Instant.parse(event.endsAt))) {
                         throw conflict("같은 제목과 장소로 시작 시간이 겹치는 일정이 있습니다.");
                     }
                     continue;
                 }
-                community.addEvent(id, title, utc(occurrence), venue, type, utc(cutoff), capacity, fee, venueInfo);
+                community.addEvent(id, title, utc(occurrence), end == null ? null : utc(end), venue, type, utc(cutoff), capacity, fee, venueInfo);
                 created++;
             }
             if (created > 0) alerts.notifyOthers(community.memberActors(id), actor, "EVENT",
                     "모임 일정 등록 · " + title + (created > 1 ? " 외 " + (created - 1) + "회" : ""), id, null);
         });
+    }
+
+    // A single occurrence can change; linked recruitment stays authoritative.
+    public ClubCommunity editEvent(long id, long eventId, String actor, EventInput input) {
+        return change(id, actor, () -> {
+            requireOwner(id, actor);
+            Event current = event(id, eventId, actor);
+            if (current.cancelled || !Instant.parse(current.startsAt).isAfter(Instant.now())) {
+                throw conflict("시작 전 일정만 수정할 수 있습니다.");
+            }
+            if (current.guestRecruitmentId != null) {
+                throw conflict("게스트 모집과 연결된 일정은 모집 관리에서 먼저 정리해 주세요.");
+            }
+            Instant startsAt = future(input.startsAt, "모임 일시");
+            Instant endsAt = eventEnd(input.endsAt, startsAt);
+            Instant deadline = input.deadline == null ? startsAt
+                    : sameInstant(input.deadline, current.deadline) ? Instant.parse(current.deadline)
+                    : future(input.deadline, "신청 마감");
+            if (deadline.isAfter(startsAt)) throw invalid("신청 마감은 모임 시작 이전이어야 합니다.");
+            String title = text(input.title, "일정 제목", 120, true);
+            String venue = text(input.venue, "장소", 120, true);
+            VenueInfo venueInfo = venue(input.venueInfo, venue);
+            EventType type = input.type == null ? current.type : input.type;
+            if (type == EventType.EXCHANGE) throw invalid("교류전 일정 유형은 더 이상 등록할 수 없습니다.");
+            int capacity = number(input.capacity == null ? 999 : input.capacity, 1, 999, "참가 정원");
+            if (capacity < current.attendees) throw conflict("정원은 이미 확정된 참가 인원보다 작을 수 없습니다.");
+            int fee = number(input.fee == null ? 0 : input.fee, 0, 10_000_000, "참가비");
+            if (community.scheduledOccurrence(id, title, venue, utc(startsAt))
+                    .filter(other -> other.id != eventId).isPresent()) {
+                throw conflict("같은 제목과 장소로 시작 시간이 겹치는 일정이 있습니다.");
+            }
+            community.editEvent(eventId, title, utc(startsAt), endsAt == null ? null : utc(endsAt),
+                    venue, type, utc(deadline), capacity, fee, venueInfo);
+            alerts.notifyOthers(community.memberActors(id), actor, "EVENT", "모임 일정 변경 · " + title, id, null);
+        });
+    }
+
+    private static boolean sameInstant(String first, String second) {
+        try {
+            return java.time.OffsetDateTime.parse(first).toInstant().equals(Instant.parse(second));
+        } catch (java.time.DateTimeException error) { return false; }
+    }
+
+    private static Instant eventEnd(String value, Instant start) {
+        if (value == null) return null; // Existing clients and legacy rows have no end time.
+        Instant end = future(value, "종료 일시");
+        if (!end.isAfter(start)) throw invalid("종료 일시는 시작 일시 이후여야 합니다.");
+        return end;
     }
 
     public ClubCommunity cancelEvent(long id, long eventId, String actor) {

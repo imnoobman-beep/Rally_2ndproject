@@ -90,6 +90,7 @@ CREATE TABLE IF NOT EXISTS group_club_event (
     club_id BIGINT NOT NULL,
     title VARCHAR(120) NOT NULL,
     starts_at_utc DATETIME(3) NOT NULL,
+    ends_at_utc DATETIME(3) NULL,
     venue VARCHAR(120) NOT NULL,
     venue_info JSON NULL,
     FOREIGN KEY (club_id) REFERENCES group_club(id)
@@ -204,6 +205,7 @@ CREATE TABLE IF NOT EXISTS group_club_post (
     category VARCHAR(12) NOT NULL,
     title VARCHAR(120) NOT NULL,
     body VARCHAR(3000) NOT NULL,
+    image_data MEDIUMBLOB NULL,
     created_at DATETIME(3) NOT NULL,
     edited_at DATETIME(3),
     INDEX (club_id, id),
@@ -434,3 +436,21 @@ LEFT JOIN group_proximity_activity saved ON saved.observation_a = a.id AND saved
 WHERE saved.id IS NULL
     AND LEAST(a.ended_at_ms, b.ended_at_ms) - GREATEST(a.started_at_ms, b.started_at_ms) >= 10000
 ORDER BY a.id, b.id;
+
+-- Optional event end time and single, bounded board image. Legacy values stay NULL.
+DROP PROCEDURE IF EXISTS rally_upgrade_group_workspace;
+DELIMITER $$
+CREATE PROCEDURE rally_upgrade_group_workspace()
+BEGIN
+    IF NOT EXISTS (SELECT 1 FROM information_schema.COLUMNS
+        WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'group_club_event' AND COLUMN_NAME = 'ends_at_utc') THEN
+        ALTER TABLE group_club_event ADD COLUMN ends_at_utc DATETIME(3) NULL;
+    END IF;
+    IF NOT EXISTS (SELECT 1 FROM information_schema.COLUMNS
+        WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'group_club_post' AND COLUMN_NAME = 'image_data') THEN
+        ALTER TABLE group_club_post ADD COLUMN image_data MEDIUMBLOB NULL;
+    END IF;
+END$$
+DELIMITER ;
+CALL rally_upgrade_group_workspace();
+DROP PROCEDURE rally_upgrade_group_workspace;

@@ -26,6 +26,8 @@ for table, definition in tables.items():
         assert deleted.index(table) < deleted.index(parent), (table, parent)
 for table in ("group_club", "group_club_event", "group_recruitment"):
     assert "venue_info JSON NULL" in tables[table]
+assert "ends_at_utc DATETIME(3) NULL" in tables["group_club_event"]
+assert "image_data MEDIUMBLOB NULL" in tables["group_club_post"]
 assert not re.search(r"\b(?:DROP DATABASE|DROP TABLE|TRUNCATE TABLE|DELETE FROM)\b", schema, re.I)
 for file in sorted((resources / "migrations").glob("*.sql")):
     migration = file.read_text(encoding="utf-8").split("USE rally;", 1)[1].strip()

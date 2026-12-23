@@ -1,3 +1,6 @@
+import 'dart:typed_data';
+
+import 'package:image_picker/image_picker.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../services/club_board_api.dart';
@@ -12,11 +15,15 @@ class ClubBoardPanel extends StatefulWidget {
     required this.notices,
     this.onCreateNotice,
     this.onAuthorizationFailure,
+    this.initialCategory,
+    this.onCategoryChanged,
   });
   final ClubBoardApi api;
   final List<ClubNotice> notices;
   final VoidCallback? onCreateNotice;
   final VoidCallback? onAuthorizationFailure;
+  final BoardCategory? initialCategory;
+  final ValueChanged<BoardCategory?>? onCategoryChanged;
 
   @override
   State<ClubBoardPanel> createState() => _ClubBoardPanelState();
@@ -26,8 +33,16 @@ class _ClubBoardPanelState extends State<ClubBoardPanel> {
   BoardCategory? _category;
   Future<({List<BoardPost> items, bool hasMore})>? _posts;
   bool _checking = false;
+  @override
+  void initState() {
+    super.initState();
+    _category = widget.initialCategory;
+    if (_category != null) _load();
+  }
 
   void _select(BoardCategory? category) {
+    if (_category == category) return;
+    widget.onCategoryChanged?.call(category);
     setState(() {
       _category = category;
       _posts = null;
@@ -131,7 +146,9 @@ class _ClubBoardPanelState extends State<ClubBoardPanel> {
                   subtitle: Text(
                     '${post.author} · ${groupDate(context, post.createdAt)}',
                   ),
-                  trailing: const Icon(Icons.chevron_right),
+                  trailing: Icon(
+                    post.hasImage ? Icons.image_outlined : Icons.chevron_right,
+                  ),
                   onTap: () => _open(post.id),
                 ),
               if (page.hasMore)
@@ -295,6 +312,11 @@ class _PostDetailsState extends State<ClubBoardPostScreen> {
               Text('${post.author} · ${groupDate(context, post.createdAt)}'),
               const SizedBox(height: 16),
               SelectableText(post.body),
+              if (post.imageBytes case final image?) ...[
+                const SizedBox(height: 16),
+                _BoardImage(image: image),
+              ] else if (post.hasImage)
+                const Text('첨부 이미지를 불러오지 못했습니다.'),
               if (post.canEdit || post.canDelete)
                 Wrap(
                   children: [
@@ -371,6 +393,57 @@ class _PostEditorState extends State<_PostEditor> {
   late final _title = TextEditingController(text: widget.initial?.title);
   late final _body = TextEditingController(text: widget.initial?.body);
   late BoardCategory _category = widget.category;
+  late Uint8List? _image = widget.initial?.imageBytes;
+  bool _imageChanged = false;
+  bool _picking = false;
+
+  Future<void> _pickImage() async {
+    if (_busy || _picking || _denied) return;
+    setState(() {
+      _picking = true;
+      _error = null;
+    });
+    try {
+      final selected = await ImagePicker().pickImage(
+        source: ImageSource.gallery,
+        maxWidth: 2048,
+        maxHeight: 2048,
+        imageQuality: 80,
+        requestFullMetadata: false,
+      );
+      if (!mounted || selected == null) return;
+      if (await selected.length() > 1024 * 1024) {
+        setState(() => _error = '이미지는 1MB 이하로 첨부해 주세요.');
+        return;
+      }
+      final bytes = await selected.readAsBytes();
+      if (!mounted) return;
+      final png =
+          bytes.length >= 8 &&
+          bytes[0] == 137 &&
+          bytes[1] == 80 &&
+          bytes[2] == 78 &&
+          bytes[3] == 71;
+      final jpeg =
+          bytes.length >= 3 &&
+          bytes[0] == 255 &&
+          bytes[1] == 216 &&
+          bytes[2] == 255;
+      if (bytes.length > 1024 * 1024 || (!png && !jpeg)) {
+        setState(() => _error = '1MB 이하의 JPEG 또는 PNG 이미지를 선택해 주세요.');
+        return;
+      }
+      setState(() {
+        _image = bytes;
+        _imageChanged = true;
+      });
+    } catch (_) {
+      if (mounted) setState(() => _error = '이미지를 선택할 수 없습니다. 다시 시도해 주세요.');
+    } finally {
+      if (mounted) setState(() => _picking = false);
+    }
+  }
+
   bool _busy = false;
   bool _denied = false;
   String? _error;
@@ -383,7 +456,7 @@ class _PostEditorState extends State<_PostEditor> {
   }
 
   Future<void> _save() async {
-    if (_busy || _denied || !_form.currentState!.validate()) return;
+    if (_busy || _picking || _denied || !_form.currentState!.validate()) return;
     setState(() {
       _busy = true;
       _error = null;
@@ -394,6 +467,8 @@ class _PostEditorState extends State<_PostEditor> {
         _title.text.trim(),
         _body.text.trim(),
         id: widget.initial?.id,
+        image: _image,
+        updateImage: _imageChanged,
       );
       if (mounted) Navigator.of(context).pop(detail);
     } on GroupRequestException catch (error) {
@@ -448,17 +523,63 @@ class _PostEditorState extends State<_PostEditor> {
               validator: (value) =>
                   value == null || value.trim().isEmpty ? '내용을 입력해 주세요.' : null,
             ),
+            if (_image case final image?) _BoardImage(image: image),
+            Wrap(
+              spacing: 8,
+              children: [
+                OutlinedButton.icon(
+                  onPressed: _busy || _picking || _denied ? null : _pickImage,
+                  icon: const Icon(Icons.image_outlined),
+                  label: Text(
+                    _picking
+                        ? '이미지 선택 중…'
+                        : _image == null
+                        ? '이미지 첨부'
+                        : '이미지 교체',
+                  ),
+                ),
+                if (_image != null ||
+                    (!_imageChanged && widget.initial?.hasImage == true))
+                  TextButton(
+                    onPressed: _busy || _picking || _denied
+                        ? null
+                        : () => setState(() {
+                            _image = null;
+                            _imageChanged = true;
+                          }),
+                    child: const Text('첨부 삭제'),
+                  ),
+              ],
+            ),
+            const Text('JPEG/PNG 1장 · 최대 1MB'),
             if (_error case final error?)
               Text(
                 error,
                 style: TextStyle(color: Theme.of(context).colorScheme.error),
               ),
             FilledButton(
-              onPressed: _busy || _denied ? null : _save,
+              onPressed: _busy || _picking || _denied ? null : _save,
               child: const Text('저장'),
             ),
           ],
         ),
+      ),
+    ),
+  );
+}
+
+class _BoardImage extends StatelessWidget {
+  const _BoardImage({required this.image});
+  final Uint8List image;
+  @override
+  Widget build(BuildContext context) => ClipRRect(
+    borderRadius: BorderRadius.circular(12),
+    child: ConstrainedBox(
+      constraints: const BoxConstraints(maxHeight: 320),
+      child: Image.memory(
+        image,
+        fit: BoxFit.contain,
+        errorBuilder: (_, _, _) => const Text('첨부 이미지를 표시할 수 없습니다.'),
       ),
     ),
   );
