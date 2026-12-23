@@ -29,6 +29,7 @@ class MainActivity : FlutterActivity() {
     private var coach: LocalCoach? = null
     override fun configureFlutterEngine(engine: FlutterEngine) {
         super.configureFlutterEngine(engine)
+        NaverLoginBridge(this, engine.dartExecutor.binaryMessenger)
         MethodChannel(engine.dartExecutor.binaryMessenger, "rally/club_proximity").setMethodCallHandler { call, result ->
             when (call.method) {
                 "androidSdk" -> result.success(Build.VERSION.SDK_INT)

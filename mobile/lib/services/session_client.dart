@@ -2,62 +2,140 @@ import 'dart:io';
 
 import 'package:http/http.dart' as http;
 
-// Native HTTP clients do not maintain browser-style session cookies.
-// Keep only JSESSIONID, scoped to the issuing origin and path.
-final http.Client sessionClient = NativeSessionClient();
+import 'api_endpoint.dart';
 
-class NativeSessionClient extends http.BaseClient {
-  NativeSessionClient({http.Client? client}) : _inner = client ?? http.Client();
+/// One credential-aware native client for the Rally API, including uploads.
+/// Web builds use session_client_web.dart and the browser's cookie jar instead.
+class RallySessionClient extends http.BaseClient {
+  RallySessionClient({http.Client? inner, Uri? apiBase})
+    : _inner = inner ?? http.Client(),
+      _apiBase = apiBase ?? Uri.parse(rallyApi);
 
   final http.Client _inner;
-  final _cookies = <String, Cookie>{};
+  final Uri _apiBase;
+  Cookie? _session;
+  DateTime? _expiresAt;
+  int _generation = 0;
+  bool _authPending = false;
+
+  String get _apiPath => _apiBase.path.endsWith('/')
+      ? _apiBase.path.substring(0, _apiBase.path.length - 1)
+      : _apiBase.path;
+
+  bool _isApi(Uri uri) =>
+      uri.scheme == _apiBase.scheme &&
+      uri.host == _apiBase.host &&
+      uri.port == _apiBase.port &&
+      (uri.path == _apiPath || uri.path.startsWith('$_apiPath/'));
+
+  void _clearSession() {
+    _session = null;
+    _expiresAt = null;
+  }
+
+  bool _expired(DateTime? expiresAt) =>
+      expiresAt != null && !expiresAt.isAfter(DateTime.now());
+
+  bool _matchesPath(String requestPath, String cookiePath) =>
+      requestPath == cookiePath ||
+      requestPath.startsWith(
+        cookiePath.endsWith('/') ? cookiePath : '$cookiePath/',
+      );
+
+  void _readCookie(String? header) {
+    if (header == null) return;
+    final match = RegExp(r'(?:^|,\s*)(JSESSIONID=[^,]*(?:,\s*[^,]+ GMT)?)')
+        .firstMatch(header);
+    if (match == null) return;
+    try {
+      final cookie = Cookie.fromSetCookieValue(match.group(1)!);
+      final maxAge = cookie.maxAge;
+      final expiresAt = maxAge == null
+          ? cookie.expires
+          : DateTime.now().add(Duration(seconds: maxAge));
+      if (!RegExp(r'^[A-Za-z0-9._~-]+$').hasMatch(cookie.value) ||
+          _expired(expiresAt)) {
+        _clearSession();
+        return;
+      }
+      _session = cookie;
+      _expiresAt = expiresAt;
+    } on FormatException {
+      // Never attach a malformed session cookie to subsequent requests.
+      _clearSession();
+    }
+  }
 
   @override
   Future<http.StreamedResponse> send(http.BaseRequest request) async {
     final uri = request.url;
-    final cookie = _cookies[uri.origin];
-    final path = cookie?.path ?? '/';
-    // Only accept cookies from the requested origin, not redirect destinations.
+    if (!_isApi(uri)) return _inner.send(request);
+
+    // Keep the authentication cookie out of redirects and unrelated paths.
     request.followRedirects = false;
-    if (cookie != null &&
-        (!cookie.secure || uri.scheme == 'https') &&
-        (uri.path == path ||
-            uri.path.startsWith(path.endsWith('/') ? path : '$path/'))) {
-      request.headers['Cookie'] = 'JSESSIONID=${cookie.value}';
+    final login =
+        request.method == 'POST' &&
+        (uri.path == '$_apiPath/members/login' ||
+            uri.path == '$_apiPath/members/social' ||
+            uri.path == '$_apiPath/members/social/kakao' ||
+            uri.path == '$_apiPath/members/social/naver' ||
+            uri.path == '$_apiPath/members/social/google');
+    final logout =
+        request.method == 'POST' && uri.path == '$_apiPath/members/logout';
+    final authRequest = login || logout;
+
+    if (_expired(_expiresAt)) _clearSession();
+    final previous = _session;
+    final previousExpiry = _expiresAt;
+    if (previous != null &&
+        (!previous.secure || uri.scheme == 'https') &&
+        _matchesPath(uri.path, previous.path ?? '/')) {
+      request.headers['Cookie'] = 'JSESSIONID=${previous.value}';
     }
-    final response = await _inner.send(request);
-    final setCookie = response.headers['set-cookie'];
-    if (setCookie != null) {
-      // Tomcat issues JSESSIONID; never store unrelated cookies.
-      final match = RegExp(r'(?:^|,\s*)(JSESSIONID=[^,]*(?:, [^,]+ GMT)?)')
-          .firstMatch(setCookie);
-      if (match != null) {
-        try {
-          final next = Cookie.fromSetCookieValue(match.group(1)!);
-          if (next.value.isEmpty ||
-              (next.maxAge != null && next.maxAge! <= 0) ||
-              (next.expires != null &&
-                  next.expires!.isBefore(DateTime.now()))) {
-            _cookies.remove(uri.origin);
-          } else {
-            _cookies[uri.origin] = next;
-          }
-        } on FormatException {
-          // Ignore invalid cookies instead of attaching them to later requests.
-        }
+
+    // The server must receive the old cookie to invalidate its old session.
+    // Locally, start a new generation before any auth request can complete.
+    if (authRequest) {
+      _generation++;
+      _authPending = true;
+      _clearSession();
+    }
+    final generation = _generation;
+    final startedDuringAuth = _authPending && !authRequest;
+
+    void restoreFailedLogout() {
+      if (logout && generation == _generation && !_expired(previousExpiry)) {
+        _session = previous;
+        _expiresAt = previousExpiry;
       }
     }
-    if (request.method == 'POST' &&
-        uri.path.endsWith('/members/logout') &&
-        response.statusCode == 200) {
-      _cookies.remove(uri.origin);
+
+    try {
+      final response = await _inner.send(request);
+      if (generation == _generation) {
+        if (logout) {
+          // Keep a failed logout retryable, but never revive an older generation.
+          if (response.statusCode != 200) restoreFailedLogout();
+        } else if (!startedDuringAuth) {
+          _readCookie(response.headers['set-cookie']);
+        }
+      }
+      return response;
+    } catch (_) {
+      restoreFailedLogout();
+      rethrow;
+    } finally {
+      if (authRequest && generation == _generation) _authPending = false;
     }
-    return response;
   }
 
   @override
   void close() {
-    _cookies.clear();
+    _generation++;
+    _authPending = false;
+    _clearSession();
     _inner.close();
   }
 }
+
+final http.Client sessionClient = RallySessionClient();

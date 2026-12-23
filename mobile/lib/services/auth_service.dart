@@ -156,11 +156,9 @@ class AuthService {
   }) async {
     if (provider == 'KAKAO_TOKEN') return loginWithKakaoToken(id);
     try {
-      // Do not let an earlier password-login session impersonate a social user.
-      if (!await logout()) {
-        return {'success': false, 'message': '기존 로그인 세션을 종료할 수 없습니다.'};
-      }
-      final res = await http.post(
+      // The verified server endpoint rotates the session after authentication.
+      // Use the same credential-aware client for browser and native login.
+      final res = await sessionClient.post(
         Uri.parse('$baseUrl/social'),
         headers: {'Content-Type': 'application/json; charset=UTF-8'},
         body: jsonEncode({

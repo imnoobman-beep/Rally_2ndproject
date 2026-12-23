@@ -421,14 +421,7 @@ class _RallyScreenState extends State<RallyScreen>
                   ),
                   children: [
                     if (pageIndex != 0 && pageIndex != 3)
-                      Text(
-                        labels[pageIndex],
-                        style: const TextStyle(
-                          color: forest,
-                          fontSize: 30,
-                          fontWeight: FontWeight.w900,
-                        ),
-                      ),
+                      _pageHeading(pageIndex),
                     if (pageIndex != 0 && pageIndex != 3)
                       const SizedBox(height: 14),
                     ...content(pageIndex),
