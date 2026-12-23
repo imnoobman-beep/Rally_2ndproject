@@ -60,6 +60,18 @@ void main() {
   equal(60, result.last.durationMs);
   equal(1, result.last.intervals);
   equal(0, summarizeClubActivity([], 0, 10).length);
+  final sameName = summarizeClubActivity(
+    [
+      const ClubActivityInterval('동명이인', 0, 20, peerKey: 'first'),
+      const ClubActivityInterval('동명이인', 0, 30, peerKey: 'second'),
+      const ClubActivityInterval('이전 닉네임', 10, 30, peerKey: 'first'),
+    ],
+    0,
+    100,
+  );
+  equal(2, sameName.length);
+  equal(30, sameName.firstWhere((s) => s.peerKey == 'first').durationMs);
+  equal(30, sameName.firstWhere((s) => s.peerKey == 'second').durationMs);
   stdout.writeln(
     'PASS: $checked club proximity hysteresis / gap / daily union checks',
   );

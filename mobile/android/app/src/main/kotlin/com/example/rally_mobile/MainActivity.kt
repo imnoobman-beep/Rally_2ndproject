@@ -29,6 +29,23 @@ class MainActivity : FlutterActivity() {
     private var coach: LocalCoach? = null
     override fun configureFlutterEngine(engine: FlutterEngine) {
         super.configureFlutterEngine(engine)
+        MethodChannel(engine.dartExecutor.binaryMessenger, "rally/club_proximity").setMethodCallHandler { call, result ->
+            when (call.method) {
+                "androidSdk" -> result.success(Build.VERSION.SDK_INT)
+                "bluetoothSettings", "locationSettings" -> {
+                    try {
+                        val action = if (call.method == "bluetoothSettings")
+                            android.provider.Settings.ACTION_BLUETOOTH_SETTINGS
+                        else android.provider.Settings.ACTION_LOCATION_SOURCE_SETTINGS
+                        startActivity(Intent(action))
+                        result.success(true)
+                    } catch (e: Exception) {
+                        result.success(false)
+                    }
+                }
+                else -> result.notImplemented()
+            }
+        }
         coach = LocalCoach(applicationContext,engine.dartExecutor.binaryMessenger)
         MethodChannel(engine.dartExecutor.binaryMessenger, "rally/background").setMethodCallHandler { call, result ->
             val service = Intent(this, AnalysisService::class.java)

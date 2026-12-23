@@ -1,6 +1,6 @@
 import 'dart:async';
 
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 import '../services/proximity/club_proximity_api.dart';
 import '../services/proximity/club_proximity_controller.dart';
@@ -40,7 +40,7 @@ class _ClubProximityFeedbackState extends State<ClubProximityFeedback>
     if (event == null ||
         !mounted ||
         ModalRoute.of(context)?.isCurrent != true ||
-        !ClubProximityController.isParticipating(widget.api)) {
+        !ClubProximityController.isActiveFor(widget.api)) {
       return;
     }
     setState(() {
@@ -53,7 +53,7 @@ class _ClubProximityFeedbackState extends State<ClubProximityFeedback>
 
   void _onActivityChanged() {
     if (_newlyConfirmed > 0 &&
-        !ClubProximityController.isParticipating(widget.api)) {
+        !ClubProximityController.isActiveFor(widget.api)) {
       _dismiss();
     }
   }
@@ -209,7 +209,7 @@ class ClubProximitySuccessView extends StatelessWidget {
                       ),
                       const SizedBox(height: 8),
                       Text(
-                        '현재 근접 인식 $confirmedCount명 · 활동 기록 진행 중',
+                        '현재 근접 인식 $confirmedCount명 · 공동 기록은 구간 종료 후 확인',
                         textAlign: TextAlign.center,
                         style: TextStyle(color: foreground, fontSize: 14),
                       ),

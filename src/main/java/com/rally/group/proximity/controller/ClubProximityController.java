@@ -58,6 +58,13 @@ public class ClubProximityController {
         return service.history(clubId, actors.require(request), fromMs, toMs);
     }
 
+    @GetMapping("/history/summary")
+    public DayHistory dayHistory(@PathVariable("clubId") long clubId,
+            @RequestParam("fromMs") long fromMs, @RequestParam("toMs") long toMs,
+            HttpServletRequest request) {
+        return service.dayHistory(clubId, actors.require(request), fromMs, toMs);
+    }
+
     @ExceptionHandler(GroupActionException.class)
     public ResponseEntity<Map<String, String>> error(GroupActionException error) {
         return ResponseEntity.status(error.status).body(Map.of("message", error.getMessage()));

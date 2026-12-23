@@ -1,7 +1,7 @@
 package com.rally.group.proximity.dao;
 
 import com.rally.group.proximity.dto.ClubProximity.Activity;
-import com.rally.group.security.GroupActor;
+import com.rally.group.proximity.dto.ClubProximity.ObservationCounts;
 import java.util.List;
 import java.util.Optional;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -117,24 +117,40 @@ public class ClubProximityDao {
                 clubId, Math.min(first, second), Math.max(first, second), start, end);
     }
 
-    private static final String HISTORY = "SELECT a.id, a.started_at_ms, a.ended_at_ms, "
+    private static final String HISTORY = "SELECT h.id, h.started_at_ms, h.ended_at_ms, "
+                + "SHA2(h.peer_actor, 256) AS peer_key, "
+                + "COALESCE(NULLIF(TRIM(m.nickname), ''), NULLIF(TRIM(m.name), ''), '이전 회원') AS peer_name "
+                + "FROM (SELECT a.id, a.started_at_ms, a.ended_at_ms, "
                 + "CASE WHEN own.actor = ? THEN peer.actor ELSE own.actor END AS peer_actor "
                 + "FROM group_proximity_activity a "
                 + "JOIN group_proximity_observation o ON o.id = a.observation_a "
                 + "JOIN group_proximity_lease own ON own.token = o.observer_token "
                 + "JOIN group_proximity_lease peer ON peer.token = o.peer_token "
-                + "WHERE a.club_id = ? AND (own.actor = ? OR peer.actor = ?) ";
+                + "WHERE a.club_id = ? AND (own.actor = ? OR peer.actor = ?)) h "
+                + "LEFT JOIN member m ON h.peer_actor LIKE 'user:%' "
+                + "AND CONVERT(m.id USING utf8mb4) COLLATE utf8mb4_bin = SUBSTRING(h.peer_actor, 6) COLLATE utf8mb4_bin ";
     private static final RowMapper<Activity> ACTIVITY = (row, index) -> new Activity(row.getLong("id"),
-            GroupActor.label(row.getString("peer_actor")), row.getLong("started_at_ms"), row.getLong("ended_at_ms"));
+            row.getString("peer_key"), row.getString("peer_name"), row.getLong("started_at_ms"), row.getLong("ended_at_ms"));
 
     public List<Activity> history(long clubId, String actor) {
-        return jdbc.query(HISTORY + "ORDER BY a.ended_at_ms DESC, a.id DESC LIMIT 100", ACTIVITY,
+        return jdbc.query(HISTORY + "ORDER BY h.ended_at_ms DESC, h.id DESC LIMIT 100", ACTIVITY,
                 actor, clubId, actor, actor);
     }
 
     public List<Activity> history(long clubId, String actor, long fromMs, long toMs) {
-        return jdbc.query(HISTORY + "AND a.started_at_ms < ? AND a.ended_at_ms > ? "
-                + "ORDER BY a.ended_at_ms DESC, a.id DESC", ACTIVITY,
+        return jdbc.query(HISTORY + "WHERE h.started_at_ms < ? AND h.ended_at_ms > ? "
+                + "ORDER BY h.ended_at_ms DESC, h.id DESC", ACTIVITY,
                 actor, clubId, actor, actor, toMs, fromMs);
+    }
+
+    // Count each submitted observation once even if it matched several reverse intervals.
+    public ObservationCounts observationCounts(long clubId, String actor, long fromMs, long toMs) {
+        return jdbc.queryForObject("SELECT COUNT(*) AS total, COALESCE(SUM(CASE WHEN EXISTS ("
+                + "SELECT 1 FROM group_proximity_activity a WHERE a.observation_a = o.id OR a.observation_b = o.id"
+                + ") THEN 1 ELSE 0 END), 0) AS matched "
+                + "FROM group_proximity_observation o JOIN group_proximity_lease l ON l.token = o.observer_token "
+                + "WHERE o.club_id = ? AND l.actor = ? AND o.started_at_ms < ? AND o.ended_at_ms > ?",
+                (rs, i) -> new ObservationCounts(rs.getLong("matched"), rs.getLong("total") - rs.getLong("matched")),
+                clubId, actor, toMs, fromMs);
     }
 }

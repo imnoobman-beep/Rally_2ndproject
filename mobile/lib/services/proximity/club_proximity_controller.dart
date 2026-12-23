@@ -20,11 +20,32 @@ class ClubProximityConfirmation {
   const ClubProximityConfirmation(this.confirmedCount);
 }
 
+enum ClubActivityPhase {
+  initializing,
+  idle,
+  starting,
+  active,
+  stopping,
+  cleanupRequired,
+}
+
+enum ClubActivityEndReason {
+  manual,
+  background,
+  expired,
+  accountChanged,
+  authorizationLost,
+  bluetoothUnavailable,
+  scanFailed,
+  startInterrupted,
+}
+
 /// One foreground activity per device. The controller outlives individual routes.
 class ClubProximityController extends ChangeNotifier
     with WidgetsBindingObserver {
   static final _instances = <String, ClubProximityController>{};
   static ClubProximityController? _radioOwner;
+  static final _endNotices = <String, ClubActivityEndReason>{};
   static final activityChanges = ValueNotifier<int>(0);
   static final _confirmations = ValueNotifier<ClubProximityConfirmation?>(null);
   static ValueListenable<ClubProximityConfirmation?> get confirmations =>
@@ -47,13 +68,16 @@ class ClubProximityController extends ChangeNotifier
         api,
         account,
         key,
+        trackerNow,
         ble: ble,
         openStore: openStore,
-        trackerNow: trackerNow,
       ),
     );
     value._views++;
-    scheduleMicrotask(() => value._refreshHistory());
+    scheduleMicrotask(() {
+      unawaited(value._refreshHistory());
+      unawaited(value.refreshReadiness());
+    });
     return value;
   }
 
@@ -64,6 +88,14 @@ class ClubProximityController extends ChangeNotifier
         (owner.active || owner.cleanupPending);
   }
 
+  static ClubActivityPhase phaseFor(ClubProximityApi api) =>
+      _radioOwner?._keyValue == _key(api, AuthService.currentId)
+      ? _radioOwner!.phase
+      : ClubActivityPhase.idle;
+
+  static bool isActiveFor(ClubProximityApi api) =>
+      phaseFor(api) == ClubActivityPhase.active;
+
   final ClubProximityApi api;
   final String _account, _keyValue;
   final BleService _ble;
@@ -73,13 +105,12 @@ class ClubProximityController extends ChangeNotifier
   ClubProximityController._(
     this.api,
     this._account,
-    this._keyValue, {
+    this._keyValue,
+    this._trackerNow, {
     BleService? ble,
     Future<ClubOutboxStore> Function()? openStore,
-    DateTime Function()? trackerNow,
   }) : _ble = ble ?? BleService(),
-       _openStore = openStore ?? HiveClubOutboxStore.open,
-       _trackerNow = trackerNow {
+       _openStore = openStore ?? HiveClubOutboxStore.open {
     WidgetsBinding.instance.addObserver(this);
     unawaited(_initialize());
   }
@@ -89,14 +120,44 @@ class ClubProximityController extends ChangeNotifier
   bool get cleanupPending => _radioCleanupPending;
   bool get syncing => _syncing;
   bool get ready => _outbox != null;
+  ClubActivityPhase get phase => cleanupPending
+      ? ClubActivityPhase.cleanupRequired
+      : _stopping
+      ? ClubActivityPhase.stopping
+      : _starting
+      ? ClubActivityPhase.starting
+      : active
+      ? ClubActivityPhase.active
+      : _initializing
+      ? ClubActivityPhase.initializing
+      : ClubActivityPhase.idle;
+  ClubBleReadiness get readiness => _readiness;
+  bool get checkingReadiness => _checkingReadiness;
+  bool get accessDenied => _accessDenied;
+  ClubActivityEndReason? get endReason => _endNotices[_keyValue];
+  String? get connectionError => _peerCheckError ?? _heartbeatError;
+  Duration get elapsed => _elapsed.elapsed;
+  Duration? get remaining {
+    final expiry = expiresAt;
+    if (expiry == null) return null;
+    final value = expiry.difference(DateTime.now());
+    return value.isNegative ? Duration.zero : value;
+  }
+
   bool get anotherActivity => _radioOwner != null && _radioOwner != this;
   bool get canStart =>
       ready &&
+      !_initializing &&
       !active &&
       !cleanupPending &&
       !busy &&
       !syncing &&
       !anotherActivity &&
+      !_accessDenied &&
+      !_checkingReadiness &&
+      (_readiness == ClubBleReadiness.ready ||
+          _readiness == ClubBleReadiness.permissionRequired ||
+          _readiness == ClubBleReadiness.unavailable) &&
       _sameAccount &&
       _foreground;
   DateTime? get expiresAt => _lease == null
@@ -104,14 +165,27 @@ class ClubProximityController extends ChangeNotifier
       : DateTime.fromMillisecondsSinceEpoch(_lease!.expiresAtMs);
   int get candidateCount => _tracker?.candidateCount ?? 0;
   int get confirmedCount => _tracker?.confirmedCount ?? 0;
-  int get pending => _pending + _unpersisted.length;
+  bool get verifyingPeer => _checking.isNotEmpty;
+  int get pending => pendingRecords + pendingStops;
+  int get pendingRecords => _pendingRecords + _unpersisted.length;
+  int get pendingStops => _pendingStops;
   int get rejected => _rejected;
+  int get expired => _expired;
+  int get stopRejected => _stopRejected;
+  int? get matchedObservations =>
+      _sameAccount && !_accessDenied ? _dayHistory?.matchedObservations : null;
+  int? get unmatchedObservations => _sameAccount && !_accessDenied
+      ? _dayHistory?.unmatchedObservations
+      : null;
   String? get error => _error;
   String? get syncError => _syncError;
   String? get historyError => _historyError;
   bool get loadingHistory => _loadingHistory;
-  List<ClubProximityActivity> get history =>
-      _sameAccount ? List.unmodifiable(_history) : const [];
+  List<ClubProximityActivity> get history => _sameAccount && !_accessDenied
+      ? List.unmodifiable(
+          _dayHistory?.records ?? const <ClubProximityActivity>[],
+        )
+      : const [];
   static DateTime _dateOnly(DateTime value) =>
       DateTime(value.year, value.month, value.day);
   DateTime _day = _dateOnly(DateTime.now());
@@ -120,7 +194,7 @@ class ClubProximityController extends ChangeNotifier
   Future<void> start() => _start();
   Future<void> stop() async {
     if (active) {
-      await _stop();
+      await _stop(ClubActivityEndReason.manual);
     } else if (cleanupPending && !_busy) {
       _update(() => _busy = true);
       await _stopRadio();
@@ -129,17 +203,56 @@ class ClubProximityController extends ChangeNotifier
         _releaseRadio();
         _update(() => _error = null);
       }
+      unawaited(_sync());
       _cleanupIfIdle();
     }
   }
 
   Future<void> sync() => _sync();
+  Future<void> acknowledgeOutcomes() async {
+    if (_busy || _syncing || !_sameAccount || _outbox == null) return;
+    _update(() => _busy = true);
+    try {
+      await _outbox!.acknowledgeOutcomes();
+      await _readQueue();
+    } catch (_) {
+      _update(() => _syncError = '실패 기록 안내를 정리하지 못했습니다. 다시 시도해 주세요.');
+    } finally {
+      _update(() => _busy = false);
+      _cleanupIfIdle();
+    }
+  }
+
+  Future<void> refreshReadiness() async {
+    if (_disposed || _checkingReadiness || _busy || active) return;
+    _update(() => _checkingReadiness = true);
+    try {
+      final result = await _ble.clubReadiness();
+      _update(() => _readiness = result);
+    } catch (_) {
+      _update(() => _readiness = ClubBleReadiness.unavailable);
+    } finally {
+      _update(() => _checkingReadiness = false);
+    }
+  }
+
+  Future<void> openSettings() async {
+    try {
+      if (!await _ble.openClubSettings(_readiness)) {
+        _update(() => _error = '설정을 열 수 없습니다. 휴대전화 설정에서 직접 확인해 주세요.');
+      }
+    } catch (_) {
+      _update(() => _error = '설정을 열 수 없습니다. 휴대전화 설정에서 직접 확인해 주세요.');
+    }
+  }
+
+  Future<void> retryInitialization() => _initialize();
   Future<void> refreshHistory() => _refreshHistory();
   Future<void> selectDay(DateTime value) async {
     if (_loadingHistory || _disposed) return;
     _update(() {
       _day = _dateOnly(value);
-      _history = [];
+      _dayHistory = null;
     });
     await _refreshHistory();
   }
@@ -156,6 +269,8 @@ class ClubProximityController extends ChangeNotifier
         !cleanupPending &&
         !_busy &&
         !_syncing &&
+        !_initializing &&
+        (!_sameAccount || pending == 0) &&
         _persisting == null &&
         _unpersisted.isEmpty) {
       _instances.remove(_keyValue);
@@ -179,6 +294,7 @@ class ClubProximityController extends ChangeNotifier
   ClubProximityLease? _lease;
   ProximityTracker<String>? _tracker;
   StreamSubscription<ClubBleObservation>? _subscription;
+  StreamSubscription<ClubBleReadiness>? _readinessSubscription;
   Timer? _timer, _retryTimer;
   bool _advertisingAttempted = false, _radioCleanupPending = false;
   Future<void>? _persisting;
@@ -186,12 +302,26 @@ class ClubProximityController extends ChangeNotifier
       _disposed = false,
       _syncing = false,
       _loadingHistory = false;
-  int _pending = 0, _rejected = 0;
+  int _pendingRecords = 0,
+      _pendingStops = 0,
+      _rejected = 0,
+      _expired = 0,
+      _stopRejected = 0;
+  bool _initializing = false,
+      _starting = false,
+      _stopping = false,
+      _checkingReadiness = false,
+      _accessDenied = false,
+      _startInvalidated = false,
+      _startServerWork = false;
+  ClubBleReadiness _readiness = ClubBleReadiness.checking;
+  final _elapsed = Stopwatch();
   bool _heartbeatBusy = false;
   int _lastHeartbeat = 0;
   int _refreshTick = 0;
-  String? _error, _syncError, _historyError;
-  List<ClubProximityActivity> _history = [];
+  String? _error, _syncError, _historyError, _peerCheckError, _heartbeatError;
+  ClubProximityDayHistory? _dayHistory;
+  int _historyRevision = 0;
 
   bool get _foreground =>
       WidgetsBinding.instance.lifecycleState == AppLifecycleState.resumed;
@@ -206,7 +336,16 @@ class ClubProximityController extends ChangeNotifier
   }
 
   Future<void> _initialize() async {
+    if (_initializing || _disposed || ready) return;
+    _update(() {
+      _initializing = true;
+      _syncError = null;
+    });
     try {
+      if (!_sameAccount) {
+        _denyAccess('로그인 정보를 확인할 수 없습니다. 다시 로그인해 주세요.');
+        return;
+      }
       final store = await _openStore();
       if (_disposed || !_sameAccount) return;
       final outbox = ClubProximityOutbox(
@@ -216,8 +355,15 @@ class ClubProximityController extends ChangeNotifier
         server: api.transport.baseUrl,
         clubId: api.clubId,
       );
+      final initialQueue = await outbox.snapshot();
+      if (_disposed || !_sameAccount) return;
       _update(() => _outbox = outbox);
+      _applyQueueReport(initialQueue);
       _retryTimer = Timer.periodic(const Duration(seconds: 15), (_) {
+        if (!_sameAccount && !active && !cleanupPending) {
+          _cleanupIfIdle();
+          return;
+        }
         if (cleanupPending && !_busy) unawaited(stop());
         unawaited(_sync());
         if (++_refreshTick % 2 == 0 &&
@@ -233,47 +379,58 @@ class ClubProximityController extends ChangeNotifier
         () => _syncError = '로컬 전송 대기 저장소를 열 수 없습니다. 근접 활동 화면을 다시 열어 주세요.',
       );
     } finally {
+      _update(() => _initializing = false);
       _cleanupIfIdle();
     }
   }
 
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
-    if (state != AppLifecycleState.resumed && _lease != null && !_busy) {
-      unawaited(_stop());
+    if (state != AppLifecycleState.resumed && _starting && _startServerWork) {
+      _startInvalidated = true;
+    }
+    if (state != AppLifecycleState.resumed && _lease != null && !_stopping) {
+      unawaited(_stop(ClubActivityEndReason.background));
     } else if (state == AppLifecycleState.resumed) {
       if (cleanupPending && !_busy) unawaited(stop());
+      unawaited(refreshReadiness());
       unawaited(_sync());
+      if (_views > 0) unawaited(_refreshHistory());
     }
   }
 
   Future<void> _start() async {
     if (!canStart || _disposed) return;
     _radioOwner = this;
-    activityChanges.value++;
     _update(() {
       _busy = true;
+      _starting = true;
+      _startInvalidated = false;
+      _startServerWork = false;
       _error = null;
+      _peerCheckError = null;
+      _heartbeatError = null;
+      _endNotices.remove(_keyValue);
     });
+    activityChanges.value++;
     ClubProximityLease? issued;
     try {
-      if (!await _ble.requestPermissions()) {
-        throw StateError('블루투스 권한이 필요합니다.');
+      final readiness = await _ble.clubReadiness(requestPermission: true);
+      _update(() => _readiness = readiness);
+      if (readiness != ClubBleReadiness.ready) return;
+      if (!_canContinueStart) {
+        _endNotices[_keyValue] = ClubActivityEndReason.startInterrupted;
+        return;
       }
-      if (_disposed || !_foreground || !_sameAccount) return;
+      _startServerWork = true;
       issued = await api.start();
       // 기록해 두면 비정상 종료 뒤에도 방문 시 토큰 중지를 재시도한다.
       await _outbox!.rememberLease(issued.token, issued.expiresAtMs);
-      if (_disposed || !_foreground || !_sameAccount) {
+      if (!_canContinueStart) {
+        _endNotices[_keyValue] = ClubActivityEndReason.startInterrupted;
         await _release(issued);
         return;
       }
-      _lease = issued;
-      _tracker = ProximityTracker<String>(
-        now: _trackerNow,
-        exitRssi: -76,
-        timeout: const Duration(seconds: 8),
-      );
       _lastHeartbeat = 0;
       _queued.clear();
       _eligibleUntil.clear();
@@ -281,33 +438,53 @@ class ClubProximityController extends ChangeNotifier
       _checking.clear();
       _advertisingAttempted = true;
       await _ble.startClubAdvertising(issued.token);
-      if (_disposed || !_foreground || !_sameAccount) {
-        _lease = null;
+      if (!_canContinueStart ||
+          DateTime.now().millisecondsSinceEpoch >= issued.expiresAtMs) {
+        _endNotices[_keyValue] = ClubActivityEndReason.startInterrupted;
         await _release(issued);
         return;
       }
       final lease = issued;
-      activityChanges.value++;
+      _lease = lease;
+      _tracker = ProximityTracker<String>(
+        now: _trackerNow,
+        exitRssi: -76,
+        timeout: const Duration(seconds: 8),
+      );
+      _elapsed
+        ..reset()
+        ..start();
       _subscription = _ble
           .scanClub(lease.token)
           .listen(
             (signal) => _onSignal(lease, signal),
             onError: (Object error) {
-              if (_lease == lease) {
-                _update(() => _error = 'BLE 탐색 오류: $error');
-                unawaited(_stop(preserveError: true));
-              }
+              scheduleMicrotask(() => _scanFailed(lease));
             },
             onDone: () {
-              if (_lease == lease) unawaited(_stop());
+              scheduleMicrotask(() => _scanFailed(lease));
             },
           );
+      _readinessSubscription = _ble.clubReadinessChanges.listen((value) {
+        if (_lease != lease || value == ClubBleReadiness.ready) return;
+        _update(() => _readiness = value);
+        scheduleMicrotask(() {
+          if (_lease == lease) {
+            unawaited(_stop(ClubActivityEndReason.bluetoothUnavailable));
+          }
+        });
+      }, onError: (Object _) => scheduleMicrotask(() => _scanFailed(lease)));
       _timer = Timer.periodic(const Duration(seconds: 1), (_) {
         if (_lease != lease) return;
-        if (!_foreground ||
-            !_sameAccount ||
-            DateTime.now().millisecondsSinceEpoch >= lease.expiresAtMs) {
-          unawaited(_stop());
+        final reason = !_sameAccount
+            ? ClubActivityEndReason.accountChanged
+            : !_foreground
+            ? ClubActivityEndReason.background
+            : DateTime.now().millisecondsSinceEpoch >= lease.expiresAtMs
+            ? ClubActivityEndReason.expired
+            : null;
+        if (reason != null) {
+          unawaited(_stop(reason));
           return;
         }
         final now = DateTime.now().millisecondsSinceEpoch;
@@ -319,23 +496,73 @@ class ClubProximityController extends ChangeNotifier
         if (tracker.removeExpired().isNotEmpty) {
           _queueNew(lease, tracker);
           unawaited(_sync());
-          _update(() {});
         }
+        _update(
+          () {},
+        ); // Elapsed time and remaining time update once per second.
       });
     } catch (error) {
       if (issued != null) {
         _lease = null;
+        _elapsed.stop();
+        _tracker = null;
         await _release(issued);
       }
-      _update(
-        () => _error = error is GroupRequestException
-            ? error.message
-            : error.toString(),
-      );
+      if (error is ClubBleUnavailable) {
+        _update(() => _readiness = error.readiness);
+      } else if (error is GroupRequestException && _isAccessFailure(error)) {
+        _denyAccess(error.message);
+      } else {
+        _update(
+          () => _error = error is GroupRequestException
+              ? error.message
+              : '활동을 시작할 수 없습니다. 블루투스와 서버 연결을 확인해 주세요.',
+        );
+      }
     } finally {
-      _update(() => _busy = false);
-      if (_lease == null) _releaseRadio();
+      _update(() {
+        _busy = false;
+        _starting = false;
+        _startServerWork = false;
+      });
+      if (_lease == null) {
+        _releaseRadio();
+        unawaited(_sync());
+      }
+      activityChanges.value++;
       _cleanupIfIdle();
+    }
+  }
+
+  bool get _canContinueStart =>
+      !_disposed &&
+      !_startInvalidated &&
+      _foreground &&
+      _sameAccount &&
+      !_accessDenied &&
+      _views > 0;
+
+  void _scanFailed(ClubProximityLease lease) {
+    if (_lease != lease) return;
+    _update(() => _error = '블루투스 탐색이 중단되었습니다. 상태를 확인하고 다시 시작해 주세요.');
+    unawaited(_stop(ClubActivityEndReason.scanFailed, preserveError: true));
+  }
+
+  bool _isAccessFailure(GroupRequestException error) =>
+      error.isAuthorizationFailure || error.statusCode == 404;
+
+  void _denyAccess(String message) {
+    _historyRevision++;
+    _update(() {
+      _accessDenied = true;
+      _dayHistory = null;
+      _historyError = message;
+      _error = message;
+    });
+    if (active) {
+      unawaited(
+        _stop(ClubActivityEndReason.authorizationLost, preserveError: true),
+      );
     }
   }
 
@@ -343,16 +570,24 @@ class ClubProximityController extends ChangeNotifier
     _heartbeatBusy = true;
     try {
       await api.requireActive(lease.token);
+      if (_lease == lease && _heartbeatError != null) {
+        _update(() => _heartbeatError = null);
+      }
     } on GroupRequestException catch (error) {
-      if (_lease == lease &&
-          (error.isAuthorizationFailure ||
-              error.statusCode == 409 ||
-              error.statusCode == 404)) {
-        _update(() => _error = error.message);
-        await _stop(preserveError: true);
+      if (_lease == lease) {
+        if (_isAccessFailure(error)) {
+          _denyAccess(error.message);
+        } else if (error.statusCode == 409) {
+          _update(() => _error = error.message);
+          await _stop(ClubActivityEndReason.expired, preserveError: true);
+        } else {
+          _update(
+            () => _heartbeatError = '서버에서 참여 상태를 확인할 수 없습니다. 연결을 확인해 주세요.',
+          );
+        }
       }
     } catch (_) {
-      // A transient connection failure does not extend the lease.
+      if (_lease == lease) _update(() => _heartbeatError = '서버 연결을 확인해 주세요.');
     } finally {
       _heartbeatBusy = false;
     }
@@ -370,7 +605,9 @@ class ClubProximityController extends ChangeNotifier
       // Only the candidate -> confirmed transition produces success feedback.
       // Subsequent signal packets, history refreshes and sync do not replay it.
       if (changed == ProximityState.confirmed) {
-        _confirmations.value = ClubProximityConfirmation(tracker.confirmedCount);
+        _confirmations.value = ClubProximityConfirmation(
+          tracker.confirmedCount,
+        );
       }
       if (changed != null || before != tracker.completedCount) {
         _queueNew(lease, tracker);
@@ -380,6 +617,7 @@ class ClubProximityController extends ChangeNotifier
     } else if (_checking.length < 8 &&
         (_retryAfter[signal.token] ?? 0) <= now &&
         _checking.add(signal.token)) {
+      _update(() {});
       unawaited(_checkPeer(lease, signal.token));
     }
   }
@@ -388,6 +626,7 @@ class ClubProximityController extends ChangeNotifier
     try {
       final result = await api.checkPeer(lease.token, token);
       if (_disposed || _lease != lease) return;
+      if (_peerCheckError != null) _update(() => _peerCheckError = null);
       if (result.allowed) {
         final nextCheck = DateTime.now().millisecondsSinceEpoch + 20000;
         _eligibleUntil[token] = result.validUntilMs < nextCheck
@@ -402,13 +641,21 @@ class ClubProximityController extends ChangeNotifier
     } catch (error) {
       if (_disposed || _lease != lease) return;
       _retryAfter[token] = DateTime.now().millisecondsSinceEpoch + 15000;
-      if (error is GroupRequestException &&
-          (error.isAuthorizationFailure || error.statusCode == 409)) {
+      if (error is GroupRequestException && _isAccessFailure(error)) {
+        _denyAccess(error.message);
+      } else if (error is GroupRequestException && error.statusCode == 409) {
         _update(() => _error = error.message);
-        unawaited(_stop(preserveError: true));
+        unawaited(_stop(ClubActivityEndReason.expired, preserveError: true));
+      } else {
+        _update(
+          () => _peerCheckError = '주변 회원의 참여 상태를 확인하지 못했습니다. 서버 연결을 확인해 주세요.',
+        );
       }
     } finally {
-      if (_lease == lease) _checking.remove(token);
+      if (_lease == lease) {
+        _checking.remove(token);
+        _update(() {});
+      }
     }
   }
 
@@ -443,6 +690,21 @@ class ClubProximityController extends ChangeNotifier
     }
   }
 
+  void _applyQueueReport(ClubOutboxReport report) => _update(() {
+    _pendingRecords = report.pendingRecords;
+    _pendingStops = report.pendingStops;
+    _rejected = report.rejected;
+    _expired = report.expired;
+    _stopRejected = report.stopRejected;
+  });
+
+  Future<void> _readQueue() async {
+    final outbox = _outbox;
+    if (outbox == null || !_sameAccount) return;
+    final report = await outbox.snapshot(activeToken: _lease?.token);
+    _applyQueueReport(report);
+  }
+
   Future<void> _sync() async {
     final outbox = _outbox;
     if (_disposed ||
@@ -459,16 +721,15 @@ class ClubProximityController extends ChangeNotifier
     });
     try {
       await _persist();
-      final queued = await outbox.pending(activeToken: _lease?.token);
-      _update(() => _pending = queued);
+      await _readQueue();
       final report = await outbox.drain(
         activeToken: _lease?.token,
         canSend: () => !_disposed && _sameAccount && _foreground && !_busy,
       );
-      _update(() {
-        _pending = report.pending;
-        _rejected += report.rejected;
-      });
+      _applyQueueReport(report);
+      if (report.blocked) {
+        _update(() => _syncError = '서버 연결 또는 로그인 상태를 확인해 주세요. 전송을 다시 시도합니다.');
+      }
       if (report.sent > 0 && _views > 0) unawaited(_refreshHistory());
     } catch (_) {
       _update(() => _syncError = '전송 또는 로컬 기록 저장에 실패했습니다. 다시 시도해 주세요.');
@@ -478,16 +739,29 @@ class ClubProximityController extends ChangeNotifier
     }
   }
 
-  Future<void> _stop({bool preserveError = false}) async {
+  Future<void> _stop(
+    ClubActivityEndReason reason, {
+    bool preserveError = false,
+  }) async {
     final lease = _lease;
     final tracker = _tracker;
     if (lease == null) return;
     _update(() {
       _lease = null;
       _busy = true;
+      _stopping = true;
+      _elapsed.stop();
+      _endNotices[_keyValue] = reason;
+      if (_endNotices.length > 32) _endNotices.remove(_endNotices.keys.first);
       if (!preserveError) _error = null;
+      _peerCheckError = null;
+      _heartbeatError = null;
+      if (reason == ClubActivityEndReason.accountChanged) {
+        _historyRevision++;
+        _dayHistory = null;
+      }
     });
-    _lease = null;
+    activityChanges.value++;
     _timer?.cancel();
     _timer = null;
     await _stopRadio();
@@ -508,8 +782,16 @@ class ClubProximityController extends ChangeNotifier
     } catch (_) {
       _update(() => _error = '서버에 중지 요청을 전송하지 못했습니다. 재연결 시 다시 시도합니다.');
     } finally {
+      if (!_syncing) {
+        try {
+          await _readQueue();
+        } catch (_) {
+          _update(() => _syncError = '저장된 기록 상태를 확인하지 못했습니다. 다시 시도해 주세요.');
+        }
+      }
       _update(() {
         _busy = false;
+        _stopping = false;
         _tracker = null;
         _eligibleUntil.clear();
         _retryAfter.clear();
@@ -517,9 +799,11 @@ class ClubProximityController extends ChangeNotifier
       });
     }
     _releaseRadio();
+    activityChanges.value++;
     if (!_disposed) {
       await _sync();
       if (_views > 0) unawaited(_refreshHistory());
+      if (_foreground) unawaited(refreshReadiness());
     }
     _cleanupIfIdle();
   }
@@ -528,8 +812,17 @@ class ClubProximityController extends ChangeNotifier
   // Stop scan and advertising independently; a scan error must not prevent stopping transmission.
   Future<void> _stopRadio() async {
     final scan = _subscription;
+    final status = _readinessSubscription;
+    _readinessSubscription = null;
     var scanFailed = false;
     await Future.wait([
+      () async {
+        try {
+          await status?.cancel();
+        } catch (_) {
+          /* observer only */
+        }
+      }(),
       () async {
         try {
           await scan?.cancel();
@@ -567,23 +860,41 @@ class ClubProximityController extends ChangeNotifier
     } catch (_) {
       // Local stop marker remains for the next visit.
     }
+    try {
+      await _readQueue();
+    } catch (_) {
+      /* retried by sync */
+    }
   }
 
   Future<void> _refreshHistory() async {
     if (_loadingHistory || _disposed || !_sameAccount) return;
+    final revision = _historyRevision;
     _update(() {
       _loadingHistory = true;
       _historyError = null;
     });
     try {
-      final records = await api.history(day: _day);
-      if (_sameAccount) _update(() => _history = records);
+      final result = await api.dayHistory(_day);
+      if (_sameAccount && revision == _historyRevision) {
+        _update(() {
+          _dayHistory = result;
+          if (_accessDenied && !cleanupPending) _error = null;
+          _accessDenied = false;
+        });
+      }
     } catch (error) {
-      _update(
-        () => _historyError = error is GroupRequestException
-            ? error.message
-            : error.toString(),
-      );
+      if (_sameAccount && revision == _historyRevision) {
+        if (error is GroupRequestException && _isAccessFailure(error)) {
+          _denyAccess(error.message);
+        } else {
+          _update(
+            () => _historyError = error is GroupRequestException
+                ? error.message
+                : '활동 기록을 불러오지 못했습니다. 다시 시도해 주세요.',
+          );
+        }
+      }
     } finally {
       _update(() => _loadingHistory = false);
     }
@@ -595,6 +906,7 @@ class ClubProximityController extends ChangeNotifier
     WidgetsBinding.instance.removeObserver(this);
     _timer?.cancel();
     _retryTimer?.cancel();
+    _elapsed.stop();
     _releaseRadio();
     super.dispose();
   }

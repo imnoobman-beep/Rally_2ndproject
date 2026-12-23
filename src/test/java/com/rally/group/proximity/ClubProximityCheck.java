@@ -124,7 +124,8 @@ public final class ClubProximityCheck {
                 Obs o = observations.get((int)p.first - 1);
                 String own = leases.get(o.own).actor, peer = leases.get(o.peer).actor;
                 if (club == p.club && (actor.equals(own) || actor.equals(peer))) {
-                    rows.add(new Activity(p.id, GroupActor.label(actor.equals(own) ? peer : own), p.start, p.end));
+                    String participant = actor.equals(own) ? peer : own;
+                    rows.add(new Activity(p.id, participant, GroupActor.label(participant), p.start, p.end));
                 }
             }
             return rows;
@@ -132,6 +133,12 @@ public final class ClubProximityCheck {
         @Override public List<Activity> history(long club, String actor, long from, long to) {
             return history(club, actor).stream().filter(a -> a.startedAtMs < to && a.endedAtMs > from)
                     .collect(java.util.stream.Collectors.toList());
+        }
+        @Override public ObservationCounts observationCounts(long club, String actor, long from, long to) {
+            List<Obs> own = observations.stream().filter(o -> o.club == club && leases.get(o.own).actor.equals(actor)
+                    && o.row.startedAtMs < to && o.row.endedAtMs > from).collect(java.util.stream.Collectors.toList());
+            long matched = own.stream().filter(o -> matched(o.row.id)).count();
+            return new ObservationCounts(matched, own.size() - matched);
         }
     }
 
@@ -191,6 +198,12 @@ public final class ClubProximityCheck {
         ObservationResult one = service.observe(1, A, first);
         equal(false, one.matched);
         equal(0, service.history(1, A).size());
+        DayHistory waiting = ctrl.dayHistory(1, BASE, BASE + 60_000, request("a"));
+        equal(0L, waiting.observations.matched);
+        equal(1L, waiting.observations.unmatched);
+        equal(0L, service.dayHistory(1, B, BASE, BASE + 60_000).observations.unmatched);
+        denied(HttpStatus.UNAUTHORIZED, () -> ctrl.dayHistory(1, BASE, BASE + 60_000, request(null)));
+        denied(HttpStatus.FORBIDDEN, () -> service.dayHistory(1, C, BASE, BASE + 60_000));
         equal(one.id, service.observe(1, A, first).id);
         equal(1, dao.observations.size());
         ObservationResult two = service.observe(1, B, second);
@@ -201,7 +214,12 @@ public final class ClubProximityCheck {
         equal(1, dao.pairs.size());
         Activity activity = service.history(1, A).get(0);
         equal("b", activity.peerName);
+        equal(B, activity.peerKey);
         equal(36_643L, activity.getDurationMs());
+        DayHistory confirmed = service.dayHistory(1, A, BASE, BASE + 60_000);
+        equal(1L, confirmed.observations.matched);
+        equal(0L, confirmed.observations.unmatched);
+        equal(1, confirmed.records.size());
         equal("a", service.history(1, B).get(0).peerName);
         equal(0, service.history(2, C).size());
         denied(HttpStatus.FORBIDDEN, () -> service.history(1, C));
@@ -226,6 +244,7 @@ public final class ClubProximityCheck {
         members.b = Membership.CANCELLED;
         equal(false, service.checkPeer(1, A, pair(replacement.token, b.token)).allowed);
         denied(HttpStatus.FORBIDDEN, () -> service.history(1, B));
+        denied(HttpStatus.FORBIDDEN, () -> service.dayHistory(1, B, BASE, BASE + 60_000));
         service.stop(1, B, b.token); // 탈퇴한 회원도 자신의 참여 중지는 가능
         clock.now = replacement.expiresAtMs;
         denied(HttpStatus.CONFLICT, () -> service.checkPeer(1, A, pair(replacement.token, b.token)));
@@ -268,6 +287,10 @@ public final class ClubProximityCheck {
         equal(true, service.observe(1, A, longObs).matched);
         equal(previousPairs + 2, dao.pairs.size());
         equal(2, service.history(1, A, multi, multi + 60_000).size());
+        equal(1L, service.dayHistory(1, A, multi, multi + 60_000).observations.matched);
+        equal(2L, service.dayHistory(1, B, multi, multi + 60_000).observations.matched);
+        equal(0L, service.dayHistory(1, A, multi + 60_000, multi + 70_000).observations.matched);
+        denied(HttpStatus.BAD_REQUEST, () -> service.dayHistory(1, A, multi, null));
         equal(1, service.history(1, B, multi + 15_000, multi + 25_000).size());
         denied(HttpStatus.BAD_REQUEST, () -> service.history(1, A, multi, null));
         denied(HttpStatus.BAD_REQUEST, () -> service.history(1, A, multi, multi + 100_000_000));

@@ -1,5 +1,7 @@
 package com.rally.group.proximity.dto;
 
+import java.util.List;
+
 public final class ClubProximity {
     private ClubProximity() { }
 
@@ -47,13 +49,31 @@ public final class ClubProximity {
 
     public static class Activity {
         public final long id, startedAtMs, endedAtMs;
-        public final String peerName;
-        public Activity(long id, String peerName, long startedAtMs, long endedAtMs) {
+        public final String peerKey, peerName;
+        public Activity(long id, String peerKey, String peerName, long startedAtMs, long endedAtMs) {
             this.id = id;
+            this.peerKey = peerKey;
             this.peerName = peerName;
             this.startedAtMs = startedAtMs;
             this.endedAtMs = endedAtMs;
         }
         public long getDurationMs() { return endedAtMs - startedAtMs; }
+    }
+
+    public static class ObservationCounts {
+        public final long matched, unmatched;
+        public ObservationCounts(long matched, long unmatched) {
+            this.matched = matched;
+            this.unmatched = unmatched;
+        }
+    }
+
+    public static class DayHistory {
+        public final List<Activity> records;
+        public final ObservationCounts observations;
+        public DayHistory(List<Activity> records, ObservationCounts observations) {
+            this.records = records;
+            this.observations = observations;
+        }
     }
 }

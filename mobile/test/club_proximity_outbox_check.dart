@@ -81,10 +81,11 @@ Future<void> main() async {
     equal(2, await outbox.pending());
     equal(1, await outbox.pending(activeToken: own));
     server.failure = 503;
-    equal(
-      1,
-      (await outbox.drain(activeToken: own, canSend: () => true)).pending,
-    );
+    final blocked = await outbox.drain(activeToken: own, canSend: () => true);
+    equal(1, blocked.pending);
+    equal(1, blocked.pendingRecords);
+    equal(0, blocked.pendingStops);
+    equal(true, blocked.blocked);
     equal('observe', server.events.last);
     // Closing and reopening Hive simulates a process restart, not just a new object.
     await box.close();
@@ -116,14 +117,40 @@ Future<void> main() async {
     final denied = await outbox.drain(canSend: () => true);
     equal(1, denied.rejected);
     equal(0, denied.pending);
+    // The terminal notice survives reopening and is not counted repeatedly.
+    await box.close();
+    box = await Hive.openBox<String>('outbox');
+    outbox = queue();
+    equal(1, (await outbox.snapshot()).rejected);
+    equal(1, (await outbox.drain(canSend: () => true)).rejected);
+    equal(0, (await queue(account: 'b').snapshot()).rejected);
+    await outbox.acknowledgeOutcomes();
+    equal(0, (await outbox.snapshot()).rejected);
     await outbox.record(own, session);
+    await queue(account: 'b').record(own, session);
     await outbox.rememberLease(own, base + 900000);
     await box.put('bad', 'corrupt');
     clock = base + 615000;
     equal(1, await outbox.pending());
+    equal(1, (await outbox.snapshot()).expired);
+    equal(1, (await queue(account: 'b').snapshot()).expired);
     equal(false, box.containsKey('bad'));
     clock = base + 900000;
     equal(0, await outbox.pending());
+    equal(2, box.length); // only scoped terminal notices remain
+    equal(1, (await outbox.snapshot()).expired);
+    await outbox.acknowledgeOutcomes();
+    equal(1, box.length);
+    equal(1, (await queue(account: 'b').snapshot()).expired);
+    await queue(account: 'b').acknowledgeOutcomes();
+    equal(0, box.length);
+    // Acknowledge a notice without silently dismissing a newly expired record.
+    clock = base + 20_000;
+    await outbox.record(own, session);
+    clock = base + 615_000;
+    await outbox.acknowledgeOutcomes();
+    equal(1, (await outbox.snapshot()).expired);
+    await outbox.acknowledgeOutcomes();
     equal(0, box.length);
     stdout.writeln(
       'PASS: $checks durable outbox / recovery / scope / expiry checks',

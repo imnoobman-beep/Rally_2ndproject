@@ -1,14 +1,20 @@
 /// A confirmed interval; use account labels returned by the authorized API.
 class ClubActivityInterval {
-  final String peer;
+  final String peer, peerKey;
   final int start, end;
-  const ClubActivityInterval(this.peer, this.start, this.end);
+  const ClubActivityInterval(this.peer, this.start, this.end, {String? peerKey})
+    : peerKey = peerKey ?? peer;
 }
 
 class ClubActivitySummary {
-  final String peer;
+  final String peer, peerKey;
   final int durationMs, intervals;
-  const ClubActivitySummary(this.peer, this.durationMs, this.intervals);
+  const ClubActivitySummary(
+    this.peer,
+    this.durationMs,
+    this.intervals, {
+    String? peerKey,
+  }) : peerKey = peerKey ?? peer;
 }
 
 /// Clip at local day boundaries, then union overlapping/adjacent intervals per
@@ -24,8 +30,8 @@ List<ClubActivitySummary> summarizeClubActivity(
     final start = record.start < fromMs ? fromMs : record.start;
     final end = record.end > toMs ? toMs : record.end;
     if (start >= end) continue;
-    (groups[record.peer] ??= []).add(
-      ClubActivityInterval(record.peer, start, end),
+    (groups[record.peerKey] ??= []).add(
+      ClubActivityInterval(record.peer, start, end, peerKey: record.peerKey),
     );
   }
   final result = <ClubActivitySummary>[];
@@ -45,11 +51,20 @@ List<ClubActivitySummary> summarizeClubActivity(
         count++;
       }
     }
-    result.add(ClubActivitySummary(entry.key, total + end - start, count));
+    result.add(
+      ClubActivitySummary(
+        intervals.first.peer,
+        total + end - start,
+        count,
+        peerKey: entry.key,
+      ),
+    );
   }
   result.sort((a, b) {
     final duration = b.durationMs.compareTo(a.durationMs);
-    return duration == 0 ? a.peer.compareTo(b.peer) : duration;
+    if (duration != 0) return duration;
+    final label = a.peer.compareTo(b.peer);
+    return label == 0 ? a.peerKey.compareTo(b.peerKey) : label;
   });
   return result;
 }

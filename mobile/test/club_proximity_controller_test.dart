@@ -1,7 +1,10 @@
 import 'dart:async';
+import 'dart:convert';
 
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:http/http.dart' as http;
+import 'package:http/testing.dart';
 import 'package:rally_mobile/screens/club_proximity_feedback.dart';
 import 'package:rally_mobile/services/auth_service.dart';
 import 'package:rally_mobile/services/group_client.dart';
@@ -28,13 +31,23 @@ class MemoryStore implements ClubOutboxStore {
 
 class TestBle extends BleService {
   final signals = StreamController<ClubBleObservation>.broadcast();
+  final statuses = StreamController<ClubBleReadiness>.broadcast();
   int starts = 0, stops = 0;
   bool failStop = false;
+  ClubBleReadiness readiness = ClubBleReadiness.ready;
+  Completer<void>? advertisingGate;
+  @override
+  Future<ClubBleReadiness> clubReadiness({
+    bool requestPermission = false,
+  }) async => readiness;
+  @override
+  Stream<ClubBleReadiness> get clubReadinessChanges => statuses.stream;
   @override
   Future<bool> requestPermissions() async => true;
   @override
   Future<void> startClubAdvertising(String token) async {
     starts++;
+    await advertisingGate?.future;
   }
 
   @override
@@ -50,6 +63,8 @@ class TestApi extends ClubProximityApi {
   TestApi(int club)
     : super(const GroupClient(baseUrl: 'http://test.invalid/api'), club);
   int starts = 0, stops = 0;
+  bool denyHistory = false, failPeer = false;
+  ClubProximityDayHistory result = const ClubProximityDayHistory([], 0, 0);
   @override
   Future<ClubProximityLease> start() async {
     starts++;
@@ -66,8 +81,16 @@ class TestApi extends ClubProximityApi {
   Future<void> requireActive(String token) async {}
 
   @override
-  Future<ClubPeerEligibility> checkPeer(String ownToken, String peerToken) async =>
-      ClubPeerEligibility(true, DateTime.now().millisecondsSinceEpoch + 20000);
+  Future<ClubPeerEligibility> checkPeer(
+    String ownToken,
+    String peerToken,
+  ) async {
+    if (failPeer) throw const GroupRequestException('network');
+    return ClubPeerEligibility(
+      true,
+      DateTime.now().millisecondsSinceEpoch + 20000,
+    );
+  }
 
   @override
   Future<ClubObservationResult> observe(
@@ -75,10 +98,67 @@ class TestApi extends ClubProximityApi {
     ProximitySession<String> session,
   ) async => const ClubObservationResult(1, true);
   @override
-  Future<List<ClubProximityActivity>> history({DateTime? day}) async => [];
+  Future<ClubProximityDayHistory> dayHistory(DateTime day) async {
+    if (denyHistory) {
+      throw const GroupRequestException('forbidden', statusCode: 403);
+    }
+    return result;
+  }
 }
 
 void main() {
+  test('day history requests date bounds and keeps peer identity separate from label', () async {
+    final date = DateTime(2026, 12, 23);
+    final api = ClubProximityApi(
+      GroupClient(
+        baseUrl: 'http://test.invalid/api',
+        client: MockClient((request) async {
+          expect(request.method, 'GET');
+          expect(
+            request.url.path,
+            '/api/groups/clubs/7/proximity/history/summary',
+          );
+          expect(
+            request.url.queryParameters['fromMs'],
+            '${date.millisecondsSinceEpoch}',
+          );
+          expect(
+            request.url.queryParameters['toMs'],
+            '${DateTime(2026, 12, 24).millisecondsSinceEpoch}',
+          );
+          return http.Response(
+            jsonEncode({
+              'records': [
+                {
+                  'id': 1,
+                  'peerKey': 'a',
+                  'peerName': 'same name',
+                  'startedAtMs': 1000,
+                  'endedAtMs': 12000,
+                },
+                {
+                  'id': 2,
+                  'peerKey': 'b',
+                  'peerName': 'same name',
+                  'startedAtMs': 1000,
+                  'endedAtMs': 16000,
+                },
+              ],
+              'observations': {'matched': 2, 'unmatched': 3},
+            }),
+            200,
+          );
+        }),
+      ),
+      7,
+    );
+    final history = await api.dayHistory(date);
+    expect(history.records.map((r) => r.peerKey), ['a', 'b']);
+    expect(history.records.map((r) => r.peerName), ['same name', 'same name']);
+    expect(history.matchedObservations, 2);
+    expect(history.unmatchedObservations, 3);
+  });
+
   testWidgets('confirmation feedback appears only on a new confirmed peer', (
     tester,
   ) async {
@@ -103,6 +183,7 @@ void main() {
     );
     await tester.pump();
     await controller.start();
+    expect(controller.phase, ClubActivityPhase.active);
     final peer = ClubBleObservation('2222222222222222', -55);
     // First packet requests eligibility, next qualified packet starts the candidate.
     ble.signals.add(peer);
@@ -132,6 +213,7 @@ void main() {
     await tester.pumpWidget(const SizedBox.shrink());
     await tester.pump();
     await ble.signals.close();
+    await ble.statuses.close();
     AuthService.currentUser = null;
   });
 
@@ -162,6 +244,11 @@ void main() {
     expect(a.canStart, isFalse);
     expect(b.canStart, isFalse);
     expect(ClubProximityController.isParticipating(api), isTrue);
+    expect(
+      ClubProximityController.phaseFor(api),
+      ClubActivityPhase.cleanupRequired,
+    );
+    expect(ClubProximityController.isActiveFor(api), isFalse);
     ble.failStop = false;
     await a.stop();
     expect(a.cleanupPending, isFalse);
@@ -170,6 +257,7 @@ void main() {
     b.releaseView();
     await tester.pump();
     await ble.signals.close();
+    await ble.statuses.close();
     AuthService.currentUser = null;
   });
 
@@ -210,6 +298,7 @@ void main() {
       tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.paused);
       await tester.pump();
       expect(a.active, isFalse);
+      expect(a.endReason, ClubActivityEndReason.background);
       expect(ble.stops, 1);
       expect(api.stops, 1);
       expect(ClubProximityController.isParticipating(api), isFalse);
@@ -218,6 +307,137 @@ void main() {
       await tester.pump();
       await ble.signals.close();
       await otherBle.signals.close();
+      await ble.statuses.close();
+      await otherBle.statuses.close();
+      AuthService.currentUser = null;
+    },
+  );
+
+  testWidgets(
+    'blocked permission and disabled Bluetooth issue no server lease',
+    (tester) async {
+      AuthService.currentUser = {'id': 'preflight-test'};
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+      final api = TestApi(10);
+      final ble = TestBle()..readiness = ClubBleReadiness.permissionBlocked;
+      final a = ClubProximityController.acquire(
+        api,
+        ble: ble,
+        openStore: () async => MemoryStore(),
+      );
+      await tester.pump();
+      expect(a.canStart, isFalse);
+      await a.start();
+      expect(api.starts, 0);
+      ble.readiness = ClubBleReadiness.bluetoothOff;
+      await a.refreshReadiness();
+      expect(a.readiness, ClubBleReadiness.bluetoothOff);
+      expect(a.canStart, isFalse);
+      ble.readiness = ClubBleReadiness.permissionRequired;
+      await a.refreshReadiness();
+      await a.start(); // user declines the requested permission
+      expect(api.starts, 0);
+      ble.readiness = ClubBleReadiness.ready;
+      await a.refreshReadiness();
+      await a.start();
+      expect(a.active, isTrue);
+      ble.readiness = ClubBleReadiness.bluetoothOff;
+      ble.statuses.add(ble.readiness);
+      await tester.pump();
+      expect(a.active, isFalse);
+      expect(a.endReason, ClubActivityEndReason.bluetoothUnavailable);
+      a.releaseView();
+      await tester.pump();
+      await ble.signals.close();
+      await ble.statuses.close();
+      AuthService.currentUser = null;
+    },
+  );
+
+  testWidgets(
+    'activity never becomes active while BLE start is pending or interrupted',
+    (tester) async {
+      AuthService.currentUser = {'id': 'start-race-test'};
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+      final ble = TestBle()..advertisingGate = Completer<void>();
+      final api = TestApi(11);
+      final a = ClubProximityController.acquire(
+        api,
+        ble: ble,
+        openStore: () async => MemoryStore(),
+      );
+      await tester.pump();
+      final starting = a.start();
+      await tester.pump();
+      expect(a.phase, ClubActivityPhase.starting);
+      expect(a.active, isFalse);
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.paused);
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+      ble.advertisingGate!.complete();
+      await starting;
+      expect(a.active, isFalse);
+      expect(a.endReason, ClubActivityEndReason.startInterrupted);
+      expect(ble.stops, 1);
+      expect(api.stops, 1);
+      a.releaseView();
+      await tester.pump();
+      await ble.signals.close();
+      await ble.statuses.close();
+      AuthService.currentUser = null;
+    },
+  );
+
+  testWidgets(
+    'history distinguishes observations, removes cached data on membership loss',
+    (tester) async {
+      AuthService.currentUser = {'id': 'history-auth-test'};
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+      final api = TestApi(12)
+        ..result = const ClubProximityDayHistory(
+          [
+            ClubProximityActivity(
+              1,
+              'peer-key',
+              'member nickname',
+              1000,
+              20000,
+            ),
+          ],
+          1,
+          2,
+        );
+      final ble = TestBle();
+      final a = ClubProximityController.acquire(
+        api,
+        ble: ble,
+        openStore: () async => MemoryStore(),
+      );
+      await tester.pump();
+      expect(a.history.single.peerName, 'member nickname');
+      expect(a.matchedObservations, 1);
+      expect(a.unmatchedObservations, 2);
+      await a.start();
+      api.failPeer = true;
+      ble.signals.add(const ClubBleObservation('2222222222222222', -55));
+      await tester.pump();
+      expect(a.connectionError, isNotNull);
+      expect(a.active, isTrue);
+      api.denyHistory = true;
+      await a.refreshHistory();
+      await tester.pump();
+      expect(a.history, isEmpty);
+      expect(a.matchedObservations, isNull);
+      expect(a.accessDenied, isTrue);
+      expect(a.active, isFalse);
+      expect(a.canStart, isFalse);
+      expect(a.endReason, ClubActivityEndReason.authorizationLost);
+      api.denyHistory = false;
+      await a.refreshHistory();
+      expect(a.accessDenied, isFalse);
+      a.releaseView();
+      await tester.pump();
+      await ble.signals.close();
+      await ble.statuses.close();
       AuthService.currentUser = null;
     },
   );

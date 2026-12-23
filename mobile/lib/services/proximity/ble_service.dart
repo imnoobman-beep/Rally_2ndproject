@@ -1,5 +1,7 @@
+import 'dart:async';
 import 'dart:io';
 
+import 'package:flutter/services.dart';
 import 'package:flutter_reactive_ble/flutter_reactive_ble.dart';
 import 'package:flutter_ble_peripheral/flutter_ble_peripheral.dart';
 import 'package:permission_handler/permission_handler.dart';
@@ -22,7 +24,29 @@ class ClubBleObservation {
   const ClubBleObservation(this.token, this.rssi);
 }
 
+enum ClubBleReadiness {
+  checking,
+  ready,
+  unsupported,
+  permissionRequired,
+  permissionBlocked,
+  bluetoothOff,
+  locationServicesOff,
+  unavailable,
+}
+
+class ClubBleUnavailable implements Exception {
+  final ClubBleReadiness readiness;
+  const ClubBleUnavailable(this.readiness);
+}
+
 class BleService {
+  static const _clubChannel = MethodChannel('rally/club_proximity');
+  static const _clubPermissions = [
+    Permission.bluetoothScan,
+    Permission.bluetoothAdvertise,
+    Permission.bluetoothConnect,
+  ];
   // 기존 실습의 참가자 코드 광고와 분리된 UUID.
   static const clubServiceUuid = '8f32a002-4b20-4c90-8d10-123456789abc';
   static final _clubUuid = Uuid.parse(clubServiceUuid);
@@ -31,6 +55,63 @@ class BleService {
 
   final _scanner = FlutterReactiveBle();
   final _advertiser = FlutterBlePeripheral();
+
+  static ClubBleReadiness _readinessOf(BleStatus status) => switch (status) {
+    BleStatus.ready => ClubBleReadiness.ready,
+    BleStatus.unsupported => ClubBleReadiness.unsupported,
+    BleStatus.unauthorized => ClubBleReadiness.permissionRequired,
+    BleStatus.poweredOff => ClubBleReadiness.bluetoothOff,
+    BleStatus.locationServicesDisabled => ClubBleReadiness.locationServicesOff,
+    BleStatus.unknown => ClubBleReadiness.checking,
+  };
+
+  /// Only this feature requires Android 12+; the original practice API is unchanged.
+  Future<ClubBleReadiness> clubReadiness({
+    bool requestPermission = false,
+  }) async {
+    try {
+      if (!Platform.isAndroid ||
+          (await _clubChannel.invokeMethod<int>('androidSdk') ?? 0) < 31) {
+        return ClubBleReadiness.unsupported;
+      }
+      final permissions = requestPermission
+          ? (await _clubPermissions.request()).values.toList()
+          : await Future.wait(_clubPermissions.map((p) => p.status));
+      if (permissions.any((s) => s.isPermanentlyDenied || s.isRestricted)) {
+        return ClubBleReadiness.permissionBlocked;
+      }
+      if (permissions.any((s) => !s.isGranted)) {
+        return ClubBleReadiness.permissionRequired;
+      }
+      // The advertising capability check is independent of scan capability.
+      final status = await _scanner.statusStream
+          .firstWhere((s) => s != BleStatus.unknown)
+          .timeout(const Duration(seconds: 5));
+      final readiness = _readinessOf(status);
+      if (readiness != ClubBleReadiness.ready) return readiness;
+      return await _advertiser.isSupported
+          ? ClubBleReadiness.ready
+          : ClubBleReadiness.unsupported;
+    } catch (_) {
+      return ClubBleReadiness.unavailable;
+    }
+  }
+
+  Stream<ClubBleReadiness> get clubReadinessChanges => _scanner.statusStream
+      .where((s) => s != BleStatus.unknown)
+      .map(_readinessOf)
+      .distinct();
+
+  Future<bool> openClubSettings(ClubBleReadiness readiness) async {
+    if (readiness == ClubBleReadiness.bluetoothOff) {
+      return await _clubChannel.invokeMethod<bool>('bluetoothSettings') ??
+          false;
+    }
+    if (readiness == ClubBleReadiness.locationServicesOff) {
+      return await _clubChannel.invokeMethod<bool>('locationSettings') ?? false;
+    }
+    return openAppSettings();
+  }
 
   // 블루투스 권한 요청
   Future<bool> requestPermissions() async {
@@ -98,7 +179,15 @@ class BleService {
       ),
     );
     if (state != PeripheralBluetoothState.ready) {
-      throw StateError('BLE 송신 준비 실패: ${state.name}');
+      throw ClubBleUnavailable(switch (state) {
+        PeripheralBluetoothState.turnedOff => ClubBleReadiness.bluetoothOff,
+        PeripheralBluetoothState.unsupported => ClubBleReadiness.unsupported,
+        PeripheralBluetoothState.denied => ClubBleReadiness.permissionRequired,
+        PeripheralBluetoothState.permanentlyDenied ||
+        PeripheralBluetoothState.restricted =>
+          ClubBleReadiness.permissionBlocked,
+        _ => ClubBleReadiness.unavailable,
+      });
     }
   }
 

@@ -37,10 +37,11 @@ class ClubPeerEligibility {
 
 class ClubProximityActivity {
   final int id, startedAtMs, endedAtMs;
-  final String peerName;
+  final String peerKey, peerName;
 
   const ClubProximityActivity(
     this.id,
+    this.peerKey,
     this.peerName,
     this.startedAtMs,
     this.endedAtMs,
@@ -52,9 +53,35 @@ class ClubProximityActivity {
     final data = GroupClient.object(value);
     return ClubProximityActivity(
       data['id'] as int,
+      data['peerKey'] as String,
       data['peerName'] as String,
       data['startedAtMs'] as int,
       data['endedAtMs'] as int,
+    );
+  }
+}
+
+class ClubProximityDayHistory {
+  final List<ClubProximityActivity> records;
+  final int matchedObservations, unmatchedObservations;
+  const ClubProximityDayHistory(
+    this.records,
+    this.matchedObservations,
+    this.unmatchedObservations,
+  );
+
+  factory ClubProximityDayHistory.fromJson(Object? value) {
+    final data = GroupClient.object(value);
+    final counts = GroupClient.object(data['observations']);
+    final matched = counts['matched'] as int;
+    final unmatched = counts['unmatched'] as int;
+    if (matched < 0 || unmatched < 0) {
+      throw const FormatException('잘못된 관측 집계');
+    }
+    return ClubProximityDayHistory(
+      GroupClient.listOf(data['records'], ClubProximityActivity.fromJson),
+      matched,
+      unmatched,
     );
   }
 }
@@ -137,6 +164,18 @@ class ClubProximityApi {
             'toMs':
                 '${DateTime(day.year, day.month, day.day + 1).millisecondsSinceEpoch}',
           },
+  );
+
+  Future<ClubProximityDayHistory> dayHistory(DateTime day) => transport.request(
+    'GET',
+    _path('history/summary'),
+    ClubProximityDayHistory.fromJson,
+    query: {
+      'fromMs':
+          '${DateTime(day.year, day.month, day.day).millisecondsSinceEpoch}',
+      'toMs':
+          '${DateTime(day.year, day.month, day.day + 1).millisecondsSinceEpoch}',
+    },
   );
 }
 

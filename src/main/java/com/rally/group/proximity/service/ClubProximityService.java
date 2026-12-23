@@ -144,13 +144,27 @@ public class ClubProximityService {
     }
 
     public List<Activity> history(long clubId, String actor, Long fromMs, Long toMs) {
-        if ((fromMs == null) != (toMs == null) || (fromMs != null &&
-                (fromMs <= 0 || toMs <= fromMs || toMs - fromMs > 26 * 60 * 60 * 1000L)))
-            throw invalid("조회 기간은 하루 단위로 입력해 주세요.");
+        validateDay(fromMs, toMs);
         return transactions.execute(tx -> {
             lockMember(clubId, actor);
             return fromMs == null ? dao.history(clubId, actor) : dao.history(clubId, actor, fromMs, toMs);
         });
+    }
+
+    public DayHistory dayHistory(long clubId, String actor, Long fromMs, Long toMs) {
+        if (fromMs == null || toMs == null) throw invalid("조회 날짜를 선택해 주세요.");
+        validateDay(fromMs, toMs);
+        return transactions.execute(tx -> {
+            lockMember(clubId, actor);
+            return new DayHistory(dao.history(clubId, actor, fromMs, toMs),
+                    dao.observationCounts(clubId, actor, fromMs, toMs));
+        });
+    }
+
+    private static void validateDay(Long fromMs, Long toMs) {
+        if ((fromMs == null) != (toMs == null) || (fromMs != null &&
+                (fromMs <= 0 || toMs <= fromMs || toMs - fromMs > 26 * 60 * 60 * 1000L)))
+            throw invalid("조회 기간은 하루 단위로 입력해 주세요.");
     }
 
     private LeaseRow ownLease(long clubId, String actor, String token) {

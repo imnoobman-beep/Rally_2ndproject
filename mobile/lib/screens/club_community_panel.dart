@@ -342,7 +342,8 @@ class _ClubCommunityPanelState extends State<ClubCommunityPanel> {
         ListenableBuilder(
           listenable: ClubProximityController.activityChanges,
           builder: (context, _) {
-            final active = ClubProximityController.isParticipating(proximity);
+            final phase = ClubProximityController.phaseFor(proximity);
+            final active = phase == ClubActivityPhase.active;
             final colors = Theme.of(context).colorScheme;
             return Card(
               margin: const EdgeInsets.symmetric(vertical: 8),
@@ -360,11 +361,14 @@ class _ClubCommunityPanelState extends State<ClubCommunityPanel> {
                   ),
                 ),
                 title: const Text('함께 운동하기'),
-                subtitle: Text(
-                  active
-                      ? '활동 상태 · 종료 및 기록 보기'
-                      : '동호회원 근접 인식 및 활동 기록',
-                ),
+                subtitle: Text(switch (phase) {
+                  ClubActivityPhase.active => '활동 기록 중 · 현재 상태 보기',
+                  ClubActivityPhase.starting ||
+                  ClubActivityPhase.initializing => '활동 준비 중',
+                  ClubActivityPhase.stopping => '활동 종료 처리 중',
+                  ClubActivityPhase.cleanupRequired => '블루투스 종료 확인 필요',
+                  ClubActivityPhase.idle => '동호회원 근접 인식 및 활동 기록',
+                }),
                 trailing: const Icon(Icons.chevron_right),
                 onTap: () => _open(ClubProximityScreen(api: proximity)),
               ),
