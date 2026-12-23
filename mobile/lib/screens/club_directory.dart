@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../services/club_api.dart';
 import '../services/club_community_api.dart';
+import '../services/group_venue.dart';
 import '../services/proximity/club_proximity_api.dart';
 import '../services/recruitment_api.dart';
 import 'club_detail.dart';
@@ -12,6 +13,7 @@ import 'club_proximity_screen.dart';
 import 'club_proximity_widgets.dart';
 import 'group_my_activity.dart';
 import 'group_widgets.dart';
+import 'group_nearby_filter.dart';
 
 class ClubDirectory extends StatefulWidget {
   const ClubDirectory({
@@ -36,6 +38,7 @@ class _ClubDirectoryState extends State<ClubDirectory> {
   int _day = 0;
   int? _maxFee;
   String _sort = '', _period = '';
+  NearbyVenueFilter? _nearby;
 
   @override
   void dispose() {
@@ -84,6 +87,10 @@ class _ClubDirectoryState extends State<ClubDirectory> {
       MaterialPageRoute(
         builder: (_) => ClubEditor(
           entry: ClubEntry.club,
+          venueSearch: GroupVenueSearch(
+            client: widget.recruitmentApi.transport.client,
+            baseUrl: widget.recruitmentApi.transport.baseUrl,
+          ),
           save: (values) async {
             created = await _api.save(values);
           },
@@ -153,6 +160,7 @@ class _ClubDirectoryState extends State<ClubDirectory> {
                 onSubmitted: (_) => _reload(),
                 decoration: InputDecoration(
                   labelText: '동호회명 또는 체육관명',
+                  hintText: '장소 주소도 검색 가능',
                   prefixIcon: const Icon(Icons.search),
                   suffixIcon: IconButton(
                     onPressed: _reload,
@@ -170,6 +178,10 @@ class _ClubDirectoryState extends State<ClubDirectory> {
             ),
           ],
         ),
+        NearbyVenueControl(
+          value: _nearby,
+          onChanged: (value) => setState(() => _nearby = value),
+        ),
         if (_filtersOpen) _filters(),
       ],
       const SizedBox(height: 10),
@@ -177,89 +189,107 @@ class _ClubDirectoryState extends State<ClubDirectory> {
         future: _clubs,
         retry: _reload,
         unavailableHeader: widget.mine ? _resumeActivity() : null,
-        builder: (clubs) => Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            if (widget.mine)
-              _resumeActivity(
-                excludeClubIds: {
-                  for (final club in clubs)
-                    if (_supportsEntry(club)) club.id,
-                },
-              ),
-            clubs.isEmpty
-                ? GroupEmpty(
-                    widget.mine ? '소속된 동호회가 없습니다.' : '조건에 맞는 동호회가 없습니다.',
-                    icon: Icons.groups_outlined,
-                  )
-                : Column(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: [
-                      if (!widget.mine || clubs.length > 1) ...[
-                        Text(
-                          widget.mine
-                              ? '소속 동호회 ${clubs.length}개'
-                              : '검색 결과 ${clubs.length}개',
-                          style: Theme.of(context).textTheme.labelLarge,
-                        ),
-                        const SizedBox(height: 10),
-                      ],
-                      for (final club in clubs)
-                        Padding(
-                          padding: const EdgeInsets.only(bottom: 12),
-                          child: widget.mine
-                              ? Column(
-                                  crossAxisAlignment:
-                                      CrossAxisAlignment.stretch,
-                                  children: [
-                                    MyClubCard(
-                                      key: ValueKey('my-club-${club.id}'),
-                                      club: club,
-                                      onOpen: () => _open(club.id),
-                                    ),
-                                    if (_supportsEntry(club))
-                                      ClubProximityEntry(
-                                        api: ClubProximityApi(
-                                          widget.recruitmentApi.transport,
-                                          club.id,
-                                        ),
-                                        compact: true,
-                                        onlyRunning: true,
-                                        margin: const EdgeInsets.only(top: 8),
-                                        onOpen: () => _openProximity(club),
+        builder: (allClubs) {
+          final nearby = _nearby;
+          final clubs = nearby == null
+              ? allClubs
+              : (allClubs
+                    .where((club) => nearby.includes(club.venueInfo))
+                    .toList()
+                  ..sort(
+                    (a, b) => a.venueInfo!
+                        .distanceKm(nearby.origin)
+                        .compareTo(b.venueInfo!.distanceKm(nearby.origin)),
+                  ));
+          return Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              if (widget.mine)
+                _resumeActivity(
+                  excludeClubIds: {
+                    for (final club in clubs)
+                      if (_supportsEntry(club)) club.id,
+                  },
+                ),
+              clubs.isEmpty
+                  ? GroupEmpty(
+                      widget.mine ? '소속된 동호회가 없습니다.' : '조건에 맞는 동호회가 없습니다.',
+                      icon: Icons.groups_outlined,
+                    )
+                  : Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        if (!widget.mine || clubs.length > 1) ...[
+                          Text(
+                            widget.mine
+                                ? '소속 동호회 ${clubs.length}개'
+                                : '검색 결과 ${clubs.length}개',
+                            style: Theme.of(context).textTheme.labelLarge,
+                          ),
+                          const SizedBox(height: 10),
+                        ],
+                        for (final club in clubs)
+                          Padding(
+                            padding: const EdgeInsets.only(bottom: 12),
+                            child: widget.mine
+                                ? Column(
+                                    crossAxisAlignment:
+                                        CrossAxisAlignment.stretch,
+                                    children: [
+                                      MyClubCard(
+                                        key: ValueKey('my-club-${club.id}'),
+                                        club: club,
+                                        onOpen: () => _open(club.id),
                                       ),
-                                  ],
-                                )
-                              : DiscoveryClubCard(
-                                  key: ValueKey('discovery-club-${club.id}'),
-                                  club: club,
-                                  onOpen: () => _open(club.id),
-                                ),
-                        ),
-                    ],
-                  ),
-            if (widget.mine) ...[
-              const SizedBox(height: 8),
-              Wrap(
-                alignment: WrapAlignment.center,
-                spacing: 8,
-                runSpacing: 4,
-                children: [
-                  OutlinedButton.icon(
-                    onPressed: _openMyActivity,
-                    icon: const Icon(Icons.history),
-                    label: const Text('내 모임 활동'),
-                  ),
-                  OutlinedButton.icon(
-                    onPressed: _create,
-                    icon: const Icon(Icons.add),
-                    label: const Text('동호회 개설'),
-                  ),
-                ],
-              ),
+                                      if (_supportsEntry(club))
+                                        ClubProximityEntry(
+                                          api: ClubProximityApi(
+                                            widget.recruitmentApi.transport,
+                                            club.id,
+                                          ),
+                                          compact: true,
+                                          onlyRunning: true,
+                                          margin: const EdgeInsets.only(top: 8),
+                                          onOpen: () => _openProximity(club),
+                                        ),
+                                    ],
+                                  )
+                                : DiscoveryClubCard(
+                                    key: ValueKey('discovery-club-${club.id}'),
+                                    club: club,
+                                    distanceKm: nearby == null
+                                        ? null
+                                        : club.venueInfo?.distanceKm(
+                                            nearby.origin,
+                                          ),
+                                    onOpen: () => _open(club.id),
+                                  ),
+                          ),
+                      ],
+                    ),
+              if (widget.mine) ...[
+                const SizedBox(height: 8),
+                Wrap(
+                  alignment: WrapAlignment.center,
+                  spacing: 8,
+                  runSpacing: 4,
+                  children: [
+                    OutlinedButton.icon(
+                      onPressed: _openMyActivity,
+                      icon: const Icon(Icons.history),
+                      label: const Text('내 모임 활동'),
+                    ),
+                    OutlinedButton.icon(
+                      onPressed: _create,
+                      icon: const Icon(Icons.add),
+                      label: const Text('동호회 개설'),
+                    ),
+                  ],
+                ),
+              ],
             ],
-          ],
-        ),
+          );
+        },
       ),
     ],
   );

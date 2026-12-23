@@ -97,6 +97,28 @@ CREATE TABLE IF NOT EXISTS group_club_attendance (
     FOREIGN KEY (event_id) REFERENCES group_club_event(id)
 ) ENGINE=InnoDB DEFAULT CHARACTER SET utf8mb4;
 
+-- Optional place snapshots. Keep legacy text and all existing records.
+DROP PROCEDURE IF EXISTS rally_upgrade_group_venue_info;
+DELIMITER $$
+CREATE PROCEDURE rally_upgrade_group_venue_info()
+BEGIN
+    IF NOT EXISTS (SELECT 1 FROM information_schema.COLUMNS
+        WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'group_club' AND COLUMN_NAME = 'venue_info') THEN
+        ALTER TABLE group_club ADD COLUMN venue_info JSON NULL;
+    END IF;
+    IF NOT EXISTS (SELECT 1 FROM information_schema.COLUMNS
+        WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'group_club_event' AND COLUMN_NAME = 'venue_info') THEN
+        ALTER TABLE group_club_event ADD COLUMN venue_info JSON NULL;
+    END IF;
+    IF NOT EXISTS (SELECT 1 FROM information_schema.COLUMNS
+        WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'group_recruitment' AND COLUMN_NAME = 'venue_info') THEN
+        ALTER TABLE group_recruitment ADD COLUMN venue_info JSON NULL;
+    END IF;
+END$$
+DELIMITER ;
+CALL rally_upgrade_group_venue_info();
+DROP PROCEDURE rally_upgrade_group_venue_info;
+
 -- 운영 조건 및 신청·참가 조회 뷰
 
 CREATE TABLE IF NOT EXISTS group_club_profile (

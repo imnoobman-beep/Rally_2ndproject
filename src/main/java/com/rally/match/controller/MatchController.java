@@ -73,8 +73,9 @@ public class MatchController {
     @SuppressWarnings("rawtypes")
     public List searchPlaces(
             @RequestParam(value = "query", defaultValue = "") String query,
-            @RequestParam(value = "venueType", defaultValue = "전체") String venueType) {
-        return matchService.searchPlaces(query, venueType);
+            @RequestParam(value = "venueType", defaultValue = "전체") String venueType,
+            @RequestParam(value = "strict", defaultValue = "false") boolean strict) {
+        return matchService.searchPlaces(query, venueType, strict);
     }
 
     @GetMapping("/reviews")

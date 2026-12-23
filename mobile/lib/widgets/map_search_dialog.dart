@@ -10,6 +10,9 @@ class MapSearchDialog extends StatefulWidget {
   final Color limeColor;
   final String initialVenueType;
   final bool preview;
+  final Future<List<dynamic>> Function(String, String)? search;
+  final bool explicitSearch;
+  final String initialQuery;
 
   const MapSearchDialog({
     super.key,
@@ -17,6 +20,9 @@ class MapSearchDialog extends StatefulWidget {
     this.limeColor = const Color(0xffd5f347),
     this.initialVenueType = '전체',
     this.preview = false,
+    this.search,
+    this.explicitSearch = false,
+    this.initialQuery = '',
   });
 
   @override
@@ -34,12 +40,15 @@ class _MapSearchDialogState extends State<MapSearchDialog> {
   LatLng? _myLocation;
   List<dynamic> _results = [];
   Map<String, dynamic>? _picked;
+  String? _searchError;
+  bool _searched = false;
 
   @override
   void initState() {
     super.initState();
     _venueType = widget.initialVenueType;
-    _runSearch(moveMap: false);
+    _queryCtrl.text = widget.initialQuery;
+    if (!widget.explicitSearch) _runSearch(moveMap: false);
   }
 
   @override
@@ -73,9 +82,8 @@ class _MapSearchDialogState extends State<MapSearchDialog> {
       if (perm == LocationPermission.denied ||
           perm == LocationPermission.deniedForever) {
         if (mounted) {
-          ScaffoldMessenger.of(
-            context,
-          ).showSnackBar(const SnackBar(content: Text('브라우저 위치 권한을 허용해 주세요.')));
+          ScaffoldMessenger.of(context)
+              .showSnackBar(const SnackBar(content: Text('위치 권한을 허용해 주세요.')));
         }
         return null;
       }
@@ -98,45 +106,73 @@ class _MapSearchDialogState extends State<MapSearchDialog> {
     final badmintonOnly = _badmintonOnly;
     setState(() {
       _loading = true;
+      _searchError = null;
+      _searched = true;
       _picked = null;
       _results = [];
     });
     final raw = _queryCtrl.text.trim();
+    if (widget.explicitSearch && raw.isEmpty) {
+      setState(() {
+        _loading = false;
+        _searched = false;
+      });
+      return;
+    }
 
     String keyword;
     if (raw.isEmpty) {
       keyword = badmintonOnly ? '배드민턴' : '체육시설';
-    } else if (badmintonOnly && !raw.contains('배드민턴')) {
+    } else if (badmintonOnly &&
+        !raw.contains('배드민턴') &&
+        (!widget.explicitSearch ||
+            !RegExp(r'체육|스포츠센터|구장|학교|운동장').hasMatch(raw))) {
       keyword = '$raw 배드민턴';
     } else {
       keyword = raw;
     }
 
     List<dynamic> fetched = [];
-    if (raw.isEmpty) {
-      final queries = [
-        for (final region in ['서울', '경기', '인천', '대전', '대구', '부산', '광주'])
-          '$region $keyword',
-      ];
-      final responses = await Future.wait(
-        queries.map((q) => MatchApi.searchPlaces(q, venueType: venueType)),
-      );
-      final seen = <String>{};
-      for (final list in responses) {
-        for (final item in list) {
-          final id = "${item['place_name']}|${item['x']}|${item['y']}";
-          if (seen.add(id)) fetched.add(item);
+    Future<List<dynamic>> search(String q) =>
+        widget.search?.call(q, venueType) ??
+        MatchApi.searchPlaces(q, venueType: venueType);
+    try {
+      if (raw.isEmpty) {
+        final queries = [
+          for (final region in ['서울', '경기', '인천', '대전', '대구', '부산', '광주'])
+            '$region $keyword',
+        ];
+        final responses = await Future.wait(queries.map(search));
+        final seen = <String>{};
+        for (final list in responses) {
+          for (final item in list) {
+            final id = "${item['place_name']}|${item['x']}|${item['y']}";
+            if (seen.add(id)) fetched.add(item);
+          }
         }
+      } else {
+        fetched = await search(keyword);
       }
-    } else {
-      fetched = await MatchApi.searchPlaces(keyword, venueType: venueType);
+    } catch (_) {
+      if (!mounted || request != _request) return;
+      setState(() {
+        _loading = false;
+        _searchError = '장소 검색에 실패했습니다. 다시 시도하거나 직접 입력해 주세요.';
+      });
+      return;
     }
     final candidates = badmintonOnly ? _filterBadmintonOnly(fetched) : fetched;
     final filtered = candidates.where((p) {
       final lat = double.tryParse(p['y']?.toString() ?? '');
       final lng = double.tryParse(p['x']?.toString() ?? '');
-      return lat != null && lng != null && lat.isFinite && lng.isFinite &&
-          lat >= 33 && lat <= 39 && lng >= 124 && lng <= 132;
+      return lat != null &&
+          lng != null &&
+          lat.isFinite &&
+          lng.isFinite &&
+          lat >= 33 &&
+          lat <= 39 &&
+          lng >= 124 &&
+          lng <= 132;
     }).toList();
 
     if (!mounted || request != _request) return;
@@ -154,6 +190,26 @@ class _MapSearchDialogState extends State<MapSearchDialog> {
         _mapController.move(LatLng(lat, lng), raw.isEmpty ? 7.0 : 13.0);
       }
     }
+  }
+
+  void _selectPlace(dynamic p) {
+    final lat = double.tryParse('${p['y']}');
+    final lng = double.tryParse('${p['x']}');
+    if (lat == null || lng == null) return;
+    final road = (p['road_address_name'] ?? '').toString();
+    setState(() {
+      _picked = {
+        'name': (p['place_name'] ?? '').toString(),
+        'address': road.isNotEmpty
+            ? road
+            : (p['address_name'] ?? '').toString(),
+        'placeId': p['id'] ?? '',
+        'venueType': p['venue_type'] ?? '체육관',
+        'lat': lat,
+        'lng': lng,
+      };
+    });
+    _mapController.move(LatLng(lat, lng), 15);
   }
 
   @override
@@ -294,32 +350,16 @@ class _MapSearchDialogState extends State<MapSearchDialog> {
                                 );
                                 if (lat == null || lng == null) return null;
                                 final name = (p['place_name'] ?? '').toString();
-                                final addr =
-                                    (p['road_address_name'] != null &&
-                                        p['road_address_name']
-                                            .toString()
-                                            .isNotEmpty)
-                                    ? p['road_address_name']
-                                    : (p['address_name'] ?? '');
-                                final isSelected = _picked?['lat'] == lat && _picked?['lng'] == lng;
+                                final isSelected =
+                                    _picked?['lat'] == lat &&
+                                    _picked?['lng'] == lng;
 
                                 return Marker(
                                   point: LatLng(lat, lng),
                                   width: 40,
                                   height: 40,
                                   child: GestureDetector(
-                                    onTap: () {
-                                      setState(() {
-                                        _picked = {
-                                          'name': name,
-                                          'address': addr,
-                                          'venueType': p['venue_type'] ?? '체육관',
-                                          'lat': lat,
-                                          'lng': lng,
-                                        };
-                                      });
-                                      _mapController.move(LatLng(lat, lng), 15);
-                                    },
+                                    onTap: () => _selectPlace(p),
                                     child: Tooltip(
                                       message: name,
                                       child: Icon(
@@ -342,7 +382,10 @@ class _MapSearchDialogState extends State<MapSearchDialog> {
                         bottom: 4,
                         child: ColoredBox(
                           color: Colors.white70,
-                          child: Text('© OpenStreetMap contributors', style: TextStyle(fontSize: 10)),
+                          child: Text(
+                            '© OpenStreetMap contributors',
+                            style: TextStyle(fontSize: 10),
+                          ),
                         ),
                       ),
                       Positioned(
@@ -368,8 +411,38 @@ class _MapSearchDialogState extends State<MapSearchDialog> {
                 ),
               ),
               const SizedBox(height: 10),
-              if (!_loading && _results.isEmpty)
-                const Text('검색된 시설이 없습니다. 검색어 또는 서버 API 연결을 확인해 주세요.'),
+              if (_searchError != null)
+                Text(
+                  _searchError!,
+                  style: TextStyle(color: Theme.of(context).colorScheme.error),
+                )
+              else if (!_loading && _results.isEmpty && _searched)
+                Text(
+                  widget.explicitSearch
+                      ? '검색된 시설이 없습니다. 다른 검색어 또는 시설 필터를 사용해 주세요.'
+                      : '검색된 시설이 없습니다. 검색어 또는 서버 API 연결을 확인해 주세요.',
+                )
+              else if (widget.explicitSearch && !_searched)
+                const Text('지역 또는 구장명을 입력한 뒤 검색해 주세요.'),
+              if (widget.explicitSearch && _results.isNotEmpty)
+                DropdownButton<int>(
+                  isExpanded: true,
+                  hint: const Text('검색된 구장 목록에서 선택'),
+                  items: [
+                    for (final (index, place) in _results.indexed)
+                      DropdownMenuItem(
+                        value: index,
+                        child: Text(
+                          '${place['place_name']} · ${place['address_name']}',
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                        ),
+                      ),
+                  ],
+                  onChanged: (index) {
+                    if (index != null) _selectPlace(_results[index]);
+                  },
+                ),
               if (_picked != null)
                 Card(
                   color: const Color(0x55d5f347),
@@ -393,8 +466,8 @@ class _MapSearchDialogState extends State<MapSearchDialog> {
                 onPressed: widget.preview
                     ? () => Navigator.pop(context)
                     : _picked == null
-                        ? null
-                        : () => Navigator.pop(context, _picked),
+                    ? null
+                    : () => Navigator.pop(context, _picked),
                 child: Text(widget.preview ? '닫기' : '선택한 배드민턴장으로 결정'),
               ),
             ],
@@ -404,4 +477,3 @@ class _MapSearchDialogState extends State<MapSearchDialog> {
     );
   }
 }
-

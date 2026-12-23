@@ -5,6 +5,7 @@ import '../services/club_api.dart';
 import '../services/club_board_api.dart';
 import '../services/club_community_api.dart';
 import '../services/group_client.dart';
+import '../services/group_venue.dart';
 import '../services/proximity/club_proximity_api.dart';
 import '../services/recruitment_api.dart';
 import 'club_board_screen.dart';
@@ -16,6 +17,7 @@ import 'club_profile.dart';
 import 'club_proximity_screen.dart';
 import 'club_proximity_widgets.dart';
 import 'group_widgets.dart';
+import 'group_venue_field.dart';
 import 'recruitment_activity.dart';
 import 'recruitment_form.dart';
 
@@ -151,6 +153,10 @@ class _ClubCommunityPanelState extends State<ClubCommunityPanel> {
         builder: (_) => ClubEditor(
           entry: entry,
           club: club,
+          venueSearch: GroupVenueSearch(
+            client: widget.api.transport.client,
+            baseUrl: widget.api.transport.baseUrl,
+          ),
           save: (values) async {
             if (entry == ClubEntry.club) {
               await ClubApi(widget.api.transport)
@@ -554,6 +560,7 @@ class _ClubCommunityPanelState extends State<ClubCommunityPanel> {
           children: [
             Text(event.title, style: Theme.of(context).textTheme.titleMedium),
             Text(summary),
+            if (event.venueInfo case final venue?) GroupVenueLink(venue: venue),
             if (event.participants.isNotEmpty)
               Text('참가자 ${event.participants.join(', ')}'),
             if (event.guest) const Text('게스트로 참가 확정'),

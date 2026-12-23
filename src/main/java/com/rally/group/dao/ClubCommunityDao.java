@@ -1,6 +1,7 @@
 package com.rally.group.dao;
 
 import com.rally.group.dto.ClubCommunity.*;
+import com.rally.group.dto.VenueInfo;
 import com.rally.group.security.GroupActor;
 import java.sql.PreparedStatement;
 import java.sql.Statement;
@@ -17,7 +18,7 @@ import org.springframework.stereotype.Repository;
 
 @Repository
 public class ClubCommunityDao {
-    private static final String EVENTS = "SELECT e.id, e.club_id, e.title, e.starts_at_utc, e.venue, "
+    private static final String EVENTS = "SELECT e.id, e.club_id, e.title, e.starts_at_utc, e.venue, e.venue_info, "
             + "c.name AS club_name, COALESCE(r.event_type, 'REGULAR') AS event_type, "
             + "COALESCE(r.deadline_utc, e.starts_at_utc) AS deadline, r.capacity, COALESCE(r.fee, 0) AS fee, "
             + "COALESCE(r.cancelled, FALSE) AS cancelled, g.recruitment_id AS guest_post, "
@@ -120,16 +121,17 @@ public class ClubCommunityDao {
     }
 
     public void addEvent(long clubId, String title, LocalDateTime startsAt, String venue, EventType type,
-            LocalDateTime deadline, int capacity, int fee) {
+            LocalDateTime deadline, int capacity, int fee, VenueInfo venueInfo) {
         GeneratedKeyHolder keys = new GeneratedKeyHolder();
         jdbc.update(connection -> {
             PreparedStatement statement = connection.prepareStatement(
-                    "INSERT INTO group_club_event (club_id, title, starts_at_utc, venue) VALUES (?, ?, ?, ?)",
+                    "INSERT INTO group_club_event (club_id, title, starts_at_utc, venue, venue_info) VALUES (?, ?, ?, ?, ?)",
                     Statement.RETURN_GENERATED_KEYS);
             statement.setLong(1, clubId);
             statement.setString(2, title);
             statement.setObject(3, startsAt);
             statement.setString(4, venue);
+            statement.setString(5, VenueInfoStorage.write(venueInfo));
             return statement;
         }, keys);
         jdbc.update("INSERT INTO group_club_event_rules (event_id, event_type, deadline_utc, capacity, fee) VALUES (?, ?, ?, ?, ?)",
@@ -170,13 +172,15 @@ public class ClubCommunityDao {
     private RowMapper<Event> eventMapper(boolean roster) {
         return (row, index) -> {
             long id = row.getLong("id");
-            return new Event(id, row.getString("title"),
+            Event event = new Event(id, row.getString("title"),
                     row.getObject("starts_at_utc", LocalDateTime.class).toInstant(ZoneOffset.UTC).toString(),
                     row.getObject("deadline", LocalDateTime.class).toInstant(ZoneOffset.UTC).toString(),
                     row.getString("venue"), EventType.valueOf(row.getString("event_type")),
                     row.getObject("capacity", Integer.class), row.getInt("attendees"), row.getInt("fee"),
                     row.getBoolean("attending"), row.getBoolean("guest"), row.getBoolean("cancelled"),
                     row.getObject("guest_post", Long.class), roster ? roster(id) : List.of());
+            event.venueInfo = VenueInfoStorage.read(row.getString("venue_info"));
+            return event;
         };
     }
 

@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart';
 import '../services/club_api.dart';
 import '../services/recruitment_api.dart';
 import 'group_widgets.dart';
+import 'group_venue_field.dart';
 
 class ClubProfileCard extends StatelessWidget {
   const ClubProfileCard({super.key, required this.club, this.compact = false});
@@ -20,6 +21,8 @@ class ClubProfileCard extends StatelessWidget {
           Text(club.name, style: Theme.of(context).textTheme.headlineSmall),
           const SizedBox(height: 6),
           Text('${club.region} · ${club.venue}'),
+          if (club.venueInfo case final venue? when !compact)
+            GroupVenueLink(venue: venue),
           Text('${club.schedule} · 회원 ${club.memberCount}명'),
           if (!compact) ...[
             if (club.monthlyFee case final fee?) Text('월 회비 ${groupFee(fee)}'),

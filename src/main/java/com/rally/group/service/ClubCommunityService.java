@@ -13,6 +13,8 @@ import java.time.LocalDateTime;
 import java.time.ZoneOffset;
 import java.time.temporal.ChronoUnit;
 import java.util.List;
+import java.util.Objects;
+import com.rally.group.dto.VenueInfo;
 import java.util.Set;
 import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.stereotype.Service;
@@ -51,6 +53,7 @@ public class ClubCommunityService {
         input.name = text(input.name, "동호회 이름", 120, true);
         input.region = text(input.region, "활동 지역", 120, true);
         input.venue = text(input.venue, "주 이용 구장", 120, true);
+        input.venueInfo = venue(input.venueInfo, input.venue);
         input.schedule = text(input.schedule, "정기 모임 안내", 120, true);
         input.description = text(input.description, "소개", 1000, false);
         input.joinTerms = text(input.joinTerms, "가입 조건", 500, false);
@@ -67,6 +70,10 @@ public class ClubCommunityService {
             } else {
                 lockClub(id);
                 requireOwner(id, actor);
+                if (!input.venueInfoProvided && input.venueInfo == null) {
+                    ClubDto old = clubs.find(id, actor).orElseThrow();
+                    if (old.venue.equals(input.venue)) input.venueInfo = old.venueInfo;
+                }
                 clubs.update(id, input);
                 clubId = id;
             }
@@ -150,6 +157,7 @@ public class ClubCommunityService {
             if (deadline.isAfter(startsAt)) throw invalid("신청 마감은 모임 시작 이전이어야 합니다.");
             String title = text(input.title, "일정 제목", 120, true);
             String venue = text(input.venue, "장소", 120, true);
+            VenueInfo venueInfo = venue(input.venueInfo, venue);
             EventType type = input.type == null ? EventType.REGULAR : input.type;
             if (type == EventType.EXCHANGE) throw invalid("교류전 일정 유형은 더 이상 등록할 수 없습니다.");
             int capacity = number(input.capacity == null ? 999 : input.capacity, 1, 999, "참가 정원");
@@ -166,12 +174,13 @@ public class ClubCommunityService {
                 if (existing.isPresent()) {
                     Event event = existing.get();
                     if (event.type != type || !cutoff.equals(Instant.parse(event.deadline))
-                            || !Integer.valueOf(capacity).equals(event.capacity) || event.fee != fee) {
+                            || !Integer.valueOf(capacity).equals(event.capacity) || event.fee != fee
+                            || !Objects.equals(venueInfo, event.venueInfo)) {
                         throw conflict("같은 제목과 장소로 시작 시간이 겹치는 일정이 있습니다.");
                     }
                     continue;
                 }
-                community.addEvent(id, title, utc(occurrence), venue, type, utc(cutoff), capacity, fee);
+                community.addEvent(id, title, utc(occurrence), venue, type, utc(cutoff), capacity, fee, venueInfo);
                 created++;
             }
             if (created > 0) alerts.notifyOthers(community.memberActors(id), actor, "EVENT",

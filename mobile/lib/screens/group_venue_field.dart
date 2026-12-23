@@ -1,0 +1,110 @@
+import 'package:material_ui/material_ui.dart';
+import 'package:url_launcher/url_launcher.dart';
+
+import '../services/group_venue.dart';
+import '../widgets/map_search_dialog.dart';
+
+class GroupVenueField extends StatelessWidget {
+  const GroupVenueField({
+    super.key,
+    required this.controller,
+    required this.label,
+    required this.value,
+    required this.onChanged,
+    this.enabled = true,
+    this.search = const GroupVenueSearch(),
+  });
+
+  final TextEditingController controller;
+  final String label;
+  final GroupVenue? value;
+  final ValueChanged<GroupVenue?> onChanged;
+  final bool enabled;
+  final GroupVenueSearch search;
+
+  @override
+  Widget build(BuildContext context) => Column(
+    crossAxisAlignment: CrossAxisAlignment.stretch,
+    children: [
+      TextFormField(
+        controller: controller,
+        enabled: enabled,
+        maxLength: 120,
+        decoration: InputDecoration(labelText: label),
+        validator: (text) =>
+            (text?.trim().isEmpty ?? true) ? '장소를 입력해 주세요.' : null,
+        onChanged: (_) => onChanged(null),
+      ),
+      if (enabled)
+        OutlinedButton.icon(
+          icon: const Icon(Icons.map_outlined),
+          label: const Text('배드민턴장 검색'),
+          onPressed: () async {
+            final picked = await showDialog<Map<String, dynamic>>(
+              context: context,
+              builder: (_) => MapSearchDialog(
+                explicitSearch: true,
+                initialQuery: controller.text,
+                search: search.search,
+              ),
+            );
+            if (!context.mounted || picked == null) return;
+            final venue = GroupVenue.parse(picked);
+            if (venue == null ||
+                venue.name.length > 120 ||
+                venue.address.length > 300) {
+              ScaffoldMessenger.of(context).showSnackBar(
+                const SnackBar(
+                  content: Text('장소 정보가 불완전합니다. 직접 입력하거나 다른 장소를 선택해 주세요.'),
+                ),
+              );
+              return;
+            }
+            controller.text = venue.name;
+            onChanged(venue);
+          },
+        ),
+      if (value case final venue?) ...[
+        Text(venue.address, style: Theme.of(context).textTheme.bodySmall),
+        if (enabled)
+          TextButton(
+            onPressed: () => onChanged(null),
+            child: const Text('지도 연결 해제 (직접 입력)'),
+          ),
+      ],
+    ],
+  );
+}
+
+class GroupVenueLink extends StatelessWidget {
+  const GroupVenueLink({super.key, required this.venue});
+  final GroupVenue venue;
+
+  @override
+  Widget build(BuildContext context) => Wrap(
+    crossAxisAlignment: WrapCrossAlignment.center,
+    children: [
+      Text(venue.address),
+      TextButton.icon(
+        icon: const Icon(Icons.map_outlined),
+        label: const Text('지도 보기'),
+        onPressed: () async {
+          final url = Uri.parse(
+            'https://map.kakao.com/link/map/${Uri.encodeComponent(venue.name)},${venue.latitude},${venue.longitude}',
+          );
+          try {
+            if (await launchUrl(url, mode: LaunchMode.externalApplication)) {
+              return;
+            }
+          } catch (_) {
+            // Keep the saved address available even if no external app opens.
+          }
+          if (context.mounted) {
+            ScaffoldMessenger.of(context)
+                .showSnackBar(const SnackBar(content: Text('지도를 열지 못했습니다.')));
+          }
+        },
+      ),
+    ],
+  );
+}

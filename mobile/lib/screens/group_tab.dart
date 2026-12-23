@@ -8,6 +8,7 @@ import 'club_proximity_widgets.dart';
 import 'group_partner_screen.dart';
 import 'group_personal_screen.dart';
 import 'group_widgets.dart';
+import 'group_nearby_filter.dart';
 import 'recruitment_activity.dart';
 import 'recruitment_form.dart';
 
@@ -127,6 +128,7 @@ class _RecruitmentListState extends State<_RecruitmentList> {
   DateTime? _date;
   int? _maxFee;
   String _query = '';
+  NearbyVenueFilter? _nearby;
 
   Future<bool> _checkPermission() async {
     try {
@@ -210,6 +212,10 @@ class _RecruitmentListState extends State<_RecruitmentList> {
           ),
         ],
       ),
+      NearbyVenueControl(
+        value: _nearby,
+        onChanged: (value) => setState(() => _nearby = value),
+      ),
       ExpansionTile(
         tilePadding: EdgeInsets.zero,
         title: const Text('일정 및 참가비 필터'),
@@ -243,6 +249,7 @@ class _RecruitmentListState extends State<_RecruitmentList> {
         future: _posts,
         retry: _reload,
         builder: (posts) {
+          final nearby = _nearby;
           final filtered = posts
               .where(
                 (post) =>
@@ -251,11 +258,19 @@ class _RecruitmentListState extends State<_RecruitmentList> {
                     (_date == null ||
                         DateUtils.isSameDay(_date, post.startsAt)) &&
                     (_maxFee == null || post.fee <= _maxFee!) &&
-                    '${post.title} ${post.location} ${post.clubName ?? ''}'
+                    (nearby == null || nearby.includes(post.venueInfo)) &&
+                    '${post.title} ${post.location} ${post.venueInfo?.address ?? ''} ${post.clubName ?? ''}'
                         .toLowerCase()
                         .contains(_query),
               )
               .toList();
+          if (nearby != null) {
+            filtered.sort(
+              (a, b) => a.venueInfo!
+                  .distanceKm(nearby.origin)
+                  .compareTo(b.venueInfo!.distanceKm(nearby.origin)),
+            );
+          }
           if (filtered.isEmpty) {
             return GroupEmpty(
               posts.isEmpty ? '아직 등록된 모집 글이 없습니다.' : '조건에 맞는 모집 글이 없습니다.',
@@ -281,7 +296,8 @@ class _RecruitmentListState extends State<_RecruitmentList> {
                     subtitle: Text(
                       [
                         '${post.type.label} · ${post.state.label}',
-                        '${post.location} · ${groupDate(context, post.startsAt)}',
+                        '${post.location} · ${groupDate(context, post.startsAt)}'
+                            '${nearby == null ? '' : ' · ${post.venueInfo!.distanceKm(nearby.origin).toStringAsFixed(1)}km'}',
                         '${post.clubName ?? post.author ?? '작성자 미등록'} · ${post.approved}/${post.capacity}명 · ${groupFee(post.fee)}',
                         '마감 ${groupDate(context, post.deadline)}',
                       ].join('\n'),

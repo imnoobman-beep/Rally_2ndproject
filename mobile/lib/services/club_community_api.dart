@@ -1,4 +1,5 @@
 import 'group_client.dart';
+import 'group_venue.dart';
 
 enum ClubMembership {
   none('NONE', '미가입'),
@@ -130,6 +131,7 @@ class ClubEvent {
     this.guest = false,
     this.guestRecruitmentId,
     this.participants = const [],
+    this.venueInfo,
   });
 
   factory ClubEvent.fromJson(Object? data) {
@@ -160,6 +162,7 @@ class ClubEvent {
         cancelled: fields['cancelled'] == true,
         guest: fields['guest'] == true,
         guestRecruitmentId: fields['guestRecruitmentId'] as int?,
+        venueInfo: GroupVenue.parse(fields['venueInfo']),
         participants: List<String>.from(
           fields['participants'] as List? ?? const [],
         ),
@@ -175,6 +178,7 @@ class ClubEvent {
   final ClubEventType type;
   final bool attending, guest, cancelled;
   final List<String> participants;
+  final GroupVenue? venueInfo;
 }
 
 class MyClubEvent {

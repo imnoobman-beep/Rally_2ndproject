@@ -7,6 +7,7 @@ import '../services/recruitment_api.dart';
 import 'club_checkin_screen.dart';
 import 'group_favorite_button.dart';
 import 'group_widgets.dart';
+import 'group_venue_field.dart';
 import 'recruitment_form.dart';
 
 class RecruitmentActivityScreen extends StatefulWidget {
@@ -133,6 +134,7 @@ class _RecruitmentActivityScreenState extends State<RecruitmentActivityScreen> {
         if (!member) Text('활동 ${groupDate(context, post.startsAt)}'),
         Text('신청 마감 ${groupDate(context, post.deadline)}'),
         Text(post.location),
+        if (post.venueInfo case final venue?) GroupVenueLink(venue: venue),
         if ((post.clubName ?? post.author) case final author?)
           Text('작성 · $author'),
         Text(

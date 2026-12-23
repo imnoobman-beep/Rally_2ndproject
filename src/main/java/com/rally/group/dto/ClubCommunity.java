@@ -60,11 +60,13 @@ public final class ClubCommunity {
         public String title, startsAt, venue, deadline;
         public EventType type;
         public Integer capacity, fee, repeatCount, repeatEveryWeeks;
+        public VenueInfo venueInfo;
     }
 
     public static class Event {
         public final long id;
         public final String title, startsAt, deadline, venue;
+        public VenueInfo venueInfo;
         public final EventType type;
         public final Integer capacity;
         public final int attendees, fee;

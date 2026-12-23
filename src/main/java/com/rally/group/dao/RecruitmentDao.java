@@ -34,7 +34,7 @@ public class RecruitmentDao {
     private static final String LIST_ORDER = " ORDER BY p.starts_at_utc, p.id DESC";
     private static final RowMapper<RecruitmentDto> MAP = (row, index) -> {
         String author = row.getString("author");
-        return new RecruitmentDto(row.getLong("id"), row.getString("title"),
+        RecruitmentDto post = new RecruitmentDto(row.getLong("id"), row.getString("title"),
                 RecruitmentDto.Type.valueOf(row.getString("recruitment_type")),
                 row.getObject("starts_at_utc", LocalDateTime.class).toInstant(ZoneOffset.UTC).toString(),
                 row.getObject("deadline", LocalDateTime.class).toInstant(ZoneOffset.UTC).toString(),
@@ -43,6 +43,8 @@ public class RecruitmentDao {
                 row.getObject("club_id", Long.class), row.getString("club_name"), row.getObject("event_id", Long.class),
                 Lifecycle.valueOf(row.getString("lifecycle")), row.getBoolean("event_cancelled"), row.getBoolean("event_full"),
                 row.getString("game_format"), row.getString("court_status"), row.getObject("minimum_players", Integer.class));
+        post.venueInfo = VenueInfoStorage.read(row.getString("venue_info"));
+        return post;
     };
 
     private final JdbcTemplate jdbc;
@@ -102,7 +104,7 @@ public class RecruitmentDao {
         GeneratedKeyHolder keys = new GeneratedKeyHolder();
         jdbc.update(connection -> {
             PreparedStatement statement = connection.prepareStatement("INSERT INTO group_recruitment "
-                    + "(title, recruitment_type, starts_at_utc, location_name, capacity, description) VALUES (?, ?, ?, ?, ?, ?)",
+                    + "(title, recruitment_type, starts_at_utc, location_name, capacity, description, venue_info) VALUES (?, ?, ?, ?, ?, ?, ?)",
                     Statement.RETURN_GENERATED_KEYS);
             statement.setString(1, data.title);
             statement.setString(2, data.type.name());
@@ -110,6 +112,7 @@ public class RecruitmentDao {
             statement.setString(4, data.location);
             statement.setInt(5, data.capacity);
             statement.setString(6, data.description);
+            statement.setString(7, VenueInfoStorage.write(data.venueInfo));
             return statement;
         }, keys);
         long id = Objects.requireNonNull(keys.getKey()).longValue();
@@ -125,8 +128,8 @@ public class RecruitmentDao {
     }
 
     public void editDetails(long id, RecruitmentDto.CreateRequest data, LocalDateTime startsAt, LocalDateTime deadline) {
-        jdbc.update("UPDATE group_recruitment SET title = ?, description = ?, starts_at_utc = ?, location_name = ?, capacity = ? WHERE id = ?",
-                data.title, data.description, startsAt, data.location, data.capacity, id);
+        jdbc.update("UPDATE group_recruitment SET title = ?, description = ?, starts_at_utc = ?, location_name = ?, capacity = ?, venue_info = ? WHERE id = ?",
+                data.title, data.description, startsAt, data.location, data.capacity, VenueInfoStorage.write(data.venueInfo), id);
         saveRules(id, data, deadline);
     }
 

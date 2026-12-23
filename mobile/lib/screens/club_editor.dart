@@ -3,6 +3,8 @@ import 'package:material_ui/material_ui.dart';
 import '../services/club_api.dart';
 import '../services/club_community_api.dart';
 import '../services/group_client.dart';
+import '../services/group_venue.dart';
+import 'group_venue_field.dart';
 import 'group_widgets.dart';
 
 enum ClubEntry { club, notice, event }
@@ -13,10 +15,12 @@ class ClubEditor extends StatefulWidget {
     required this.entry,
     required this.save,
     this.club,
+    this.venueSearch = const GroupVenueSearch(),
   });
   final ClubEntry entry;
   final Future<void> Function(Map<String, Object?>) save;
   final Club? club;
+  final GroupVenueSearch venueSearch;
 
   @override
   State<ClubEditor> createState() => _ClubEditorState();
@@ -25,6 +29,30 @@ class ClubEditor extends StatefulWidget {
 class _ClubEditorState extends State<ClubEditor> {
   final _formKey = GlobalKey<FormState>();
   final _values = <String, Object?>{};
+  late final _venue = TextEditingController(text: widget.club?.venue);
+  late final _region = TextEditingController(text: widget.club?.region);
+  late GroupVenue? _venueInfo = widget.club?.venueInfo;
+
+  @override
+  void dispose() {
+    _venue.dispose();
+    _region.dispose();
+    super.dispose();
+  }
+
+  Widget _venueField(String label) => GroupVenueField(
+    controller: _venue,
+    label: label,
+    value: _venueInfo,
+    search: widget.venueSearch,
+    enabled: !_saving,
+    onChanged: (venue) => setState(() {
+      _venueInfo = venue;
+      if (venue != null && widget.entry == ClubEntry.club) {
+        _region.text = venue.region;
+      }
+    }),
+  );
   late int _weekdayMask = widget.club?.weekdayMask ?? 0;
   late String _period = widget.club?.activityPeriod ?? '';
   ClubEventType _eventType = ClubEventType.regular;
@@ -77,6 +105,13 @@ class _ClubEditorState extends State<ClubEditor> {
       _values.addAll({'weekdayMask': _weekdayMask, 'activityPeriod': _period});
     }
     _formKey.currentState!.save();
+    if (widget.entry != ClubEntry.notice) {
+      _values['venue'] = _venue.text.trim();
+      _values['venueInfo'] = _venueInfo?.toJson();
+      if (widget.entry == ClubEntry.club) {
+        _values['region'] = _region.text.trim();
+      }
+    }
     setState(() {
       _saving = true;
       _error = null;
@@ -154,8 +189,15 @@ class _ClubEditorState extends State<ClubEditor> {
             children: [
               if (widget.entry == ClubEntry.club) ...[
                 _field('name', '동호회 이름', initial: club?.name),
-                _field('region', '활동 지역', initial: club?.region),
-                _field('venue', '주 이용 구장', initial: club?.venue),
+                _venueField('주 이용 구장'),
+                TextFormField(
+                  controller: _region,
+                  enabled: !_saving,
+                  maxLength: 120,
+                  decoration: const InputDecoration(labelText: '활동 지역'),
+                  validator: (text) =>
+                      (text?.trim().isEmpty ?? true) ? '활동 지역을 입력해 주세요.' : null,
+                ),
                 _field('schedule', '정기 모임 안내', initial: club?.schedule),
                 const Text('활동 요일'),
                 Wrap(
@@ -223,7 +265,7 @@ class _ClubEditorState extends State<ClubEditor> {
                       ? null
                       : (value) => setState(() => _eventType = value!),
                 ),
-                _field('venue', '장소', initial: club?.venue),
+                _venueField('장소'),
                 OutlinedButton.icon(
                   onPressed: _saving ? null : () => _pickDate(deadline: false),
                   icon: const Icon(Icons.event),

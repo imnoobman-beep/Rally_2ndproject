@@ -166,10 +166,12 @@ class DiscoveryClubCard extends StatelessWidget {
     super.key,
     required this.club,
     required this.onOpen,
+    this.distanceKm,
   });
 
   final Club club;
   final VoidCallback onOpen;
+  final double? distanceKm;
 
   @override
   Widget build(BuildContext context) {
@@ -224,7 +226,9 @@ class DiscoveryClubCard extends StatelessWidget {
                           ),
                           const SizedBox(height: 3),
                           Text(
-                            '${club.region} · ${club.venue}',
+                            distanceKm == null
+                                ? '${club.region} · ${club.venue}'
+                                : '${distanceKm!.toStringAsFixed(1)}km · ${club.venue}',
                             maxLines: 1,
                             overflow: TextOverflow.ellipsis,
                             style: theme.textTheme.bodySmall?.copyWith(

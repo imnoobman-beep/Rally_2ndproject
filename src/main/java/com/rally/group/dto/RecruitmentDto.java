@@ -14,6 +14,7 @@ public final class RecruitmentDto {
     public final Integer minimum;
     public final int capacity, approved, fee;
     public final Long clubId, eventId;
+    public VenueInfo venueInfo;
     public final Lifecycle lifecycle;
     public final State state;
 
@@ -61,5 +62,9 @@ public final class RecruitmentDto {
         public Type type;
         public Integer capacity, fee, minimum;
         public Long clubId, eventId;
+        public VenueInfo venueInfo;
+        @com.fasterxml.jackson.annotation.JsonIgnore public boolean venueInfoProvided;
+        @com.fasterxml.jackson.annotation.JsonSetter("venueInfo")
+        public void setVenueInfo(VenueInfo value) { venueInfo = value; venueInfoProvided = true; }
     }
 }
