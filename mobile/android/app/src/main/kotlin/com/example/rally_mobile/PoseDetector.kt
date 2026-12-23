@@ -72,11 +72,14 @@ class PoseDetector(private val context: Context, val accelerated: Boolean = fals
         val source = readFrame(path, ms, mode)
         readNanos += System.nanoTime() - startedRead
         val video = reader
+        // Drain before the decoder starts reading ahead.
+        val flight = if (mode == "sample") video?.takeShuttle() else null
         if (parallel && video != null && mode == "sample" && nextMs != null && nextMs > ms) {
             pendingMs = nextMs
             pending = decoder.submit<Bitmap> { video.read(nextMs) }
         }
-        return process(source, mode)
+        val result = process(source, mode)
+        return if (flight == null) result else result + ("shuttle" to flight)
     }
 
     private fun readFrame(path: String, ms: Long, mode: String): Bitmap {
@@ -155,7 +158,7 @@ class PoseDetector(private val context: Context, val accelerated: Boolean = fals
         if (mode == "sample") {
             bitmap.recycle()
             return mapOf("feet" to boxes.map {
-                listOf((it.x - dx).toDouble() / (size - 2*dx), (it.y - dy).toDouble() / (size - 2*dy))
+                listOf((it.x - dx).toDouble() / (size - 2*dx), (it.y - dy).toDouble() / (size - 2*dy)) + it.joints + listOf(dx.toDouble(), dy.toDouble(), size.toDouble())
             })
         }
         val pen = Paint(Paint.ANTI_ALIAS_FLAG).apply {
@@ -174,7 +177,7 @@ class PoseDetector(private val context: Context, val accelerated: Boolean = fals
     }
 
     // YOLO11 pose output: center x/y, width, height, confidence, 17 keypoints.
-    private data class Person(val box: RectF, val x: Float, val y: Float)
+    private data class Person(val box: RectF, val x: Float, val y: Float, val joints: List<Double>)
 
     private fun selectPeople(rows: Array<FloatArray>): List<Person> {
         val kept = mutableListOf<Person>()
@@ -197,7 +200,12 @@ class PoseDetector(private val context: Context, val accelerated: Boolean = fals
                 val ankles = rows[52][i] >= 0.4f && rows[55][i] >= 0.4f
                 val footX = if (ankles) (rows[50][i] + rows[53][i]) / 2 else x
                 val footY = if (ankles) maxOf(rows[51][i], rows[54][i]) else box.bottom
-                kept.add(Person(box, footX, footY))
+                // Preserve isotropic input pixels for 2D angles. COCO shoulders, hips, knees, ankles.
+                val joints = listOf(5,6,11,12,13,14,15,16,7,8,9,10).flatMap { joint ->
+                    val k = 5 + 3 * joint
+                    List(3) { rows[k + it][i].toDouble() }
+                }
+                kept.add(Person(box, footX, footY, joints))
             }
         }
         return kept

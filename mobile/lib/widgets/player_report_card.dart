@@ -1,3 +1,5 @@
+import '../services/motion_details.dart';
+import '../services/posture.dart';
 import 'coach_panel.dart';
 import '../services/movement_coach.dart';
 
@@ -28,9 +30,75 @@ class _PlayerReportCardState extends State<PlayerReportCard> {
   late final coaches = [
     for (final r in reports) MovementCoach(widget.tracker, r),
   ];
-  late int selected = reports
-      .indexWhere((r) => r.observed > 0)
-      .clamp(0, reports.length - 1);
+  bool choosing = false;
+  Future<void> choose(int? id) async {
+    final t = widget.tracker;
+    if (choosing) return;
+    setState(() => choosing = true);
+    try {
+      await t.choosePlayer(id);
+      if (mounted && id != null) setState(() => selected = id - 1);
+    } catch (_) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('본인 정보를 저장하지 못했어요. 다시 시도해 주세요.')),
+        );
+      }
+    } finally {
+      if (mounted) setState(() => choosing = false);
+    }
+  }
+
+  Widget picker(CourtTracker t) {
+    final me = t.myPlayer;
+    if (t.perSide == 1) {
+      return me == null ? const SizedBox.shrink() : Text('P$me · 나 (단식 자동 지정)');
+    }
+    final ids = [
+      for (final r in reports)
+        if (!r.far && r.observed > 0) r.id,
+    ];
+    if (ids.isEmpty) return const SizedBox.shrink();
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(
+          me == null ? '어느 선수가 본인인가요?' : '내 선수 · P$me',
+          style: Theme.of(context).textTheme.titleMedium,
+        ),
+        Text(
+          t.persistPlayer == null
+              ? '본인을 지정한 뒤 영상 기록을 저장해 주세요.'
+              : me == null
+              ? '코트 지도에서 번호를 확인하고 선택하면 마이페이지에 기록이 쌓여요.'
+              : '마이페이지의 내 영상 기록에 저장했어요.',
+        ),
+        Wrap(
+          spacing: 8,
+          children: [
+            for (final id in ids)
+              OutlinedButton.icon(
+                icon: Icon(
+                  me == id ? Icons.check_circle : Icons.person_outline,
+                ),
+                label: Text(me == id ? 'P$id · 지정됨' : 'P$id 나로 지정'),
+                onPressed: choosing || me == id ? null : () => choose(id),
+              ),
+            if (me != null)
+              TextButton(
+                onPressed: choosing ? null : () => choose(null),
+                child: const Text('본인 지정 해제'),
+              ),
+          ],
+        ),
+        const Divider(height: 24),
+      ],
+    );
+  }
+
+  late int selected = widget.tracker.myPlayer != null
+      ? widget.tracker.myPlayer! - 1
+      : reports.indexWhere((r) => r.observed > 0).clamp(0, reports.length - 1);
   @override
   Widget build(BuildContext context) {
     final r = reports[selected];
@@ -42,13 +110,16 @@ class _PlayerReportCardState extends State<PlayerReportCard> {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
+            picker(widget.tracker),
             Text('선수별 분석', style: style.titleLarge),
             Wrap(
               spacing: 8,
               children: [
                 for (final item in reports)
                   ChoiceChip(
-                    label: Text('P${item.id}'),
+                    label: Text(
+                      'P${item.id}${item.id == widget.tracker.myPlayer ? ' · 나' : ''}',
+                    ),
                     selected: item == r,
                     onSelected: (_) => setState(() => selected = item.id - 1),
                   ),
@@ -61,6 +132,11 @@ class _PlayerReportCardState extends State<PlayerReportCard> {
             if (r.observed == 0)
               const Text('이 선수의 코트 안 위치가 기록되지 않았어요.')
             else ...[
+              if (widget.tracker.overheadSwing.counts[r.id]
+                  case final count?) ...[
+                Text('스매시형 스윙 후보 · ${count}회'),
+                const Text('관절 움직임에서 찾은 실험 지표예요. 클리어와 헛스윙도 포함될 수 있어요.'),
+              ],
               Text(
                 r.segments == 0
                     ? '연속 감지 기록이 없어 거리를 계산할 수 없어요.'
@@ -105,21 +181,73 @@ class _PlayerReportCardState extends State<PlayerReportCard> {
                 ),
               const Divider(height: 28),
               Text('움직임 분석', style: style.titleMedium),
-              Text('전위 ↔ 후위 전환  ${coach.switches}회'),
-              Text(
-                coach.returns == 0
-                    ? '중앙 복귀  ·  완료된 왕복 없음'
-                    : '중앙 복귀 중앙값  ${coach.medianSeconds!.toStringAsFixed(2)}초 · ${coach.returns}회',
-              ),
-              if (r.doubles) ...[
-                if (coach.pairReliable) ...[
-                  Text('파트너 평균 간격  ${coach.spacing!.toStringAsFixed(2)} m'),
+              ExpansionTile(
+                title: const Text('전후 이동과 복식 간격 수치'),
+                children: [
+                  Text('전위 ↔ 후위 전환  ${coach.switches}회'),
                   Text(
-                    '1.5m 미만 근접 비율  ${coach.closePercent}% · 동시 감지 ${(coach.paired * stepMs / 1000).toStringAsFixed(1)}초',
+                    coach.returns == 0
+                        ? '중앙 복귀  ·  완료된 왕복 없음'
+                        : '중앙 복귀 중앙값  ${coach.medianSeconds!.toStringAsFixed(2)}초 · ${coach.returns}회',
                   ),
-                ] else
-                  const Text('두 선수의 연속 위치를 충분히 확인할 수 없어 간격 분석을 보류했어요.'),
-              ],
+                  if (r.doubles) ...[
+                    if (coach.pairReliable) ...[
+                      Text('파트너 평균 간격  ${coach.spacing!.toStringAsFixed(2)} m'),
+                      Text(
+                        '1.5m 미만 근접 비율  ${coach.closePercent}% · 동시 감지 ${(coach.paired * stepMs / 1000).toStringAsFixed(1)}초',
+                      ),
+                    ] else
+                      const Text('두 선수의 연속 위치를 충분히 확인할 수 없어 간격 분석을 보류했어요.'),
+                  ],
+                ],
+              ),
+              ExpansionTile(
+                title: const Text('선수 자세 분석'),
+                children: [
+                  if (coach.posture.isEmpty)
+                    const Text(Posture.missing)
+                  else ...[
+                    for (final line in coach.postureSummary.values)
+                      ListTile(title: Text(line)),
+                    Text(Posture.caveat, style: style.bodySmall),
+                    ExpansionTile(
+                      title: const Text('측정값과 계산 기준 보기'),
+                      children: [
+                        for (final e in coach.posture.entries)
+                          ListTile(title: Text(e.key), subtitle: Text(e.value)),
+                        Text(Posture.notes, style: style.bodySmall),
+                      ],
+                    ),
+                  ],
+                ],
+              ),
+              if (coach.details.metrics.isNotEmpty)
+                ExpansionTile(
+                  key: ValueKey(r.id),
+                  tilePadding: EdgeInsets.zero,
+                  title: const Text('이동 상세 분석'),
+                  subtitle: const Text('속도와 이동 방향, 코트에서 다녀온 구역의 측정값 보기'),
+                  expandedCrossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    for (final item in coach.details.metrics.entries)
+                      Padding(
+                        padding: const EdgeInsets.symmetric(vertical: 6),
+                        child: Wrap(
+                          alignment: WrapAlignment.spaceBetween,
+                          spacing: 12,
+                          runSpacing: 3,
+                          children: [
+                            Text(item.key),
+                            Text(item.value, style: style.titleSmall),
+                          ],
+                        ),
+                      ),
+                    if (!coach.details.metrics.containsKey('초반 → 후반 평균 속도'))
+                      const Text('처음과 마지막 구간의 감지 시간이 충분할 때 활동량을 비교해요.'),
+                    const SizedBox(height: 8),
+                    Text(MotionDetails.notes, style: style.bodySmall),
+                  ],
+                ),
               ExpansionTile(
                 title: const Text('계산 기준'),
                 children: [
@@ -137,7 +265,7 @@ class _PlayerReportCardState extends State<PlayerReportCard> {
                 style: style.titleMedium,
               ),
               const SizedBox(height: 6),
-              Text(coach.cue),
+              Text(coach.summary),
               CoachPanel(
                 scope: widget.scope,
                 session: widget.tracker,

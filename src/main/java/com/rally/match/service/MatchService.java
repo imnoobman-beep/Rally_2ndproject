@@ -47,11 +47,11 @@ public class MatchService {
         return list;
     }
 
-    public void createMatch(MatchDto dto) {
+    public long createMatch(MatchDto dto) {
         if (dto.getVenueType() == null || dto.getVenueType().isEmpty()) {
             dto.setVenueType(classifyVenueType(dto.getLocationName(), ""));
         }
-        matchDao.insert(dto);
+        return matchDao.insert(dto);
     }
 
     public void completeMatch(Long id, int myScore, int opponentScore) {

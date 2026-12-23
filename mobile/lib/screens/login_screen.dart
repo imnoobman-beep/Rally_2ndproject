@@ -5,6 +5,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../services/auth_service.dart';
 import 'join_screen.dart';
+import 'admin_member_screen.dart';
 
 class LoginScreen extends StatefulWidget {
   final WidgetBuilder homeBuilder;
@@ -26,10 +27,13 @@ class _LoginScreenState extends State<LoginScreen> {
   bool _loading = false;
 
   void _goHome() {
-    Navigator.pushReplacement(
-      context,
-      MaterialPageRoute(builder: widget.homeBuilder),
-    );
+    // Existing normal home route is preserved. Only an admin gets the
+    // additional admin page above it, so Back returns to the original home.
+    final navigator = Navigator.of(context);
+    navigator.pushReplacement(MaterialPageRoute(builder: widget.homeBuilder));
+    if (AuthService.isAdmin) {
+      navigator.push(MaterialPageRoute(builder: (_) => const AdminMemberScreen()));
+    }
   }
 
   Future<void> _loginWithPassword() async {
@@ -56,7 +60,24 @@ class _LoginScreenState extends State<LoginScreen> {
   }
 
   void _startSocial(String provider) {
-    if (!startSocialLogin(provider, _handleSocialCallback)) {
+    if (!startSocialLogin(
+      provider,
+      _handleSocialCallback,
+      onNativeStart: () {
+        if (mounted) setState(() => _loading = true);
+      },
+      onNativeResult: (res) {
+        if (!mounted) return;
+        setState(() => _loading = false);
+        if (res['success'] == true) {
+          _goHome();
+        } else {
+          ScaffoldMessenger.of(context).showSnackBar(
+            SnackBar(content: Text(res['message'] ?? '소셜 로그인 실패')),
+          );
+        }
+      },
+    )) {
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(content: Text('앱에서는 아이디와 비밀번호로 로그인해 주세요.')),
       );

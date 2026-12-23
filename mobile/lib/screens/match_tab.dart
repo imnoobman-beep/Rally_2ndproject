@@ -4,6 +4,8 @@ import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../services/match_api.dart';
+import '../services/rally_calendar.dart';
+import '../widgets/calendar_prompt.dart';
 import '../widgets/shuttle_icon.dart';
 import 'shuttle_draw.dart';
 import '../widgets/map_search_dialog.dart';
@@ -17,6 +19,7 @@ class MatchTab extends StatefulWidget {
   final Color limeColor;
   final Color sandColor;
   final String? currentUserId;
+  final RallyCalendar? calendar;
 
   const MatchTab({
     super.key,
@@ -25,6 +28,7 @@ class MatchTab extends StatefulWidget {
     this.limeColor = const Color(0xffd5f347),
     this.sandColor = const Color(0xfff1ead7),
     this.currentUserId,
+    this.calendar,
   });
 
   @override
@@ -35,6 +39,7 @@ class _MatchTabState extends State<MatchTab> {
   List<dynamic> _matches = [];
   List<dynamic> _reviews = [];
   bool _loading = false;
+  final Set<int> _changingParticipation = {};
 
   int _categoryTab = 0; // 0: 경기등록, 1: 경기참가, 2: 배드민턴장 리뷰
   String _venueFilter = '전체'; // 전체, 체육관, 학교, 운동장
@@ -59,13 +64,12 @@ class _MatchTabState extends State<MatchTab> {
   }
 
   void _loginNotice() {
-    ScaffoldMessenger.of(context).showSnackBar(
-      const SnackBar(content: Text('로그인 후 이용할 수 있어요.')),
-    );
+    ScaffoldMessenger.of(context)
+        .showSnackBar(const SnackBar(content: Text('로그인 후 이용할 수 있어요.')));
   }
 
   Future<void> loadMatches() async {
-    if (widget.guest) return;
+    if (!mounted || widget.guest) return;
     final request = ++_request;
     setState(() => _loading = true);
     final results = await Future.wait([
@@ -138,9 +142,11 @@ class _MatchTabState extends State<MatchTab> {
     showModalBottomSheet<void>(
       context: context,
       isScrollControlled: true,
-      showDragHandle: true,
+      enableDrag: false,
+      isDismissible: false,
       backgroundColor: const Color(0xfff7f6f0),
       builder: (_) => MatchFormSheet(
+        calendar: widget.calendar,
         forestColor: widget.forestColor,
         limeColor: widget.limeColor,
         sandColor: widget.sandColor,
@@ -194,6 +200,9 @@ class _MatchTabState extends State<MatchTab> {
         sandColor: widget.sandColor,
         match: match,
         isCompleted: isCompleted,
+        isHost: match['hostId'] == _userId,
+        canAddToCalendar: match['hostId'] == _userId || match['joined'] == true,
+        calendar: widget.calendar,
         onReviewTap: () => _openReviewSheet(match),
         onChanged: loadMatches,
       ),
@@ -229,6 +238,48 @@ class _MatchTabState extends State<MatchTab> {
         ),
       ),
     );
+  }
+
+  Future<void> _changeParticipation(
+    Map<String, dynamic> match,
+    bool joined,
+  ) async {
+    final id = (match['id'] as num).toInt();
+    if (!_changingParticipation.add(id)) return;
+    final calendar = widget.calendar;
+    setState(() {});
+    try {
+      final add = joined || calendar == null
+          ? false
+          : await askToAddToCalendar(context);
+      if (!mounted || add == null) return;
+      final ok = joined
+          ? await MatchApi.cancelJoin(id, memberId: _userId)
+          : await MatchApi.joinMatch(id, memberId: _userId);
+      var message = joined ? '참가 신청이 취소되었습니다.' : '경기에 참가 신청했습니다.';
+      if (!ok) {
+        message = '참가 상태를 변경하지 못했어요. 다시 시도해 주세요.';
+      } else if (calendar != null) {
+        try {
+          if (joined) {
+            await calendar.removeMatch(id);
+          } else if (add) {
+            await calendar.addMatch(id, match, CalendarKind.joined);
+            message = '참가 신청을 완료하고 달력에 추가했습니다.';
+          }
+        } catch (_) {
+          message = joined
+              ? '참가는 취소됐어요. 달력에서 일정을 직접 삭제해 주세요.'
+              : '참가는 완료됐어요. 경기 상세에서 달력 추가를 다시 시도해 주세요.';
+        }
+      }
+      if (!mounted) return;
+      ScaffoldMessenger.of(context)
+          .showSnackBar(SnackBar(content: Text(message)));
+      if (ok) await loadMatches();
+    } finally {
+      if (mounted) setState(() => _changingParticipation.remove(id));
+    }
   }
 
   Widget _matchTile(dynamic match, {required bool isRegisterTab}) {
@@ -327,8 +378,10 @@ class _MatchTabState extends State<MatchTab> {
               ),
             ),
             if (!isRegisterTab && isHost)
-              const Text('✓ 내가 등록한 경기 · 참가 확정',
-                  style: TextStyle(fontWeight: FontWeight.w700)),
+              const Text(
+                '✓ 내가 등록한 경기 · 참가 확정',
+                style: TextStyle(fontWeight: FontWeight.w700),
+              ),
             if (!isCompleted && !isRegisterTab && !isHost) ...[
               const SizedBox(height: 6),
               FilledButton(
@@ -337,24 +390,15 @@ class _MatchTabState extends State<MatchTab> {
                   foregroundColor: joined ? widget.forestColor : Colors.white,
                   side: BorderSide(color: widget.forestColor),
                 ),
-                onPressed: () async {
-                  final id = (match['id'] as num).toInt();
-                  final ok = joined
-                      ? await MatchApi.cancelJoin(id, memberId: _userId)
-                      : await MatchApi.joinMatch(id, memberId: _userId);
-                  if (ok && mounted) {
-                    await loadMatches();
-                    if (mounted) {
-                      ScaffoldMessenger.of(context).showSnackBar(
-                        SnackBar(
-                          content: Text(
-                            joined ? '참가 신청이 취소되었습니다.' : '경기에 참가 신청되었습니다!',
-                          ),
-                        ),
-                      );
-                    }
-                  }
-                },
+                onPressed:
+                    _changingParticipation.contains(
+                      (match['id'] as num).toInt(),
+                    )
+                    ? null
+                    : () => _changeParticipation(
+                        Map<String, dynamic>.from(match as Map),
+                        joined,
+                      ),
                 child: Text(
                   joined ? '✓ 참가확정 (취소하기)' : '참가 신청하기',
                   style: const TextStyle(fontWeight: FontWeight.w800),
@@ -515,10 +559,16 @@ class _MatchTabState extends State<MatchTab> {
           ListTile(
             contentPadding: EdgeInsets.zero,
             leading: const ShuttleIcon(),
-            title: const Text('셔틀콕 돌림판', style: TextStyle(fontWeight: FontWeight.bold)),
+            title: const Text(
+              '셔틀콕 돌림판',
+              style: TextStyle(fontWeight: FontWeight.bold),
+            ),
             subtitle: const Text('단식·복식 팀 배정과 첫 서브 추첨'),
             trailing: const Icon(Icons.chevron_right),
-            onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const ShuttleDraw())),
+            onTap: () => Navigator.push(
+              context,
+              MaterialPageRoute(builder: (_) => const ShuttleDraw()),
+            ),
           ),
         _buildCategoryBar(),
         const SizedBox(height: 16),
@@ -643,4 +693,3 @@ class _MatchTabState extends State<MatchTab> {
     );
   }
 }
-

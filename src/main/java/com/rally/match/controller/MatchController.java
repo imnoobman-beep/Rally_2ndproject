@@ -35,8 +35,8 @@ public class MatchController {
 
     @PostMapping
     public Map<String, Object> createMatch(@RequestBody MatchDto dto) {
-        matchService.createMatch(dto);
-        return Collections.singletonMap("ok", true);
+        long id = matchService.createMatch(dto);
+        return Map.of("ok", true, "id", id);
     }
 
     @PutMapping("/{id}/result")

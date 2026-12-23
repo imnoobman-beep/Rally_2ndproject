@@ -1,4 +1,5 @@
 import 'services/guest_group_api.dart';
+
 import 'dart:math' as math;
 
 import 'package:material_ui/material_ui.dart';
@@ -12,13 +13,21 @@ import 'screens/splash_screen.dart';
 import 'screens/admin_member_screen.dart';
 import 'screens/mypage_tab.dart' show MyPageTab;
 import 'services/auth_service.dart';
+import 'services/rally_calendar.dart';
+import 'widgets/home_calendar.dart';
+import 'services/social_login.dart'
+    if (dart.library.js_interop) 'services/social_login_web.dart';
 
 const forest = Color(0xff123e2c);
 const lime = Color(0xffd5f347);
 const cream = Color(0xfffff9ec);
 const sand = Color(0xfff1ead7);
 
-void main() => runApp(const MyApp());
+Future<void> main() async {
+  WidgetsFlutterBinding.ensureInitialized();
+  await initializeSocialLogin();
+  runApp(const MyApp());
+}
 
 class MyApp extends StatelessWidget {
   const MyApp({super.key});
@@ -42,7 +51,10 @@ class MyApp extends StatelessWidget {
     // [앱 첫 실행] 2초 스플래시 화면 → 로그인 화면 → 기존 메인 화면.
     // 로그아웃 시에는 기존처럼 로그인 화면으로 바로 돌아갑니다.
     home: SplashScreen(
-      loginBuilder: (_) => LoginScreen(homeBuilder: (_) => const RallyScreen(), guestBuilder: (_) => const RallyScreen(guest: true)),
+      loginBuilder: (_) => LoginScreen(
+        homeBuilder: (_) => const RallyScreen(),
+        guestBuilder: (_) => const RallyScreen(guest: true),
+      ),
     ),
   );
 }
@@ -66,6 +78,10 @@ class _RallyScreenState extends State<RallyScreen>
     Icons.person_outline,
   ];
   int tab = 0;
+  late final RallyCalendar _calendar = RallyCalendar(
+    guest: widget.guest,
+    memberId: AuthService.currentId,
+  );
 
   // [좌우 슬라이드] 버튼과 손가락 스와이프가 동일한 PageView를 이동시킵니다.
   final PageController _pageController = PageController();
@@ -224,29 +240,96 @@ class _RallyScreenState extends State<RallyScreen>
   @override
   void dispose() {
     // 페이지 이동 컨트롤러도 화면 종료 시 정리합니다.
+    _calendar.dispose();
     _pageController.dispose();
     _shuttleFlight.dispose();
     super.dispose();
   }
 
+  void _openCalendar() {
+    showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      useSafeArea: true,
+      showDragHandle: true,
+      backgroundColor: cream,
+      builder: (context) => Center(
+        heightFactor: 1,
+        child: ConstrainedBox(
+          constraints: BoxConstraints(
+            maxWidth: 560,
+            maxHeight: MediaQuery.sizeOf(context).height * 0.84,
+          ),
+          child: ListView(
+            shrinkWrap: true,
+            primary: false,
+            padding: EdgeInsets.fromLTRB(
+              18,
+              0,
+              18,
+              MediaQuery.paddingOf(context).bottom + 16,
+            ),
+            children: [RallyCalendarPanel(calendar: _calendar)],
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _pageHeading(int pageIndex) => Row(
+    mainAxisAlignment: MainAxisAlignment.spaceBetween,
+    children: [
+      Text(
+        labels[pageIndex],
+        style: const TextStyle(
+          color: forest,
+          fontSize: 30,
+          fontWeight: FontWeight.w900,
+        ),
+      ),
+      if (pageIndex == 1)
+        IconButton.filledTonal(
+          tooltip: '경기 달력 열기',
+          onPressed: _openCalendar,
+          style: IconButton.styleFrom(
+            backgroundColor: sand,
+            foregroundColor: forest,
+          ),
+          icon: const Icon(Icons.calendar_month_outlined),
+        ),
+    ],
+  );
+
   List<Widget> content(int pageIndex) {
     switch (pageIndex) {
       case 0:
-        return [HomeTab(guest: widget.guest)];
+        return [HomeTab(guest: widget.guest, calendar: _calendar)];
       case 1:
         return [
-  MatchTab(
-  guest: widget.guest,
-  currentUserId: AuthService.currentId,
-  forestColor: forest,
-  limeColor: lime,
-  sandColor: sand,
-  ),
+          MatchTab(
+            guest: widget.guest,
+            currentUserId: AuthService.currentId,
+            calendar: _calendar,
+            forestColor: forest,
+            limeColor: lime,
+            sandColor: sand,
+          ),
         ];
       case 2:
-        return [AnalysisTab(guest: widget.guest, forest: forest, lime: lime, sand: sand)];
+        return [
+          AnalysisTab(
+            guest: widget.guest,
+            forest: forest,
+            lime: lime,
+            sand: sand,
+          ),
+        ];
       case 3:
-        return [widget.guest ? const GroupTab(api: GuestGroupApi(), forest: forest, sand: sand) : const GroupTab(forest: forest, sand: sand)];
+        return [
+          widget.guest
+              ? const GroupTab(api: GuestGroupApi(), forest: forest, sand: sand)
+              : const GroupTab(forest: forest, sand: sand),
+        ];
       case 4:
         return [const MyPageTab()];
       default:
@@ -304,8 +387,10 @@ class _RallyScreenState extends State<RallyScreen>
               Navigator.pushReplacement(
                 context,
                 MaterialPageRoute(
-                  builder: (_) =>
-                      LoginScreen(homeBuilder: (_) => const RallyScreen(), guestBuilder: (_) => const RallyScreen(guest: true)),
+                  builder: (_) => LoginScreen(
+                    homeBuilder: (_) => const RallyScreen(),
+                    guestBuilder: (_) => const RallyScreen(guest: true),
+                  ),
                 ),
               );
             },
@@ -672,4 +757,3 @@ class _ShuttleFlightPainter extends CustomPainter {
       oldDelegate.to != to ||
       oldDelegate.count != count;
 }
-

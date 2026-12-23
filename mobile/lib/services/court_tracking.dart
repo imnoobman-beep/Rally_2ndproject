@@ -1,5 +1,10 @@
 import 'package:flutter/services.dart';
 
+import 'posture.dart';
+import 'overhead_swing.dart';
+part 'court_flights.dart';
+part 'attack_attempts.dart';
+
 const poseChannel = MethodChannel('rally/pose');
 const stepMs = 250;
 
@@ -62,6 +67,62 @@ class CourtMap {
   }
 }
 
+class ShuttleTrace {
+  bool sampled = false;
+  bool courtFiltered = false;
+  final points = <({int ms, Offset p, bool start})>[];
+  void add(List batch) {
+    sampled = true;
+    for (final row in batch) {
+      if (row is! List ||
+          row.length != 4 ||
+          row[0] is! int ||
+          row[1] is! num ||
+          row[2] is! num) {
+        continue;
+      }
+      final int ms = row[0];
+      final p = Offset((row[1] as num).toDouble(), (row[2] as num).toDouble());
+      if (!p.isFinite ||
+          p.dx < 0 ||
+          p.dx > 1 ||
+          p.dy < 0 ||
+          p.dy > 1 ||
+          ms < 0 ||
+          points.isNotEmpty && ms <= points.last.ms) {
+        continue;
+      }
+      points.add((
+        ms: ms,
+        p: p,
+        start: points.isEmpty || row[3] == 1 || ms - points.last.ms > 100,
+      ));
+    }
+  }
+
+  List<List<num>> encode() => [
+    for (final d in points) [d.ms, d.p.dx, d.p.dy, d.start ? 1 : 0],
+  ];
+  List<Offset> trail(int ms) {
+    var lo = 0, hi = points.length;
+    while (lo < hi) {
+      final mid = (lo + hi) ~/ 2;
+      if (points[mid].ms <= ms) {
+        lo = mid + 1;
+      } else {
+        hi = mid;
+      }
+    }
+    if (lo == 0 || ms - points[lo - 1].ms > 90) return [];
+    final out = <Offset>[];
+    for (int j = lo - 1; j >= 0 && ms - points[j].ms <= 300; j--) {
+      out.add(points[j].p);
+      if (points[j].start) break;
+    }
+    return out;
+  }
+}
+
 class CourtTracker {
   final int perSide;
   final bool nearOnly;
@@ -69,6 +130,60 @@ class CourtTracker {
   int get playerCount => nearOnly ? perSide : perSide * 2;
   final breaks = <int>{};
   final frames = <Map<int, Offset>>[];
+  final shuttle = ShuttleTrace();
+  final poses = <int, Map<int, List<double?>>>{};
+
+  int? _me;
+  Future<void> Function(int?)? persistPlayer;
+  int get firstNear => nearOnly ? 1 : perSide + 1;
+  bool selectable(int id) =>
+      id >= firstNear &&
+      id <= playerCount &&
+      frames.any((frame) => frame.containsKey(id));
+  int? get myPlayer =>
+      perSide == 1 ? (selectable(firstNear) ? firstNear : null) : _me;
+  void restorePlayer(int? id) {
+    _me = id != null && selectable(id) ? id : null;
+  }
+
+  Future<void> choosePlayer(int? id) async {
+    if (perSide != 2 || (id != null && !selectable(id))) {
+      throw ArgumentError.value(id);
+    }
+    await persistPlayer?.call(id);
+    _me = id;
+  }
+
+  final attackAttempts = <int, List<AttackAttempt>>{};
+  final _attackPoses = <int, List<_AttackPose>>{};
+  final overheadSwing = OverheadSwing();
+
+  void addSample(List people, CourtMap map) {
+    final samples = Map<Offset, List>.identity();
+    for (final p in people) {
+      samples[map.project(Offset(p[0], p[1]))] = p;
+    }
+    add(samples.keys.toList());
+    for (final e in frames.last.entries) {
+      final row = samples[e.value]!;
+      if (row.length == 41) {
+        _recordAttackPose(e.key, row);
+      }
+      overheadSwing.sample(
+        frames.length - 1,
+        e.key,
+        row.length == 41 ? row.sublist(0, 38) : row,
+      );
+      if (row.length != 26 && row.length != 38 && row.length != 41) continue;
+      final values = Posture.measure(
+        row.length == 26 ? row : row.sublist(0, 26),
+      );
+      if (values.any((v) => v != null)) {
+        (poses[frames.length - 1] ??= {})[e.key] = values;
+      }
+    }
+  }
+
   final _last = <int, int>{};
   final _velocity = <int, Offset>{};
 
@@ -149,6 +264,7 @@ Future<CourtTracker> trackVideo(
   void Function(double) progress,
 ) async {
   final result = CourtTracker(perSide, nearOnly: true);
+  final flights = CourtFlights();
   try {
     for (int ms = 0; ms < duration; ms += stepMs) {
       if (cancelled()) break;
@@ -161,13 +277,16 @@ Future<CourtTracker> trackVideo(
         },
       );
       if (cancelled()) break;
-      result.add([
-        for (final p in data!['feet'] as List) map.project(Offset(p[0], p[1])),
-      ]);
+      result.addSample(data!['feet'] as List, map);
+      if (data['shuttle'] case final List batch) flights.add(batch);
       progress(((ms + stepMs) / duration).clamp(0.0, 1.0));
     }
   } finally {
     await poseChannel.invokeMethod('release', {'path': path, 'ms': 0});
+  }
+  if (!cancelled()) {
+    flights.select(result, map);
+    result._findAttacks(map);
   }
   return result;
 }

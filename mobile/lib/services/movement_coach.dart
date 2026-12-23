@@ -1,3 +1,6 @@
+import 'motion_details.dart';
+import 'posture.dart';
+
 import 'dart:ui';
 
 import 'court_tracking.dart';
@@ -6,6 +9,10 @@ import 'player_report.dart';
 /// Estimates from on-court positions, independent of shots or possession.
 class MovementCoach {
   final PlayerReport report;
+  String? flightSummary;
+  final postureSummary = <String, String>{};
+  late final Map<String, String> posture;
+  late final MotionDetails details;
   int switches = 0, paired = 0, close = 0;
   double _spacing = 0;
   final _returns = <int>[];
@@ -26,6 +33,12 @@ class MovementCoach {
       paired >= report.total * .8;
 
   MovementCoach(CourtTracker t, this.report) {
+    final flight = t.shuttle;
+    if (flight.sampled && flight.courtFiltered) {
+      flightSummary = flight.points.any((p) => p.start)
+          ? '선택 코트와 연결된 셔틀콕 추정 궤적이 있음'
+          : '이어지는 궤적을 확인할 수 없음';
+    }
     final id = report.id;
     final partner = id.isOdd ? id + 1 : id - 1;
     final center = Offset(3.05, report.far ? 3.35 : 10.05);
@@ -90,6 +103,53 @@ class MovementCoach {
       }
     }
     _returns.sort();
+    posture = report.eligible
+        ? Posture.summarize(
+            t.poses.values,
+            report.id,
+            t.frames.where((f) => f.containsKey(report.id)).length,
+            descriptions: postureSummary,
+          )
+        : {};
+    details = MotionDetails(t, report, pairReliable: pairReliable);
+  }
+
+  static String explain(String observation, String meaning, String drill) =>
+      '$observation $meaning $drill'.replaceAll(RegExp(r'\s+'), ' ').trim();
+
+  String get summary {
+    if (!report.eligible) return report.advice;
+    if (pairReliable && closePercent >= 25) {
+      return explain(
+        '두 선수가 함께 보일 때 파트너와 가까워진 모습이 눈에 띄었어요.',
+        '가까워지는 순간에는 가운데로 오는 공을 누가 맡을지 미리 정해 두면 좋아요. 실제로 서로 방해했는지는 영상에서 확인해 보세요.',
+        '파트너와 좌우로 나란히 서세요. 한 사람이 “내가”라고 외치며 가운데로 한 걸음 들어가면 다른 사람은 빈 쪽을 지켜요. 제자리로 돌아와 역할을 바꿔 보세요.',
+      );
+    }
+    if (!report.doubles && returns >= 3) {
+      return explain(
+        '코트 가운데에서 바깥쪽으로 나갔다가 다시 가운데로 돌아오는 움직임이 반복됐어요.',
+        '가운데로 돌아올 때 균형을 잡으면 다음 방향으로 출발하기 쉬워요.',
+        '중앙에서 오른쪽 앞 모서리로 이동한 뒤 중앙으로 돌아오세요. 두 발로 균형을 잡고 이번에는 왼쪽 앞 모서리로 출발하세요.',
+      );
+    }
+    if (switches >= 2) {
+      return explain(
+        '네트 쪽과 코트 뒤쪽을 여러 번 오갔어요.',
+        '앞뒤로 방향을 바꿀 때는 멈추고 다시 출발하는 동작이 중요해요.',
+        '중앙에서 앞 서비스선까지 갔다가 중앙으로 돌아오세요. 몸을 옆으로 돌려 뒤쪽으로 두 걸음 이동한 뒤 다시 중앙에서 균형을 잡으세요.',
+      );
+    }
+    final zones = ['네트 쪽', '코트 중간', '코트 뒤쪽'];
+    final order = [0, 1, 2]
+      ..sort((a, b) => report.share(b).compareTo(report.share(a)));
+    final first = order.first;
+    final focus = report.share(first) - report.share(order[1]) > .1;
+    return explain(
+      focus ? '${zones[first]}에서 가장 오래 머물렀어요.' : '가장 오래 머문 두 구역의 체류 시간이 비슷했어요.',
+      '머문 시간에는 쉬는 시간도 포함돼요. 다른 구역으로 움직일 때 어떻게 출발하는지 살펴보세요.',
+      '코트 중간에서 앞 서비스선으로 갔다가 출발점으로 돌아오세요. 이번에는 몸을 옆으로 돌려 뒤쪽으로 이동한 뒤 다시 출발점으로 돌아오세요.',
+    );
   }
 
   String get cue {

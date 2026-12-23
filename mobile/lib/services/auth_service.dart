@@ -87,11 +87,74 @@ class AuthService {
     }
   }
 
+  /// Resolve a Kakao access token on the server, never trust an app-supplied ID.
+  static Future<AuthResult> loginWithKakaoToken(String token) async {
+    try {
+      final res = await sessionClient
+          .post(
+            Uri.parse('$baseUrl/social/kakao'),
+            headers: {'Content-Type': 'application/json; charset=UTF-8'},
+            body: jsonEncode({'accessToken': token}),
+          )
+          .timeout(const Duration(seconds: 20));
+      if (res.statusCode == 200) {
+        final data = jsonDecode(utf8.decode(res.bodyBytes));
+        if (data['success'] == true && data['user'] != null) {
+          currentUser = Map<String, dynamic>.from(data['user']);
+        }
+        return Map<String, dynamic>.from(data);
+      }
+      return {'success': false, 'message': '카카오 서버 응답 오류 (${res.statusCode})'};
+    } catch (_) {
+      return {'success': false, 'message': '카카오 인증 서버 연결에 실패했습니다.'};
+    }
+  }
+
+  static Future<Map<String, String>> oauthKeys() async {
+    final response = await sessionClient
+        .get(Uri.parse('$baseUrl/oauth/keys'))
+        .timeout(const Duration(seconds: 12));
+    if (response.statusCode != 200) throw StateError('OAuth configuration');
+    final data = jsonDecode(utf8.decode(response.bodyBytes)) as Map;
+    return data.map((key, value) => MapEntry(key.toString(), value.toString()));
+  }
+
+  static Future<AuthResult> loginWithProviderToken(
+    String provider,
+    Map<String, String> tokens,
+  ) async {
+    try {
+      final response = await sessionClient
+          .post(
+            Uri.parse('$baseUrl/social/$provider'),
+            headers: {'Content-Type': 'application/json; charset=UTF-8'},
+            body: jsonEncode(tokens),
+          )
+          .timeout(const Duration(seconds: 25));
+      if (response.statusCode == 200) {
+        final data = Map<String, dynamic>.from(
+          jsonDecode(utf8.decode(response.bodyBytes)),
+        );
+        if (data['success'] == true && data['user'] != null) {
+          currentUser = Map<String, dynamic>.from(data['user']);
+        }
+        return data;
+      }
+      return {
+        'success': false,
+        'message': '인증 서버 응답 오류 (${response.statusCode})',
+      };
+    } catch (_) {
+      return {'success': false, 'message': '인증 서버 연결에 실패했습니다.'};
+    }
+  }
+
   static Future<AuthResult> socialLogin({
     required String id,
     required String name,
     required String provider,
   }) async {
+    if (provider == 'KAKAO_TOKEN') return loginWithKakaoToken(id);
     try {
       // Do not let an earlier password-login session impersonate a social user.
       if (!await logout()) {
@@ -101,8 +164,7 @@ class AuthService {
         Uri.parse('$baseUrl/social'),
         headers: {'Content-Type': 'application/json; charset=UTF-8'},
         body: jsonEncode({
-          'id': id.trim(),
-          'name': name.trim(),
+          'accessToken': id.trim(),
           'provider': provider.trim(),
         }),
       );
@@ -122,7 +184,7 @@ class AuthService {
 
   static Future<List<dynamic>> fetchMembers() async {
     try {
-      final res = await http.get(Uri.parse(baseUrl));
+      final res = await sessionClient.get(Uri.parse(baseUrl));
       if (res.statusCode == 200) {
         return jsonDecode(utf8.decode(res.bodyBytes));
       }
@@ -134,8 +196,8 @@ class AuthService {
 
   static Future<bool> updateRole(String targetId, String role) async {
     try {
-      final res = await http.put(
-        Uri.parse('$baseUrl/$targetId/role'),
+      final res = await sessionClient.put(
+        Uri.parse('$baseUrl/${Uri.encodeComponent(targetId)}/role'),
         headers: {'Content-Type': 'application/json; charset=UTF-8'},
         body: jsonEncode({'role': role}),
       );
@@ -147,7 +209,9 @@ class AuthService {
 
   static Future<bool> deleteMember(String targetId) async {
     try {
-      final res = await http.delete(Uri.parse('$baseUrl/$targetId'));
+      final res = await sessionClient.delete(
+        Uri.parse('$baseUrl/${Uri.encodeComponent(targetId)}'),
+      );
       return res.statusCode == 200;
     } catch (e) {
       return false;

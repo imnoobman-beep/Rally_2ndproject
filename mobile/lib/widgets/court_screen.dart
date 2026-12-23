@@ -113,10 +113,20 @@ class _CourtScreenState extends State<CourtScreen> {
     if (configuring) return;
     setState(() => configuring = true);
     try {
-      await poseChannel.invokeMethod<bool>('configure', const {
-        'accelerated': false,
-        'lite': true,
-      });
+      try {
+        await poseChannel.invokeMethod<bool>('configure', const {
+          'accelerated': false,
+          'lite': true,
+        });
+      } on PlatformException {
+        // If the optional lightweight model fails to load, use the same
+        // full CPU model that the video preview and scene inspection use.
+        if (!mounted) return;
+        await poseChannel.invokeMethod<bool>('configure', const {
+          'accelerated': false,
+          'lite': false,
+        });
+      }
       if (!mounted) return;
     } on PlatformException catch (e) {
       if (mounted) setState(() => error = e.message ?? '분석 준비에 실패했어요.');
@@ -272,7 +282,7 @@ class _CourtScreenState extends State<CourtScreen> {
                     const Padding(
                       padding: EdgeInsets.symmetric(vertical: 12),
                       child: Text(
-                        '빠른 분석은 다른 앱을 사용해도 계속돼요. 완료되면 영상 사본과 기록이 이 기기에 저장되며 다른 게스트도 볼 수 있어요.',
+                        '빠른 분석은 다른 앱을 사용해도 계속돼요. 완료되면 영상 사본과 기록이 이 기기에 저장되며 다른 사용자(회원·게스트)도 볼 수 있어요.',
                       ),
                     ),
                     if (error != null) Text(error!),

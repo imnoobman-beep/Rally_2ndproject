@@ -14,6 +14,7 @@ import 'package:video_player/video_player.dart';
 import 'package:crypto/crypto.dart';
 
 import '../services/auth_service.dart';
+import '../widgets/guest_history.dart';
 import '../services/mypage_member_api.dart';
 
 const _forest = Color(0xff123e2c);
@@ -233,6 +234,19 @@ class _MyPageTabState extends State<MyPageTab> with WidgetsBindingObserver {
             ),
           ),
         ),
+        if (!kIsWeb && io.Platform.isAndroid)
+          Card(
+            child: ExpansionTile(
+              leading: const Icon(Icons.sports_tennis, color: _forest),
+              initiallyExpanded: true,
+              title: const Text('내 영상 기록'),
+              subtitle: const Text('영상별 성장 분석 · 본인 지정 기록'),
+              childrenPadding: const EdgeInsets.fromLTRB(12, 0, 12, 16),
+              children: [
+                GuestHistory(key: ValueKey(AuthService.currentId), mineOnly: true),
+              ],
+            ),
+          ),
         if (due.isNotEmpty)
           Card(
             color: const Color(0xffeaf5bb),

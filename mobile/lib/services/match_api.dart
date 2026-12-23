@@ -11,7 +11,9 @@ class MatchApi {
 
   static async.Future<List<dynamic>> fetchMatches({
     String memberId = 'test',
-  }) async {
+  }) async => await _readMatches(memberId) ?? [];
+
+  static async.Future<List<dynamic>?> _readMatches(String memberId) async {
     try {
       final uri = Uri.parse(
         '$baseUrl?memberId=${Uri.encodeComponent(memberId)}',
@@ -19,15 +21,20 @@ class MatchApi {
       final res = await http.get(uri);
       if (res.statusCode == 200) {
         final data = jsonDecode(utf8.decode(res.bodyBytes));
-        return data is List ? data : <dynamic>[];
+        return data is List ? data : null;
       }
     } catch (e) {
       debugPrint('경기 목록 조회 실패: $e');
     }
-    return <dynamic>[];
+    return null;
   }
 
-  static async.Future<bool> createMatch(Map<String, dynamic> body) async {
+  static async.Future<({bool ok, int? id})> createMatch(
+    Map<String, dynamic> body, {
+    bool resolveCalendarId = false,
+  }) async {
+    final hostId = body['hostId']?.toString() ?? 'test';
+    final before = resolveCalendarId ? await _readMatches(hostId) : null;
     try {
       final res = await http.post(
         Uri.parse(baseUrl),
@@ -36,11 +43,46 @@ class MatchApi {
         },
         body: jsonEncode(body),
       );
-      return res.statusCode == 200;
+      if (res.statusCode >= 200 && res.statusCode < 300) {
+        final data = jsonDecode(utf8.decode(res.bodyBytes)) as Map;
+        final ok = data['ok'] == true;
+        final id = switch (data['id']) {
+          int value => value,
+          String value => int.tryParse(value),
+          _ => null,
+        };
+        if (!ok || id != null || before == null) return (ok: ok, id: id);
+        return (ok: true, id: await _findCreatedMatch(hostId, body, before));
+      }
     } catch (e) {
       debugPrint('경기 등록 실패: $e');
-      return false;
     }
+    return (ok: false, id: null);
+  }
+
+  // Older servers acknowledge creation without returning the new match ID.
+  static async.Future<int?> _findCreatedMatch(
+    String hostId,
+    Map<String, dynamic> body,
+    List<dynamic> before,
+  ) async {
+    final knownIds = {for (final match in before.whereType<Map>()) match['id']};
+    final after = await _readMatches(hostId);
+    final candidates = after
+        ?.whereType<Map>()
+        .where(
+          (match) =>
+              match['id'] is num &&
+              !knownIds.contains(match['id']) &&
+              match['hostId'] == hostId &&
+              match['title'] == body['title'] &&
+              match['matchDate'] == body['matchDate'] &&
+              match['locationName'] == body['locationName'],
+        )
+        .toList();
+    return candidates?.length == 1
+        ? (candidates!.single['id'] as num).toInt()
+        : null;
   }
 
   static async.Future<bool> finishMatch(

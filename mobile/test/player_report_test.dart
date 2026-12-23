@@ -72,10 +72,10 @@ void main() {
         ),
       ),
     );
-    expect(find.textContaining('100%가 전위'), findsOneWidget);
+    expect(find.textContaining('네트 쪽에서 가장 오래'), findsOneWidget);
     await tester.tap(find.text('P4'));
     await tester.pumpAndSettle();
-    expect(find.textContaining('100%가 후위'), findsOneWidget);
+    expect(find.textContaining('코트 뒤쪽에서 가장 오래'), findsOneWidget);
     await tester.tap(find.text('P2'));
     await tester.pumpAndSettle();
     expect(find.textContaining('기록되지'), findsOneWidget);
