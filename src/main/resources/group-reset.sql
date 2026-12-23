@@ -48,8 +48,11 @@ BEGIN
             'group_partner_preference',
             'group_competition',
             'group_competition_club',
+            'group_proximity_activity',
+            'group_proximity_observation',
+            'group_proximity_lease',
             'group_competition_fixture'
-          )) <> 28 THEN
+          )) <> 31 THEN
         SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'Run group-schema.sql first; all group tables must be InnoDB';
     END IF;
 
@@ -84,6 +87,9 @@ BEGIN
             'group_partner_preference',
             'group_competition',
             'group_competition_club',
+            'group_proximity_activity',
+            'group_proximity_observation',
+            'group_proximity_lease',
             'group_competition_fixture',
             'group_demo_seed_state'
           ) AND (TABLE_SCHEMA <> 'rally' OR TABLE_NAME NOT IN (
@@ -114,6 +120,9 @@ BEGIN
             'group_partner_preference',
             'group_competition',
             'group_competition_club',
+            'group_proximity_activity',
+            'group_proximity_observation',
+            'group_proximity_lease',
             'group_competition_fixture',
             'group_demo_seed_state'
           ))) THEN
@@ -122,6 +131,9 @@ BEGIN
 
     SET SESSION SQL_SAFE_UPDATES = 0;
     START TRANSACTION;
+    DELETE FROM group_proximity_activity;
+    DELETE FROM group_proximity_observation;
+    DELETE FROM group_proximity_lease;
     DELETE FROM group_competition_fixture;
     DELETE FROM group_competition_club;
     DELETE FROM group_competition;
@@ -216,4 +228,10 @@ SELECT 'group_competition' AS table_name, COUNT(*) AS row_count FROM group_compe
 UNION ALL
 SELECT 'group_competition_club' AS table_name, COUNT(*) AS row_count FROM group_competition_club
 UNION ALL
-SELECT 'group_competition_fixture' AS table_name, COUNT(*) AS row_count FROM group_competition_fixture;
+SELECT 'group_competition_fixture' AS table_name, COUNT(*) AS row_count FROM group_competition_fixture
+UNION ALL
+SELECT 'group_proximity_activity' AS table_name, COUNT(*) AS row_count FROM group_proximity_activity
+UNION ALL
+SELECT 'group_proximity_observation' AS table_name, COUNT(*) AS row_count FROM group_proximity_observation
+UNION ALL
+SELECT 'group_proximity_lease' AS table_name, COUNT(*) AS row_count FROM group_proximity_lease;

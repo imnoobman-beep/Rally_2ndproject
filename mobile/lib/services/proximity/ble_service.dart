@@ -1,15 +1,40 @@
+import 'dart:io';
+
 import 'package:flutter_reactive_ble/flutter_reactive_ble.dart';
 import 'package:flutter_ble_peripheral/flutter_ble_peripheral.dart';
 import 'package:permission_handler/permission_handler.dart';
 
+import 'ble_identity.dart';
+import 'club_ble_token.dart';
+
+/// BLE 원시 신호에서 실습 참가자로 해석한 결과. 기기 주소는 보관하지 않는다.
+class BleObservation {
+  final BleIdentity peer;
+  final int rssi;
+
+  const BleObservation({required this.peer, required this.rssi});
+}
+
+class ClubBleObservation {
+  final String token;
+  final int rssi;
+
+  const ClubBleObservation(this.token, this.rssi);
+}
+
 class BleService {
+  // 기존 실습의 참가자 코드 광고와 분리된 UUID.
+  static const clubServiceUuid = '8f32a002-4b20-4c90-8d10-123456789abc';
+  static final _clubUuid = Uuid.parse(clubServiceUuid);
   static const serviceUuid = '8f32a001-4b20-4c90-8d10-123456789abc';
+  static final _serviceDataUuid = Uuid.parse(serviceUuid);
 
   final _scanner = FlutterReactiveBle();
   final _advertiser = FlutterBlePeripheral();
 
   // 블루투스 권한 요청
   Future<bool> requestPermissions() async {
+    if (!Platform.isAndroid) return false;
     final permissions = await [
       Permission.bluetoothScan,
       Permission.bluetoothAdvertise,
@@ -19,23 +44,88 @@ class BleService {
     return permissions.values.every((status) => status.isGranted);
   }
 
-  // BLE 신호 송신
-  Future<void> startAdvertising() async {
-    await _advertiser.start(
-      advertiseData: const AdvertiseDataCore(serviceUuid: serviceUuid),
+  // Android 광고 패킷에 서비스 UUID와 참가자 식별 데이터를 함께 담는다.
+  Future<void> startAdvertising(BleIdentity local) async {
+    if (!Platform.isAndroid) {
+      throw UnsupportedError('이번 BLE 사용자 식별 실습은 Android 전용입니다.');
+    }
+
+    final state = await _advertiser.start(
+      advertiseData: AndroidAdvertiseData(
+        serviceDataUuid: serviceUuid,
+        serviceData: local.encode(),
+      ),
     );
+    if (state != PeripheralBluetoothState.ready) {
+      throw StateError('BLE 송신 준비 실패: ${state.name}');
+    }
   }
 
-  // 주변 BLE 신호 탐색
-  Stream<DiscoveredDevice> scan() {
-    return _scanner.scanForDevices(
-      withServices: [Uuid.parse(serviceUuid)],
+  // 우리 서비스 데이터에 해당하며, 해석 가능한 다른 참가자의 신호만 반환.
+  static BleObservation? parseObservation(
+    DiscoveredDevice device, {
+    required BleIdentity local,
+  }) {
+    final payload = device.serviceData[_serviceDataUuid];
+    final peer = BleIdentity.decodePeer(payload, local: local);
+    if (peer == null) return null;
+
+    return BleObservation(peer: peer, rssi: device.rssi);
+  }
+
+  Stream<BleObservation> scan(BleIdentity local) async* {
+    // 서비스 UUID 목록과 서비스 데이터의 UUID는 광고의 서로 다른 필드다.
+    // 서비스 데이터를 읽기 위해 탐색 후 앱에서 UUID를 검사한다.
+    // 두 필드에 128비트 UUID를 중복 송신하면 기존 광고 크기에 담을 수 없다.
+    await for (final device in _scanner.scanForDevices(
+      withServices: [],
       scanMode: ScanMode.lowLatency,
+    )) {
+      final observation = parseObservation(device, local: local);
+      if (observation != null) yield observation;
+    }
+  }
+
+  Future<void> startClubAdvertising(String token) async {
+    if (!Platform.isAndroid) {
+      throw UnsupportedError('동호회 BLE 실습은 Android 전용입니다.');
+    }
+
+    final state = await _advertiser.start(
+      advertiseData: AndroidAdvertiseData(
+        serviceDataUuid: clubServiceUuid,
+        serviceData: ClubBleToken.encode(token),
+      ),
     );
+    if (state != PeripheralBluetoothState.ready) {
+      throw StateError('BLE 송신 준비 실패: ${state.name}');
+    }
+  }
+
+  static ClubBleObservation? parseClubObservation(
+    DiscoveredDevice device,
+    String ownToken,
+  ) {
+    final token = ClubBleToken.decode(device.serviceData[_clubUuid]);
+    if (token == null || token == ownToken) return null;
+    return ClubBleObservation(token, device.rssi);
+  }
+
+  Stream<ClubBleObservation> scanClub(String ownToken) async* {
+    await for (final device in _scanner.scanForDevices(
+      withServices: [],
+      scanMode: ScanMode.lowLatency,
+    )) {
+      final observation = parseClubObservation(device, ownToken);
+      if (observation != null) yield observation;
+    }
   }
 
   // BLE 신호 송신 종료
   Future<void> stopAdvertising() async {
-    await _advertiser.stop();
+    final state = await _advertiser.stop();
+    if (await _advertiser.isAdvertising) {
+      throw StateError('BLE advertising is still active: ${state.name}');
+    }
   }
 }

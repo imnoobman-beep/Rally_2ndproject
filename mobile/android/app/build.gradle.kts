@@ -10,7 +10,7 @@ if (file("google-services.json").isFile) {
 
 android {
     namespace = "com.example.rally_mobile"
-    compileSdk = 37
+    compileSdk = maxOf(flutter.compileSdkVersion, 37)
     ndkVersion = flutter.ndkVersion
 
     compileOptions {

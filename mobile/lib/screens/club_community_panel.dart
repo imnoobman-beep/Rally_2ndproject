@@ -1,9 +1,12 @@
+import 'package:flutter/foundation.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../services/club_api.dart';
 import '../services/club_board_api.dart';
 import '../services/club_community_api.dart';
 import '../services/group_client.dart';
+import '../services/proximity/club_proximity_api.dart';
+import '../services/proximity/club_proximity_controller.dart';
 import '../services/recruitment_api.dart';
 import 'club_board_screen.dart';
 import 'club_checkin_screen.dart';
@@ -11,6 +14,7 @@ import 'club_editor.dart';
 import 'club_finance_screen.dart';
 import 'club_home_summary.dart';
 import 'club_profile.dart';
+import 'club_proximity_screen.dart';
 import 'group_widgets.dart';
 import 'recruitment_activity.dart';
 import 'recruitment_form.dart';
@@ -325,12 +329,36 @@ class _ClubCommunityPanelState extends State<ClubCommunityPanel> {
 
   List<Widget> _home(ClubCommunity data, Iterable<Recruitment> openPosts) {
     final now = DateTime.now();
+    final proximity = ClubProximityApi(widget.api.transport, widget.api.clubId);
     final upcoming =
         data.events
             .where((event) => !event.cancelled && event.startsAt.isAfter(now))
             .toList()
           ..sort((a, b) => a.startsAt.compareTo(b.startsAt));
     return [
+      if (data.canEnter &&
+          !kIsWeb &&
+          defaultTargetPlatform == TargetPlatform.android) ...[
+        ListenableBuilder(
+          listenable: ClubProximityController.activityChanges,
+          builder: (context, _) {
+            final active = ClubProximityController.isParticipating(proximity);
+            return ListTile(
+              contentPadding: EdgeInsets.zero,
+              leading: Icon(
+                active ? Icons.bluetooth_searching : Icons.bluetooth,
+              ),
+              title: const Text('동호회 근접 활동'),
+              subtitle: Text(
+                active ? '활동 상태 · 종료 및 이력 확인' : '활동 시작 · 함께 활동한 회원 확인',
+              ),
+              trailing: const Icon(Icons.chevron_right),
+              onTap: () => _open(ClubProximityScreen(api: proximity)),
+            );
+          },
+        ),
+        const Divider(),
+      ],
       _heading('주요 공지'),
       if (data.notices.isEmpty)
         const GroupEmpty('아직 공지가 없습니다.', icon: Icons.campaign_outlined),
