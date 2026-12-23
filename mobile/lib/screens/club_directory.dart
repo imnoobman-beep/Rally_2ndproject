@@ -1,10 +1,15 @@
+import 'package:flutter/foundation.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../services/club_api.dart';
+import '../services/club_community_api.dart';
+import '../services/proximity/club_proximity_api.dart';
 import '../services/recruitment_api.dart';
 import 'club_detail.dart';
 import 'club_directory_card.dart';
 import 'club_editor.dart';
+import 'club_proximity_screen.dart';
+import 'club_proximity_widgets.dart';
 import 'group_my_activity.dart';
 import 'group_widgets.dart';
 
@@ -102,6 +107,39 @@ class _ClubDirectoryState extends State<ClubDirectory> {
     if (mounted) _reload();
   }
 
+  Future<void> _openProximity(Club club) async {
+    await Navigator.of(context).push<void>(
+      MaterialPageRoute(
+        builder: (_) => ClubProximityScreen(
+          api: ClubProximityApi(widget.recruitmentApi.transport, club.id),
+          clubName: club.name,
+        ),
+      ),
+    );
+    if (mounted) _reload();
+  }
+
+  Widget _resumeActivity({Set<int> excludeClubIds = const {}}) =>
+      ClubActivityResumeBanner(
+        transport: widget.recruitmentApi.transport,
+        excludeClubIds: excludeClubIds,
+        onOpen: (owner) async {
+          await Navigator.of(context).push<void>(
+            MaterialPageRoute(
+              builder: (_) =>
+                  ClubProximityScreen(api: owner.api, clubName: owner.clubName),
+            ),
+          );
+          if (mounted) _reload();
+        },
+      );
+
+  bool _supportsEntry(Club club) =>
+      !kIsWeb &&
+      defaultTargetPlatform == TargetPlatform.android &&
+      (club.membership == ClubMembership.owner ||
+          club.membership == ClubMembership.member);
+
   @override
   Widget build(BuildContext context) => Column(
     crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -138,9 +176,17 @@ class _ClubDirectoryState extends State<ClubDirectory> {
       GroupLoad(
         future: _clubs,
         retry: _reload,
+        unavailableHeader: widget.mine ? _resumeActivity() : null,
         builder: (clubs) => Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
+            if (widget.mine)
+              _resumeActivity(
+                excludeClubIds: {
+                  for (final club in clubs)
+                    if (_supportsEntry(club)) club.id,
+                },
+              ),
             clubs.isEmpty
                 ? GroupEmpty(
                     widget.mine ? '소속된 동호회가 없습니다.' : '조건에 맞는 동호회가 없습니다.',
@@ -162,10 +208,27 @@ class _ClubDirectoryState extends State<ClubDirectory> {
                         Padding(
                           padding: const EdgeInsets.only(bottom: 12),
                           child: widget.mine
-                              ? MyClubCard(
-                                  key: ValueKey('my-club-${club.id}'),
-                                  club: club,
-                                  onOpen: () => _open(club.id),
+                              ? Column(
+                                  crossAxisAlignment:
+                                      CrossAxisAlignment.stretch,
+                                  children: [
+                                    MyClubCard(
+                                      key: ValueKey('my-club-${club.id}'),
+                                      club: club,
+                                      onOpen: () => _open(club.id),
+                                    ),
+                                    if (_supportsEntry(club))
+                                      ClubProximityEntry(
+                                        api: ClubProximityApi(
+                                          widget.recruitmentApi.transport,
+                                          club.id,
+                                        ),
+                                        compact: true,
+                                        onlyRunning: true,
+                                        margin: const EdgeInsets.only(top: 8),
+                                        onOpen: () => _openProximity(club),
+                                      ),
+                                  ],
                                 )
                               : DiscoveryClubCard(
                                   key: ValueKey('discovery-club-${club.id}'),

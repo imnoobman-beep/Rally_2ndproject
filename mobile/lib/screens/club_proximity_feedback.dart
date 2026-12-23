@@ -1,12 +1,13 @@
 import 'dart:async';
 
+import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../services/proximity/club_proximity_api.dart';
 import '../services/proximity/club_proximity_controller.dart';
+import 'club_proximity_widgets.dart';
 
-/// Foreground-only feedback attached to the club detail and activity routes.
-/// It never pushes a route or replays a confirmation that occurred off-screen.
+/// Current-route feedback only; it does not push routes or replay old confirmations.
 class ClubProximityFeedback extends StatefulWidget {
   final ClubProximityApi api;
   final Widget child;
@@ -37,18 +38,26 @@ class _ClubProximityFeedbackState extends State<ClubProximityFeedback>
 
   void _onConfirmation() {
     final event = ClubProximityController.confirmations.value;
-    if (event == null ||
-        !mounted ||
-        ModalRoute.of(context)?.isCurrent != true ||
-        !ClubProximityController.isActiveFor(widget.api)) {
+    if (!mounted ||
+        event == null ||
+        ModalRoute.of(context)?.isCurrent != true) {
       return;
     }
+    final owner = ClubProximityController.ownerFor(widget.api);
+    if (owner == null || owner.phase != ClubActivityPhase.active) return;
+    final first = _newlyConfirmed == 0;
+    if (first && !owner.claimCelebration()) return;
     setState(() {
       _newlyConfirmed++;
       _confirmedCount = event.confirmedCount;
     });
-    // Concurrent confirmations update this panel instead of stacking dialogs.
-    _dismissTimer ??= Timer(const Duration(milliseconds: 2400), _dismiss);
+    // Concurrent confirmations update this panel rather than stacking dialogs.
+    if (first) {
+      unawaited(HapticFeedback.mediumImpact().catchError((Object _) {}));
+      if (!MediaQuery.accessibleNavigationOf(context)) {
+        _dismissTimer = Timer(const Duration(milliseconds: 2400), _dismiss);
+      }
+    }
   }
 
   void _onActivityChanged() {
@@ -64,21 +73,32 @@ class _ClubProximityFeedbackState extends State<ClubProximityFeedback>
   }
 
   @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    // Never show a stale confirmation on returning to a previously covered route.
+    if (ModalRoute.of(context)?.isCurrent != true) _clear();
+  }
+
+  @override
   void didUpdateWidget(covariant ClubProximityFeedback oldWidget) {
     super.didUpdateWidget(oldWidget);
     if (oldWidget.api.clubId != widget.api.clubId ||
         oldWidget.api.transport.baseUrl != widget.api.transport.baseUrl) {
-      _dismissTimer?.cancel();
-      _dismissTimer = null;
-      _newlyConfirmed = 0;
+      _clear();
     }
   }
 
-  void _dismiss() {
+  void _clear() {
     _dismissTimer?.cancel();
     _dismissTimer = null;
+    _newlyConfirmed = 0;
+  }
+
+  void _dismiss() {
     if (mounted && _newlyConfirmed > 0) {
-      setState(() => _newlyConfirmed = 0);
+      setState(_clear);
+    } else {
+      _clear();
     }
   }
 
@@ -92,29 +112,35 @@ class _ClubProximityFeedbackState extends State<ClubProximityFeedback>
   }
 
   @override
-  Widget build(BuildContext context) => Stack(
-    fit: StackFit.expand,
-    children: [
-      ExcludeSemantics(
-        excluding: _newlyConfirmed > 0,
-        child: AbsorbPointer(
-          absorbing: _newlyConfirmed > 0,
-          child: widget.child,
-        ),
-      ),
-      if (_newlyConfirmed > 0)
-        Positioned.fill(
-          child: ClubProximitySuccessView(
-            newlyConfirmed: _newlyConfirmed,
-            confirmedCount: _confirmedCount,
-            onDismiss: _dismiss,
+  Widget build(BuildContext context) => PopScope(
+    canPop: _newlyConfirmed == 0,
+    onPopInvokedWithResult: (didPop, _) {
+      if (!didPop && _newlyConfirmed > 0) _dismiss();
+    },
+    child: Stack(
+      fit: StackFit.expand,
+      children: [
+        ExcludeSemantics(
+          excluding: _newlyConfirmed > 0,
+          child: AbsorbPointer(
+            absorbing: _newlyConfirmed > 0,
+            child: widget.child,
           ),
         ),
-    ],
+        if (_newlyConfirmed > 0)
+          Positioned.fill(
+            child: ClubProximitySuccessView(
+              newlyConfirmed: _newlyConfirmed,
+              confirmedCount: _confirmedCount,
+              onDismiss: _dismiss,
+            ),
+          ),
+      ],
+    ),
   );
 }
 
-/// One full-screen success state; no claim that a match was saved on the server.
+/// Full-screen confirmation of local proximity, not a server-saved match.
 class ClubProximitySuccessView extends StatelessWidget {
   const ClubProximitySuccessView({
     super.key,
@@ -128,12 +154,9 @@ class ClubProximitySuccessView extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final colors = Theme.of(context).colorScheme;
     final reducedMotion = MediaQuery.disableAnimationsOf(context);
-    final foreground = colors.onPrimary;
-
     return Material(
-      color: colors.primary,
+      color: proximityForest,
       child: SafeArea(
         child: Center(
           child: SingleChildScrollView(
@@ -147,43 +170,62 @@ class ClubProximitySuccessView extends StatelessWidget {
                       ? Duration.zero
                       : const Duration(milliseconds: 800),
                   curve: Curves.easeOutCubic,
-                  builder: (context, progress, child) => SizedBox.square(
-                    dimension: 192,
-                    child: Stack(
-                      alignment: Alignment.center,
-                      children: [
-                        for (final diameter in [188.0, 148.0, 110.0])
-                          Transform.scale(
-                            scale: .35 + .65 * progress,
-                            child: Container(
-                              width: diameter,
-                              height: diameter,
-                              decoration: BoxDecoration(
-                                shape: BoxShape.circle,
-                                border: Border.all(
-                                  color: foreground.withValues(alpha: .36),
-                                  width: 2,
+                  builder: (context, progress, child) => ExcludeSemantics(
+                    child: ConstrainedBox(
+                      constraints: const BoxConstraints(maxWidth: 240),
+                      child: AspectRatio(
+                        aspectRatio: 1.15,
+                        child: CustomPaint(
+                          painter: _ConnectionPainter(progress),
+                          child: Stack(
+                            alignment: Alignment.center,
+                            children: [
+                              for (final side in [-1.0, 1.0])
+                                Align(
+                                  alignment: Alignment(
+                                    side * (.95 - .2 * progress),
+                                    -.08,
+                                  ),
+                                  child: FractionallySizedBox(
+                                    widthFactor: .32,
+                                    child: AspectRatio(
+                                      aspectRatio: 1,
+                                      child: DecoratedBox(
+                                        decoration: BoxDecoration(
+                                          color: const Color(0xff286448),
+                                          shape: BoxShape.circle,
+                                          border: Border.all(
+                                            color: const Color(0xff8fbfa5),
+                                            width: 2,
+                                          ),
+                                        ),
+                                        child: const Center(
+                                          child: Icon(
+                                            Icons.person_rounded,
+                                            size: 36,
+                                            color: Colors.white,
+                                          ),
+                                        ),
+                                      ),
+                                    ),
+                                  ),
+                                ),
+                              Align(
+                                alignment: const Alignment(0, .62),
+                                child: Transform.scale(
+                                  scale: .3 + .7 * progress,
+                                  child: const CircleAvatar(
+                                    radius: 26,
+                                    backgroundColor: proximityLime,
+                                    foregroundColor: proximityForest,
+                                    child: Icon(Icons.check_rounded, size: 34),
+                                  ),
                                 ),
                               ),
-                            ),
-                          ),
-                        Transform.scale(
-                          scale: .45 + .55 * progress,
-                          child: Container(
-                            width: 90,
-                            height: 90,
-                            decoration: BoxDecoration(
-                              color: foreground,
-                              shape: BoxShape.circle,
-                            ),
-                            child: Icon(
-                              Icons.check_rounded,
-                              color: colors.primary,
-                              size: 58,
-                            ),
+                            ],
                           ),
                         ),
-                      ],
+                      ),
                     ),
                   ),
                 ),
@@ -192,11 +234,11 @@ class ClubProximitySuccessView extends StatelessWidget {
                   liveRegion: true,
                   child: Column(
                     children: [
-                      Text(
+                      const Text(
                         '근접 인식 성공!',
                         textAlign: TextAlign.center,
                         style: TextStyle(
-                          color: foreground,
+                          color: Colors.white,
                           fontSize: 30,
                           fontWeight: FontWeight.bold,
                         ),
@@ -205,13 +247,19 @@ class ClubProximitySuccessView extends StatelessWidget {
                       Text(
                         '동호회원 $newlyConfirmed명과 근접 확인',
                         textAlign: TextAlign.center,
-                        style: TextStyle(color: foreground, fontSize: 18),
+                        style: const TextStyle(
+                          color: Colors.white,
+                          fontSize: 18,
+                        ),
                       ),
                       const SizedBox(height: 8),
                       Text(
-                        '현재 근접 인식 $confirmedCount명 · 공동 기록은 구간 종료 후 확인',
+                        '현재 근접 인식 $confirmedCount명 · 공동 활동 기록은 구간 종료 후 확인',
                         textAlign: TextAlign.center,
-                        style: TextStyle(color: foreground, fontSize: 14),
+                        style: const TextStyle(
+                          color: Color(0xffc8e2d3),
+                          fontSize: 14,
+                        ),
                       ),
                     ],
                   ),
@@ -219,8 +267,8 @@ class ClubProximitySuccessView extends StatelessWidget {
                 const SizedBox(height: 32),
                 FilledButton(
                   style: FilledButton.styleFrom(
-                    backgroundColor: foreground,
-                    foregroundColor: colors.primary,
+                    backgroundColor: proximityLime,
+                    foregroundColor: proximityForest,
                     minimumSize: const Size(144, 48),
                   ),
                   onPressed: onDismiss,
@@ -233,4 +281,38 @@ class ClubProximitySuccessView extends StatelessWidget {
       ),
     );
   }
+}
+
+class _ConnectionPainter extends CustomPainter {
+  const _ConnectionPainter(this.progress);
+  final double progress;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final center = Offset(size.width / 2, size.height * .46);
+    final ring = Paint()
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 1.5
+      ..color = const Color(0xff8fbfa5).withValues(alpha: .35);
+    for (final fraction in [.27, .40, .48]) {
+      canvas.drawCircle(
+        center,
+        size.height * fraction * (.5 + .5 * progress),
+        ring,
+      );
+    }
+    final line = Paint()
+      ..strokeWidth = 4
+      ..strokeCap = StrokeCap.round
+      ..color = proximityLime.withValues(alpha: progress);
+    canvas.drawLine(
+      center.translate(-size.width * .24 * progress, 0),
+      center.translate(size.width * .24 * progress, 0),
+      line,
+    );
+  }
+
+  @override
+  bool shouldRepaint(covariant _ConnectionPainter oldDelegate) =>
+      oldDelegate.progress != progress;
 }

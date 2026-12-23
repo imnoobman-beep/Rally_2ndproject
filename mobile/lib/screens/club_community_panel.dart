@@ -6,7 +6,6 @@ import '../services/club_board_api.dart';
 import '../services/club_community_api.dart';
 import '../services/group_client.dart';
 import '../services/proximity/club_proximity_api.dart';
-import '../services/proximity/club_proximity_controller.dart';
 import '../services/recruitment_api.dart';
 import 'club_board_screen.dart';
 import 'club_checkin_screen.dart';
@@ -15,6 +14,7 @@ import 'club_finance_screen.dart';
 import 'club_home_summary.dart';
 import 'club_profile.dart';
 import 'club_proximity_screen.dart';
+import 'club_proximity_widgets.dart';
 import 'group_widgets.dart';
 import 'recruitment_activity.dart';
 import 'recruitment_form.dart';
@@ -303,6 +303,24 @@ class _ClubCommunityPanelState extends State<ClubCommunityPanel> {
               ],
             ),
             const SizedBox(height: 14),
+            if (member &&
+                !kIsWeb &&
+                defaultTargetPlatform == TargetPlatform.android)
+              ClubProximityEntry(
+                api: ClubProximityApi(widget.api.transport, widget.api.clubId),
+                onlyRunning: activeSection != _ClubSection.home,
+                margin: const EdgeInsets.only(bottom: 16),
+                onOpen: () => _open(
+                  ClubProximityScreen(
+                    api: ClubProximityApi(
+                      widget.api.transport,
+                      widget.api.clubId,
+                    ),
+                    clubName: club?.name,
+                  ),
+                  refresh: true,
+                ),
+              ),
             if (activeSection == _ClubSection.home) ..._home(data, openPosts),
             if (activeSection == _ClubSection.schedule)
               ..._events(data, owner, club),
@@ -329,54 +347,12 @@ class _ClubCommunityPanelState extends State<ClubCommunityPanel> {
 
   List<Widget> _home(ClubCommunity data, Iterable<Recruitment> openPosts) {
     final now = DateTime.now();
-    final proximity = ClubProximityApi(widget.api.transport, widget.api.clubId);
     final upcoming =
         data.events
             .where((event) => !event.cancelled && event.startsAt.isAfter(now))
             .toList()
           ..sort((a, b) => a.startsAt.compareTo(b.startsAt));
     return [
-      if (data.canEnter &&
-          !kIsWeb &&
-          defaultTargetPlatform == TargetPlatform.android) ...[
-        ListenableBuilder(
-          listenable: ClubProximityController.activityChanges,
-          builder: (context, _) {
-            final phase = ClubProximityController.phaseFor(proximity);
-            final active = phase == ClubActivityPhase.active;
-            final colors = Theme.of(context).colorScheme;
-            return Card(
-              margin: const EdgeInsets.symmetric(vertical: 8),
-              color: colors.primaryContainer,
-              child: ListTile(
-                contentPadding: const EdgeInsets.symmetric(
-                  horizontal: 16,
-                  vertical: 8,
-                ),
-                leading: CircleAvatar(
-                  backgroundColor: colors.primary,
-                  foregroundColor: colors.onPrimary,
-                  child: Icon(
-                    active ? Icons.bluetooth_searching : Icons.bluetooth,
-                  ),
-                ),
-                title: const Text('함께 운동하기'),
-                subtitle: Text(switch (phase) {
-                  ClubActivityPhase.active => '활동 기록 중 · 현재 상태 보기',
-                  ClubActivityPhase.starting ||
-                  ClubActivityPhase.initializing => '활동 준비 중',
-                  ClubActivityPhase.stopping => '활동 종료 처리 중',
-                  ClubActivityPhase.cleanupRequired => '블루투스 종료 확인 필요',
-                  ClubActivityPhase.idle => '동호회원 근접 인식 및 활동 기록',
-                }),
-                trailing: const Icon(Icons.chevron_right),
-                onTap: () => _open(ClubProximityScreen(api: proximity)),
-              ),
-            );
-          },
-        ),
-        const Divider(),
-      ],
       _heading('주요 공지'),
       if (data.notices.isEmpty)
         const GroupEmpty('아직 공지가 없습니다.', icon: Icons.campaign_outlined),

@@ -3,6 +3,8 @@ import 'package:material_ui/material_ui.dart';
 import '../services/club_api.dart';
 import '../services/recruitment_api.dart';
 import 'club_directory.dart';
+import 'club_proximity_screen.dart';
+import 'club_proximity_widgets.dart';
 import 'group_partner_screen.dart';
 import 'group_personal_screen.dart';
 import 'group_widgets.dart';
@@ -89,6 +91,13 @@ class _GroupTabState extends State<GroupTab> {
         ],
       ),
       const SizedBox(height: 14),
+      if (_tab != 0)
+        ClubActivityResumeBanner(
+          transport: widget.api.transport,
+          onOpen: (owner) => _open(
+            ClubProximityScreen(api: owner.api, clubName: owner.clubName),
+          ),
+        ),
       if (_tab == 2)
         _RecruitmentList(api: widget.api, forest: widget.forest)
       else

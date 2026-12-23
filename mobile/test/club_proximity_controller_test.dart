@@ -6,6 +6,8 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:rally_mobile/screens/club_proximity_feedback.dart';
+import 'package:rally_mobile/screens/club_proximity_screen.dart';
+import 'package:rally_mobile/screens/club_proximity_widgets.dart';
 import 'package:rally_mobile/services/auth_service.dart';
 import 'package:rally_mobile/services/group_client.dart';
 import 'package:rally_mobile/services/proximity/ble_service.dart';
@@ -208,6 +210,24 @@ void main() {
     ble.signals.add(peer);
     await tester.pump();
     expect(find.text('근접 인식 성공!'), findsNothing);
+
+    // A lost signal can become confirmed again, but the same participation
+    // token must not trigger another full-screen success during this activity.
+    var replayCount = 0;
+    void countConfirmation() => replayCount++;
+    ClubProximityController.confirmations.addListener(countConfirmation);
+    now = now.add(const Duration(seconds: 10));
+    ble.signals.add(peer);
+    await tester.pump();
+    now = now.add(const Duration(seconds: 5));
+    ble.signals.add(peer);
+    await tester.pump();
+    now = now.add(const Duration(seconds: 5));
+    ble.signals.add(peer);
+    await tester.pump();
+    expect(controller.confirmedCount, 1);
+    expect(replayCount, 0);
+    ClubProximityController.confirmations.removeListener(countConfirmation);
     await controller.stop();
     controller.releaseView();
     await tester.pumpWidget(const SizedBox.shrink());
@@ -216,6 +236,129 @@ void main() {
     await ble.statuses.close();
     AuthService.currentUser = null;
   });
+
+  testWidgets(
+    'resume entry follows radio owner without exposing other clubs or accounts',
+    (tester) async {
+      AuthService.currentUser = {'id': 'resume-entry-test'};
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+      final api = TestApi(23);
+      final ble = TestBle();
+      final controller = ClubProximityController.acquire(
+        api,
+        clubName: 'RALLY 동호회',
+        ble: ble,
+        openStore: () async => MemoryStore(),
+      );
+      ClubProximityController? opened;
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: Column(
+              children: [
+                ClubProximityEntry(
+                  api: api,
+                  onlyRunning: true,
+                  onOpen: () {},
+                  title: '동호회 활동',
+                ),
+                ClubProximityEntry(
+                  api: TestApi(24),
+                  onlyRunning: true,
+                  onOpen: () {},
+                  title: '다른 동호회',
+                ),
+                ClubActivityResumeBanner(
+                  transport: api.transport,
+                  onOpen: (owner) => opened = owner,
+                ),
+                ClubActivityResumeBanner(
+                  transport: const GroupClient(
+                    baseUrl: 'http://elsewhere.invalid/api',
+                  ),
+                  onOpen: (_) {},
+                ),
+              ],
+            ),
+          ),
+        ),
+      );
+      await tester.pump();
+      expect(find.text('동호회 활동'), findsNothing);
+      await controller.start();
+      await tester.pump();
+      expect(find.text('동호회 활동'), findsOneWidget);
+      expect(find.text('다른 동호회'), findsNothing);
+      expect(find.text('RALLY 동호회'), findsOneWidget);
+      expect(find.text('활동 경과'), findsNWidgets(2));
+      await tester.tap(find.text('RALLY 동호회'));
+      expect(opened, same(controller));
+      expect(controller.claimCelebration(), isTrue);
+      expect(controller.claimCelebration(), isFalse);
+      AuthService.currentUser = {'id': 'different-account'};
+      expect(ClubProximityController.ownerForTransport(api.transport), isNull);
+      AuthService.currentUser = {'id': 'resume-entry-test'};
+      await controller.stop();
+      await tester.pump();
+      expect(find.text('동호회 활동'), findsNothing);
+      expect(find.text('RALLY 동호회'), findsNothing);
+      await tester.pumpWidget(const SizedBox.shrink());
+      controller.releaseView();
+      await tester.pump();
+      await ble.signals.close();
+      await ble.statuses.close();
+      AuthService.currentUser = null;
+    },
+  );
+
+  testWidgets(
+    'activity screen keeps start and stop visible on a narrow device',
+    (tester) async {
+      tester.view.physicalSize = const Size(320, 640);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+      AuthService.currentUser = {'id': 'activity-screen-test'};
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+      final api = TestApi(25);
+      final ble = TestBle();
+      final controller = ClubProximityController.acquire(
+        api,
+        ble: ble,
+        openStore: () async => MemoryStore(),
+      );
+      await tester.pumpWidget(
+        MaterialApp(
+          builder: (context, child) => MediaQuery(
+            data: MediaQuery.of(context).copyWith(
+              disableAnimations: true,
+              textScaler: const TextScaler.linear(1.3),
+            ),
+            child: child!,
+          ),
+          home: ClubProximityScreen(api: api, clubName: '테스트 동호회'),
+        ),
+      );
+      await tester.pump();
+      expect(find.text('동의하고 활동 시작'), findsOneWidget);
+      await tester.tap(find.text('동의하고 활동 시작'));
+      await tester.pump();
+      expect(controller.phase, ClubActivityPhase.active);
+      expect(find.text('활동 종료'), findsOneWidget);
+      expect(tester.takeException(), isNull);
+      await tester.tap(find.text('활동 종료'));
+      await tester.pump();
+      expect(controller.phase, ClubActivityPhase.idle);
+      expect(find.text('동의하고 활동 시작'), findsOneWidget);
+      expect(tester.takeException(), isNull);
+      await tester.pumpWidget(const SizedBox.shrink());
+      controller.releaseView();
+      await tester.pump();
+      await ble.signals.close();
+      await ble.statuses.close();
+      AuthService.currentUser = null;
+    },
+  );
 
   testWidgets('failed BLE stop reserves the radio until retry succeeds', (
     tester,

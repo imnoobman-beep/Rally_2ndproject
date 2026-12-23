@@ -56,6 +56,7 @@ class ClubProximityController extends ChangeNotifier
 
   static ClubProximityController acquire(
     ClubProximityApi api, {
+    String? clubName,
     BleService? ble,
     Future<ClubOutboxStore> Function()? openStore,
     DateTime Function()? trackerNow,
@@ -73,6 +74,9 @@ class ClubProximityController extends ChangeNotifier
         openStore: openStore,
       ),
     );
+    if (clubName != null && clubName.trim().isNotEmpty) {
+      value._clubName = clubName.trim();
+    }
     value._views++;
     scheduleMicrotask(() {
       unawaited(value._refreshHistory());
@@ -89,9 +93,23 @@ class ClubProximityController extends ChangeNotifier
   }
 
   static ClubActivityPhase phaseFor(ClubProximityApi api) =>
-      _radioOwner?._keyValue == _key(api, AuthService.currentId)
-      ? _radioOwner!.phase
-      : ClubActivityPhase.idle;
+      ownerFor(api)?.phase ?? ClubActivityPhase.idle;
+
+  /// Read-only UI lookup: never creates a controller or exposes another account's activity.
+  static ClubProximityController? ownerForTransport(GroupClient transport) {
+    final owner = _radioOwner;
+    return owner != null &&
+            !owner._disposed &&
+            owner._sameAccount &&
+            owner.api.transport.baseUrl == transport.baseUrl
+        ? owner
+        : null;
+  }
+
+  static ClubProximityController? ownerFor(ClubProximityApi api) {
+    final owner = ownerForTransport(api.transport);
+    return owner?.api.clubId == api.clubId ? owner : null;
+  }
 
   static bool isActiveFor(ClubProximityApi api) =>
       phaseFor(api) == ClubActivityPhase.active;
@@ -101,6 +119,8 @@ class ClubProximityController extends ChangeNotifier
   final BleService _ble;
   final Future<ClubOutboxStore> Function() _openStore;
   final DateTime Function()? _trackerNow;
+  String? _clubName;
+  String? get clubName => _clubName;
   int _views = 0;
   ClubProximityController._(
     this.api,
@@ -137,6 +157,19 @@ class ClubProximityController extends ChangeNotifier
   ClubActivityEndReason? get endReason => _endNotices[_keyValue];
   String? get connectionError => _peerCheckError ?? _heartbeatError;
   Duration get elapsed => _elapsed.elapsed;
+  Duration? _lastCelebrationAt;
+  final _celebratedTokens = <String>{};
+
+  /// Full-screen feedback is shared across routes; metrics still update for every confirmation.
+  bool claimCelebration() {
+    if (!active || !_sameAccount || !_foreground) return false;
+    final now = elapsed;
+    final last = _lastCelebrationAt;
+    if (last != null && now - last < const Duration(seconds: 8)) return false;
+    _lastCelebrationAt = now;
+    return true;
+  }
+
   Duration? get remaining {
     final expiry = expiresAt;
     if (expiry == null) return null;
@@ -433,6 +466,8 @@ class ClubProximityController extends ChangeNotifier
       }
       _lastHeartbeat = 0;
       _queued.clear();
+      _celebratedTokens.clear();
+      _lastCelebrationAt = null;
       _eligibleUntil.clear();
       _retryAfter.clear();
       _checking.clear();
@@ -602,9 +637,11 @@ class ClubProximityController extends ChangeNotifier
       final tracker = _tracker!;
       final before = tracker.completedCount;
       final changed = tracker.observe(signal.token, signal.rssi);
-      // Only the candidate -> confirmed transition produces success feedback.
-      // Subsequent signal packets, history refreshes and sync do not replay it.
-      if (changed == ProximityState.confirmed) {
+      // Celebrate the first confirmation per participation token in this
+      // activity, even if it later reconnects. Tracking and saving continue
+      // normally. A token is not a persistent member identity.
+      if (changed == ProximityState.confirmed &&
+          _celebratedTokens.add(signal.token)) {
         _confirmations.value = ClubProximityConfirmation(
           tracker.confirmedCount,
         );
