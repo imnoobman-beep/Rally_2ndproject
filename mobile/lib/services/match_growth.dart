@@ -13,6 +13,7 @@ class MatchGrowth {
   final int player;
   final Map<String, double> metrics;
   final Map<String, String> posture;
+  List<AttackAttempt>? attackAttempts;
 
   final bool comparable;
 
@@ -50,6 +51,8 @@ class MatchGrowth {
     final coach = MovementCoach(t, report);
     final details = coach.details;
     return MatchGrowth(key, report.doubles, id, {
+      if (t.attackAttempts[id] case final attacks?)
+        '공격 시도 횟수': attacks.length.toDouble(),
       '분당 이동거리': report.meters * 60000 / (report.segments * stepMs),
       for (final (i, name) in PlayerReport.zones.indexed)
         '$name 비중': 100 * report.share(i),
@@ -58,7 +61,7 @@ class MatchGrowth {
       if (details.visitedCells case final value?) '코트 사용 범위': value.toDouble(),
       if (coach.returns >= 3) '중앙 복귀': coach.medianSeconds!,
       if (coach.pairReliable && coach.spacing != null) '파트너 간격': coach.spacing!,
-    }, coach.postureSummary);
+    }, coach.postureSummary)..attackAttempts = t.attackAttempts[id];
   }
 
   static Future<List<MatchGrowth>> load(
@@ -101,6 +104,7 @@ class MatchGrowth {
   }
 
   static String unit(String label) => switch (label) {
+    '공격 시도 횟수' => '회',
     '분당 이동거리' => 'm/분',
     '중앙 복귀' => '초',
     '최고 이동 속도' => 'm/s',
@@ -111,6 +115,7 @@ class MatchGrowth {
   String display(String name) {
     final v = metrics[name];
     if (v == null) return '—';
+    if (name == '공격 시도 횟수') return '${v.toInt()}회';
     if (name == '코트 사용 범위') return '${v.toInt()}/9칸';
     return '${v.toStringAsFixed(name == "중앙 복귀" || name == "파트너 간격" ? 2 : 1)} ${unit(name)}';
   }

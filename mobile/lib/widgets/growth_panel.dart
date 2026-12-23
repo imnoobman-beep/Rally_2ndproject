@@ -19,7 +19,7 @@ class _GrowthPanelState extends State<GrowthPanel> {
   late final data = MatchGrowth.load(widget.box, widget.rows);
   bool? doubles;
   int index = 0;
-  String metric = '분당 이동거리';
+  String metric = '공격 시도 횟수';
   String? reply;
   bool sending = false;
 
@@ -59,7 +59,7 @@ class _GrowthPanelState extends State<GrowthPanel> {
           isExpanded: true,
           items: [
             for (final m in [
-              '분당 이동거리',
+              '공격 시도 횟수',
               '활동 일관성',
               '최고 이동 속도',
               '코트 사용 범위',
@@ -187,7 +187,7 @@ class _GrowthPanelState extends State<GrowthPanel> {
                               doubles = d;
                               index = 0;
                               reply = null;
-                              metric = '분당 이동거리';
+                              metric = '공격 시도 횟수';
                             }),
                     ),
               ],
@@ -235,6 +235,22 @@ class _GrowthPanelState extends State<GrowthPanel> {
               selected: metric,
               onSelect: (name) => setState(() => metric = name),
             ),
+            if (now.attackAttempts case final attempts?
+                when attempts.isNotEmpty)
+              ExpansionTile(
+                title: Text('공격 시도 후보 ${attempts.length}회'),
+                children: [
+                  for (final a in attempts)
+                    ListTile(
+                      title: Text(
+                        '${(a.ms ~/ 60000).toString().padLeft(2, "0")}:${(a.ms ~/ 1000 % 60).toString().padLeft(2, "0")}.${(a.ms % 1000).toString().padLeft(3, "0")}',
+                      ),
+                      subtitle: Text(
+                        '팔 움직임과 손목 근처 셔틀이 겹쳤고 상대 코트 방향 궤적이 이어졌어요. 손목 거리 몸통 길이 ${a.distance.toStringAsFixed(2)}배 · 화면상 속도 ${a.speed.toStringAsFixed(2)}/초',
+                      ),
+                    ),
+                ],
+              ),
             if (!now.comparable)
               const Text('추적 자료가 부족해 레이더 지표를 계산하지 못했어요.')
             else if (prev == null)
@@ -272,7 +288,7 @@ class _GrowthPanelState extends State<GrowthPanel> {
                 for (final row in [
                   ['지표', if (prev != null) '이전', '선택 영상'],
                   for (final m in [
-                    '분당 이동거리',
+                    '공격 시도 횟수',
                     '전위 비중',
                     '중위 비중',
                     '후위 비중',

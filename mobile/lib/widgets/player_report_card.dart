@@ -132,6 +132,11 @@ class _PlayerReportCardState extends State<PlayerReportCard> {
             if (r.observed == 0)
               const Text('이 선수의 코트 안 위치가 기록되지 않았어요.')
             else ...[
+              if (widget.tracker.overheadSwing.counts[r.id]
+                  case final count?) ...[
+                Text('스매시형 스윙 후보 · ${count}회'),
+                const Text('관절 움직임에서 찾은 실험 지표예요. 클리어와 헛스윙도 포함될 수 있어요.'),
+              ],
               Text(
                 r.segments == 0
                     ? '연속 감지 기록이 없어 거리를 계산할 수 없어요.'
