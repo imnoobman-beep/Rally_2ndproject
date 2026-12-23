@@ -2,6 +2,7 @@ import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../services/match_api.dart';
+import '../services/rally_calendar.dart';
 
 class MatchDetailSheet extends StatefulWidget {
   final Color forestColor;
@@ -9,6 +10,9 @@ class MatchDetailSheet extends StatefulWidget {
   final Color sandColor;
   final dynamic match;
   final bool isCompleted;
+  final bool isHost;
+  final bool canAddToCalendar;
+  final RallyCalendar? calendar;
   final VoidCallback onReviewTap;
   final VoidCallback onChanged;
 
@@ -19,6 +23,9 @@ class MatchDetailSheet extends StatefulWidget {
     required this.sandColor,
     required this.match,
     required this.isCompleted,
+    required this.isHost,
+    required this.canAddToCalendar,
+    this.calendar,
     required this.onReviewTap,
     required this.onChanged,
   });
@@ -30,6 +37,68 @@ class MatchDetailSheet extends StatefulWidget {
 class _MatchDetailSheetState extends State<MatchDetailSheet> {
   late final TextEditingController _myScoreCtrl;
   late final TextEditingController _oppScoreCtrl;
+  bool _calendarBusy = false;
+  bool _deleting = false;
+
+  void _notice(String message) {
+    ScaffoldMessenger.of(context)
+        .showSnackBar(SnackBar(content: Text(message)));
+  }
+
+  Future<void> _addToCalendar(int id) async {
+    setState(() => _calendarBusy = true);
+    try {
+      await widget.calendar!.addMatch(
+        id,
+        Map<String, dynamic>.from(widget.match as Map),
+        widget.isHost ? CalendarKind.hosted : CalendarKind.joined,
+      );
+      if (mounted) _notice('홈 달력에 경기 일정이 저장됐어요.');
+    } catch (_) {
+      if (mounted) _notice('달력에 추가하지 못했어요. 다시 시도해 주세요.');
+    } finally {
+      if (mounted) setState(() => _calendarBusy = false);
+    }
+  }
+
+  Future<void> _delete(int id) async {
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text('등록한 경기를 삭제할까요?'),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context),
+            child: const Text('취소'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(context, true),
+            child: const Text('삭제'),
+          ),
+        ],
+      ),
+    );
+    if (confirmed != true || !mounted) return;
+
+    final calendar = widget.calendar;
+    final onChanged = widget.onChanged;
+    setState(() => _deleting = true);
+    try {
+      if (!await MatchApi.deleteMatch(id)) {
+        if (mounted) _notice('경기를 삭제하지 못했어요. 다시 시도해 주세요.');
+        return;
+      }
+      try {
+        await calendar?.removeMatch(id);
+      } catch (_) {
+        if (mounted) _notice('경기는 삭제됐어요. 달력에서 일정을 직접 삭제해 주세요.');
+      }
+      if (mounted) Navigator.pop(context);
+      onChanged();
+    } finally {
+      if (mounted) setState(() => _deleting = false);
+    }
+  }
 
   @override
   void initState() {
@@ -342,19 +411,23 @@ class _MatchDetailSheetState extends State<MatchDetailSheet> {
                   ),
                 ),
               ],
-              const SizedBox(height: 10),
-              TextButton.icon(
-                style: TextButton.styleFrom(foregroundColor: Colors.red),
-                onPressed: () async {
-                  final ok = await MatchApi.deleteMatch(matchId);
-                  if (ok && context.mounted) {
-                    Navigator.pop(context);
-                    widget.onChanged();
-                  }
-                },
-                icon: const Icon(Icons.delete_outline),
-                label: const Text('이 경기 삭제'),
-              ),
+              if (widget.canAddToCalendar && widget.calendar != null)
+                OutlinedButton.icon(
+                  onPressed: _calendarBusy || _deleting
+                      ? null
+                      : () => _addToCalendar(matchId),
+                  icon: const Icon(Icons.event_available_outlined),
+                  label: const Text('홈 달력에 추가'),
+                ),
+              if (widget.isHost)
+                TextButton.icon(
+                  style: TextButton.styleFrom(foregroundColor: Colors.red),
+                  onPressed: _deleting || _calendarBusy
+                      ? null
+                      : () => _delete(matchId),
+                  icon: const Icon(Icons.delete_outline),
+                  label: const Text('이 경기 삭제'),
+                ),
             ],
           ),
         ),
