@@ -337,7 +337,7 @@ class _RallyScreenState extends State<RallyScreen>
               : const GroupTab(forest: forest, sand: sand),
         ];
       case 4:
-        return [const MyPageTab()];
+        return [MyPageTab(calendar: _calendar)];
       default:
         return [];
     }

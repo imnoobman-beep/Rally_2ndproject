@@ -1,5 +1,4 @@
 import 'dart:async';
-import 'dart:convert';
 import 'dart:io' as io;
 import 'dart:math' as math;
 import 'dart:typed_data';
@@ -11,11 +10,12 @@ import 'package:hive_flutter/hive_flutter.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:path_provider/path_provider.dart';
 import 'package:video_player/video_player.dart';
-import 'package:crypto/crypto.dart';
 
 import '../services/auth_service.dart';
 import '../widgets/guest_history.dart';
 import '../services/mypage_member_api.dart';
+import '../services/mypage_store.dart';
+import '../services/rally_calendar.dart';
 
 const _forest = Color(0xff123e2c);
 const _lime = Color(0xffd5f347);
@@ -61,19 +61,6 @@ void main() {
 
 typedef _Record = Map<String, dynamic>;
 
-Future<void>? _hiveInit;
-
-Future<Box<dynamic>> _openStore(String memberId) async {
-  await (_hiveInit ??= Hive.initFlutter());
-  final key = memberId.isEmpty
-      ? 'demo'
-      : sha256.convert(utf8.encode(memberId)).toString();
-  final name = 'rally_mypage_v2_$key';
-  return Hive.isBoxOpen(name)
-      ? Hive.box<dynamic>(name)
-      : await Hive.openBox<dynamic>(name);
-}
-
 String _dateText(DateTime date) => date.toIso8601String().substring(0, 10);
 String _text(_Record record, String key, [String fallback = '']) =>
     record[key]?.toString() ?? fallback;
@@ -84,7 +71,8 @@ String _localProfileGrade(_Record profile) =>
     _text(profile, 'localGrade', _text(profile, 'grade')).trim();
 
 class MyPageTab extends StatefulWidget {
-  const MyPageTab({super.key});
+  const MyPageTab({super.key, this.calendar});
+  final RallyCalendar? calendar;
 
   @override
   State<MyPageTab> createState() => _MyPageTabState();
@@ -110,7 +98,9 @@ class _MyPageTabState extends State<MyPageTab> with WidgetsBindingObserver {
     final version = ++_loadVersion;
     _storeMemberId = memberId;
     try {
-      final box = await _openStore(memberId);
+      final box = await openMyPageStore(
+        widget.calendar?.practiceMemberId ?? memberId,
+      );
       if (mounted &&
           version == _loadVersion &&
           memberId == AuthService.currentId) {
@@ -120,7 +110,6 @@ class _MyPageTabState extends State<MyPageTab> with WidgetsBindingObserver {
         });
       }
     } catch (error) {
-      _hiveInit = null;
       if (mounted && version == _loadVersion)
         setState(() => _loadError = error);
     }
@@ -285,7 +274,9 @@ class _MyPageTabState extends State<MyPageTab> with WidgetsBindingObserver {
               leading: Icon(kind.icon, color: _forest),
               title: Text(kind.title),
               trailing: const Icon(Icons.chevron_right),
-              onTap: () => _show(_RecordsPage(box: box, kind: kind)),
+              onTap: () => _show(
+                _RecordsPage(box: box, kind: kind, calendar: widget.calendar),
+              ),
             ),
           ),
         Card(
@@ -458,7 +449,13 @@ class _ProfilePage extends StatelessWidget {
 }
 
 class _RecordsPage extends StatefulWidget {
-  const _RecordsPage({required this.box, required this.kind, this.initialDate});
+  const _RecordsPage({
+    required this.box,
+    required this.kind,
+    this.initialDate,
+    this.calendar,
+  });
+  final RallyCalendar? calendar;
   final Box<dynamic> box;
   final _RecordKind kind;
   final DateTime? initialDate;
@@ -488,6 +485,7 @@ class _RecordsPageState extends State<_RecordsPage> {
     ),
   ];
   static const _practiceFields = [
+    _Field('title', '연습 제목', requiredValue: false, limit: 60),
     _Field('date', '연습 날짜', date: true),
     _Field('drill', '연습 종류', options: _drills),
     _Field('minutes', '연습 시간(분)', integer: true, minimum: 1),
@@ -506,12 +504,34 @@ class _RecordsPageState extends State<_RecordsPage> {
   late DateTime _selectedDay;
   _CalendarView _calendarView = _CalendarView.month;
   bool _changingPlan = false;
+  RallyCalendar? _practiceCalendar;
+  Future<void>? _calendarLoad;
+
+  Future<void> _loadPracticeCalendar() async {
+    await Future.wait<void>([
+      _practiceCalendar!.load(),
+      _practiceCalendar!.loadAttendance(),
+    ]);
+  }
+
+  @override
+  void dispose() {
+    if (widget.calendar == null) _practiceCalendar?.dispose();
+    super.dispose();
+  }
 
   @override
   void initState() {
     super.initState();
     _selectedDay = DateUtils.dateOnly(widget.initialDate ?? DateTime.now());
     if (widget.initialDate != null) _calendarView = _CalendarView.day;
+    if (widget.kind == _RecordKind.practice) {
+      final memberId = AuthService.currentId;
+      _practiceCalendar =
+          widget.calendar ??
+          RallyCalendar(guest: memberId.isEmpty, memberId: memberId);
+      _calendarLoad = _loadPracticeCalendar();
+    }
   }
 
   List<_Record> get _items {
@@ -650,6 +670,19 @@ class _RecordsPageState extends State<_RecordsPage> {
 
   @override
   Widget build(BuildContext context) {
+    final calendar = _practiceCalendar;
+    if (calendar == null) return _buildRecords(context);
+    return FutureBuilder<void>(
+      future: _calendarLoad,
+      builder: (context, snapshot) => ListenableBuilder(
+        listenable: calendar,
+        builder: (context, _) =>
+            _buildRecords(context, calendarError: snapshot.hasError),
+      ),
+    );
+  }
+
+  Widget _buildRecords(BuildContext context, {bool calendarError = false}) {
     final kind = widget.kind;
     final items = _items;
     final start = switch (_calendarView) {
@@ -664,7 +697,20 @@ class _RecordsPageState extends State<_RecordsPage> {
     };
     final startText = _dateText(start);
     final endText = _dateText(end);
-    final recordCounts = <String, int>{};
+    bool inPeriod(String day) =>
+        day.compareTo(startText) >= 0 && day.compareTo(endText) < 0;
+    final attendance = _practiceCalendar?.attendance ?? const <String>{};
+    final memos = <String, List<CalendarEntry>>{};
+    for (final entry in _practiceCalendar?.entries ?? const <CalendarEntry>[]) {
+      if (entry.kind == CalendarKind.memo) {
+        (memos[calendarDayKey(entry.day)] ??= []).add(entry);
+      }
+    }
+    final homeDays = {...attendance, ...memos.keys}.where(inPeriod).toList()
+      ..sort((a, b) => b.compareTo(a));
+    final recordCounts = <String, int>{
+      for (final entry in memos.entries) entry.key: entry.value.length,
+    };
     for (final row in items) {
       final date = _text(row, 'date');
       recordCounts.update(date, (count) => count + 1, ifAbsent: () => 1);
@@ -674,8 +720,7 @@ class _RecordsPageState extends State<_RecordsPage> {
             .where(
               (row) => kind == _RecordKind.event
                   ? _filter == '전체' || row['division'] == _filter
-                  : _text(row, 'date').compareTo(startText) >= 0 &&
-                        _text(row, 'date').compareTo(endText) < 0,
+                  : inPeriod(_text(row, 'date')),
             )
             .toList()
           ..sort(
@@ -719,6 +764,7 @@ class _RecordsPageState extends State<_RecordsPage> {
               view: _calendarView,
               selectedDay: _selectedDay,
               counts: recordCounts,
+              attendance: attendance,
               onNavigate: _navigateCalendar,
               onViewSelected: (view) => setState(() => _calendarView = view),
               onDaySelected: (date) => setState(() {
@@ -734,7 +780,13 @@ class _RecordsPageState extends State<_RecordsPage> {
               ),
             ),
           ],
-          if (visible.isEmpty)
+          if (calendarError)
+            TextButton(
+              onPressed: () =>
+                  setState(() => _calendarLoad = _loadPracticeCalendar()),
+              child: const Text('홈 달력 기록을 읽지 못했어요. 다시 시도'),
+            ),
+          if (visible.isEmpty && homeDays.isEmpty)
             Padding(
               padding: const EdgeInsets.all(16),
               child: Text(
@@ -744,6 +796,45 @@ class _RecordsPageState extends State<_RecordsPage> {
               ),
             ),
           for (final row in visible) _recordCard(row),
+          if (homeDays.isNotEmpty) ...[
+            const Padding(
+              padding: EdgeInsets.fromLTRB(8, 16, 8, 4),
+              child: Text(
+                '홈 달력 출석·메모',
+                style: TextStyle(fontWeight: FontWeight.bold),
+              ),
+            ),
+            for (final day in homeDays)
+              Card(
+                color: _sand,
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    ListTile(
+                      title: Text(day),
+                      trailing: attendance.contains(day)
+                          ? const Chip(
+                              avatar: Icon(
+                                Icons.check_circle_outline,
+                                color: _forest,
+                              ),
+                              label: Text('출석 완료'),
+                            )
+                          : null,
+                    ),
+                    for (final memo in memos[day] ?? const <CalendarEntry>[])
+                      ListTile(
+                        leading: const Icon(
+                          Icons.sticky_note_2_outlined,
+                          color: _forest,
+                        ),
+                        title: Text(memo.title),
+                        subtitle: memo.note.isEmpty ? null : Text(memo.note),
+                      ),
+                  ],
+                ),
+              ),
+          ],
         ],
       ),
       bottomNavigationBar: SafeArea(
@@ -784,11 +875,13 @@ class _RecordsPageState extends State<_RecordsPage> {
             '${sport != '단식' && partner.isNotEmpty ? ' · 파트너 $partner' : ''}'
             '${scores.isEmpty ? '' : '\n세트 점수 · $scores'}';
       case _RecordKind.practice:
-        title = _text(row, 'drill');
+        final drill = _text(row, 'drill');
+        title = _text(row, 'title').trim();
+        if (title.isEmpty) title = drill;
         final attempts = _number(row, 'attempts');
         final successes = _number(row, 'successes');
         summary =
-            '$date · ${_number(row, 'minutes')}분\n'
+            '$date · $drill · ${_number(row, 'minutes')}분\n'
             '$attempts회 중 $successes회 성공 · ${_rate(successes, attempts)}';
       case _RecordKind.plan:
         title = _text(row, 'title');
@@ -1827,6 +1920,7 @@ class _RecordCalendar extends StatelessWidget {
     required this.view,
     required this.selectedDay,
     required this.counts,
+    required this.attendance,
     required this.onViewSelected,
     required this.onNavigate,
     required this.onDaySelected,
@@ -1835,18 +1929,26 @@ class _RecordCalendar extends StatelessWidget {
   final _CalendarView view;
   final DateTime selectedDay;
   final Map<String, int> counts;
+  final Set<String> attendance;
   final ValueChanged<_CalendarView> onViewSelected;
   final ValueChanged<int> onNavigate;
   final ValueChanged<DateTime> onDaySelected;
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context) => LayoutBuilder(
+    builder: (context, constraints) =>
+        _buildCard(context, compact: constraints.maxWidth < 400),
+  );
+
+  Widget _buildCard(BuildContext context, {required bool compact}) {
     final start = _weekStart(selectedDay);
     final end = DateUtils.addDaysToDate(start, 6);
     final title = switch (view) {
       _CalendarView.month => '${selectedDay.year}년 ${selectedDay.month}월',
       _CalendarView.week =>
-        start.year == end.year
+        compact
+            ? '${start.month}/${start.day} ~ ${end.month}/${end.day}'
+            : start.year == end.year
             ? '${_koreanDate(start)} ~ ${end.month}월 ${end.day}일'
             : '${_koreanDate(start)} ~ ${_koreanDate(end)}',
       _CalendarView.day => _koreanDate(selectedDay),
@@ -1867,7 +1969,7 @@ class _RecordCalendar extends StatelessWidget {
         ],
       ),
       child: Container(
-        padding: const EdgeInsets.all(12),
+        padding: EdgeInsets.all(compact ? 8 : 12),
         decoration: BoxDecoration(
           borderRadius: radius,
           border: Border.all(color: const Color(0xffe9dfc6)),
@@ -1878,6 +1980,7 @@ class _RecordCalendar extends StatelessWidget {
           ),
         ),
         child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             Wrap(
               alignment: WrapAlignment.center,
@@ -1885,7 +1988,12 @@ class _RecordCalendar extends StatelessWidget {
               children: [
                 for (final option in _CalendarView.values)
                   ChoiceChip(
-                    label: Text(option.label),
+                    label: Text(
+                      compact && option == _CalendarView.week
+                          ? '주간'
+                          : option.label,
+                      semanticsLabel: option.label,
+                    ),
                     selected: view == option,
                     selectedColor: _lime,
                     backgroundColor: _cream,
@@ -1917,29 +2025,29 @@ class _RecordCalendar extends StatelessWidget {
                 ),
               ],
             ),
-            AnimatedSwitcher(
+            TweenAnimationBuilder<double>(
+              key: ValueKey(view),
+              tween: Tween(begin: 0.0, end: 1.0),
               duration: MediaQuery.disableAnimationsOf(context)
                   ? Duration.zero
-                  : const Duration(milliseconds: 200),
-              transitionBuilder: (child, animation) => AnimatedBuilder(
-                animation: animation,
-                child: FadeTransition(opacity: animation, child: child),
-                builder: (context, child) => Transform(
-                  alignment: Alignment.topCenter,
-                  transform: Matrix4.identity()
-                    ..setEntry(3, 2, 0.001)
-                    ..rotateX(0.18 * (1 - animation.value)),
-                  child: child,
-                ),
+                  : const Duration(milliseconds: 180),
+              builder: (context, value, child) => Opacity(
+                opacity: value,
+                child: compact
+                    ? child
+                    : Transform(
+                        alignment: Alignment.topCenter,
+                        transform: Matrix4.identity()
+                          ..setEntry(3, 2, 0.001)
+                          ..rotateX(0.18 * (1 - value)),
+                        child: child,
+                      ),
               ),
-              child: KeyedSubtree(
-                key: ValueKey(view),
-                child: switch (view) {
-                  _CalendarView.month => _month(),
-                  _CalendarView.week => _week(start),
-                  _CalendarView.day => _day(),
-                },
-              ),
+              child: switch (view) {
+                _CalendarView.month => _month(),
+                _CalendarView.week => _week(start, compact: compact),
+                _CalendarView.day => _day(),
+              },
             ),
           ],
         ),
@@ -1977,13 +2085,14 @@ class _RecordCalendar extends StatelessWidget {
       ? const SizedBox(height: 44)
       : _cell(DateTime(first.year, first.month, day));
 
-  Widget _week(DateTime start) => Row(
+  Widget _week(DateTime start, {required bool compact}) => Row(
     children: [
       for (var index = 0; index < _weekdays.length; index++)
         Expanded(
           child: _cell(
             DateUtils.addDaysToDate(start, index),
             weekday: _weekdays[index],
+            compact: compact,
           ),
         ),
     ],
@@ -2010,16 +2119,19 @@ class _RecordCalendar extends StatelessWidget {
     ),
   );
 
-  Widget _cell(DateTime date, {String? weekday}) {
+  Widget _cell(DateTime date, {String? weekday, bool compact = false}) {
     final selected = DateUtils.isSameDay(date, selectedDay);
     final today = DateUtils.isSameDay(date, DateTime.now());
-    final count = counts[_dateText(date)] ?? 0;
+    final day = _dateText(date);
+    final count = counts[day] ?? 0;
+    final attended = attendance.contains(day);
     final foreground = selected ? _cream : _forest;
     return Semantics(
-      label: '${_koreanDate(date)}, 기록 $count건${today ? ', 오늘' : ''}',
+      label:
+          '${_koreanDate(date)}, 기록 $count건${attended ? ', 출석 완료' : ''}${today ? ', 오늘' : ''}',
       selected: selected,
       child: Padding(
-        padding: const EdgeInsets.all(2),
+        padding: EdgeInsets.symmetric(horizontal: compact ? 1 : 2, vertical: 2),
         child: TextButton(
           style: TextButton.styleFrom(
             padding: const EdgeInsets.symmetric(vertical: 5),
@@ -2044,20 +2156,32 @@ class _RecordCalendar extends StatelessWidget {
               mainAxisSize: MainAxisSize.min,
               children: [
                 if (weekday != null)
-                  Text(weekday, style: const TextStyle(fontSize: 11)),
-                Text(
-                  '${date.day}',
-                  style: const TextStyle(fontWeight: FontWeight.w700),
+                  FittedBox(
+                    fit: BoxFit.scaleDown,
+                    child: Text(weekday, style: const TextStyle(fontSize: 11)),
+                  ),
+                FittedBox(
+                  fit: BoxFit.scaleDown,
+                  child: Text(
+                    '${date.day}',
+                    style: const TextStyle(fontWeight: FontWeight.w700),
+                  ),
                 ),
                 SizedBox(
-                  height: 7,
-                  child: count == 0
-                      ? null
-                      : Icon(
+                  height: 10,
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      if (attended)
+                        Icon(Icons.check, size: 10, color: foreground),
+                      if (count > 0)
+                        Icon(
                           Icons.circle,
                           size: 5,
                           color: selected ? _lime : _forest,
                         ),
+                    ],
+                  ),
                 ),
               ],
             ),
