@@ -13,6 +13,9 @@ class GrowthRadar extends StatelessWidget {
   final List<MatchGrowth> history;
   final String selected;
   final ValueChanged<String> onSelect;
+  final List<String>? _serverNames;
+  final Map<String, double>? _serverMetrics;
+  final Map<String, double> _serverLimits;
   const GrowthRadar({
     super.key,
     required this.current,
@@ -20,7 +23,23 @@ class GrowthRadar extends StatelessWidget {
     required this.history,
     required this.selected,
     required this.onSelect,
-  });
+  }) : _serverNames = null,
+       _serverMetrics = null,
+       _serverLimits = const {};
+
+  const GrowthRadar.server({
+    super.key,
+    required List<String> names,
+    required Map<String, double>? metrics,
+    required Map<String, double> limits,
+    required this.selected,
+    required this.onSelect,
+  }) : _serverNames = names,
+       _serverMetrics = metrics,
+       _serverLimits = limits,
+       current = null,
+       previous = null,
+       history = const [];
 
   static List<String> axes(bool doubles) => [
     '공격 시도 횟수',
@@ -38,10 +57,25 @@ class GrowthRadar extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final names = axes((current?.doubles ?? false));
+    final names = _serverNames ?? axes(current?.doubles ?? false);
+    final server = _serverNames != null;
+    String display(String name) {
+      if (!server) return current?.display(name) ?? '—';
+      final value = _serverMetrics?[name];
+      if (value == null) return '—';
+      final unit = name.endsWith('비중')
+          ? '%'
+          : name == '평균 속도'
+          ? ' km/h'
+          : ' m';
+      return '${value.toStringAsFixed(1)}$unit';
+    }
+
     final limits = [
       for (final name in names)
-        if (name == '활동 일관성')
+        if (server)
+          name.endsWith('비중') ? 100.0 : _serverLimits[name] ?? 0.0
+        else if (name == '활동 일관성')
           100.0
         else if (name == '코트 사용 범위')
           9.0
@@ -55,7 +89,12 @@ class GrowthRadar extends StatelessWidget {
         fraction(g.metrics[name], limits[i]),
     ];
     final match = current;
-    final now = match == null
+    final now = server
+        ? [
+            for (final (i, name) in names.indexed)
+              fraction(_serverMetrics?[name], limits[i]),
+          ]
+        : match == null
         ? List<double?>.filled(names.length, null)
         : values(match);
     final old = previous == null ? null : values(previous!);
@@ -70,14 +109,16 @@ class GrowthRadar extends StatelessWidget {
       fontWeight: FontWeight.w700,
       color: Colors.white,
     );
-    final note = switch (selected) {
-      '중앙 복귀' => '바깥일수록 중앙에 돌아오는 데 더 오래 걸렸어요.',
-      '파트너 간격' => '바깥일수록 파트너와의 평균 간격이 넓었어요.',
-      '공격 시도 횟수' => '관절과 셔틀 궤적이 함께 잡힌 공격 후보 수예요. 영상 길이에 영향을 받아요.',
-      '활동 일관성' => '100%에 가까울수록 처음과 마지막 ⅓의 활동 시간 비율이 비슷해요.',
-      '최고 이동 속도' => '가장 빠르게 움직인 0.5초 구간의 평균 속도예요.',
-      _ => '내 코트를 9칸으로 나눠 누적 0.5초 이상 머문 칸을 세어요.',
-    };
+    final note = server
+        ? '선택한 영상의 선수 추적 결과예요. 구역 비중은 100%를 기준으로 표시해요.'
+        : switch (selected) {
+            '중앙 복귀' => '바깥일수록 중앙에 돌아오는 데 더 오래 걸렸어요.',
+            '파트너 간격' => '바깥일수록 파트너와의 평균 간격이 넓었어요.',
+            '공격 시도 횟수' => '관절과 셔틀 궤적이 함께 잡힌 공격 후보 수예요. 영상 길이에 영향을 받아요.',
+            '활동 일관성' => '100%에 가까울수록 처음과 마지막 ⅓의 활동 시간 비율이 비슷해요.',
+            '최고 이동 속도' => '가장 빠르게 움직인 0.5초 구간의 평균 속도예요.',
+            _ => '내 코트를 9칸으로 나눠 누적 0.5초 이상 머문 칸을 세어요.',
+          };
     return Container(
       margin: const EdgeInsets.symmetric(vertical: 14),
       padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 16),
@@ -95,7 +136,7 @@ class GrowthRadar extends StatelessWidget {
             spacing: 16,
             runSpacing: 4,
             children: [
-              if (current != null)
+              if (current != null || _serverMetrics != null)
                 const Text(
                   '●  선택 영상',
                   style: TextStyle(color: _mint, fontSize: 13),
@@ -134,8 +175,7 @@ class GrowthRadar extends StatelessWidget {
                               child: Semantics(
                                 button: true,
                                 selected: i == focus,
-                                label:
-                                    '$name 선택 영상 ${current?.display(name) ?? '—'}',
+                                label: '$name 선택 영상 ${display(name)}',
                                 child: InkWell(
                                   onTap: () => onSelect(name),
                                   child: Center(
@@ -154,10 +194,7 @@ class GrowthRadar extends StatelessWidget {
                                               fontWeight: FontWeight.w600,
                                             ),
                                           ),
-                                          Text(
-                                            current?.display(name) ?? '—',
-                                            style: small,
-                                          ),
+                                          Text(display(name), style: small),
                                         ],
                                       ),
                                     ),
@@ -187,7 +224,7 @@ class GrowthRadar extends StatelessWidget {
                   style: small.copyWith(color: _apricot),
                 ),
               Text(
-                '선택  ${current?.display(selected) ?? '—'}',
+                '선택  ${display(selected)}',
                 style: small.copyWith(color: _mint),
               ),
             ],
@@ -195,10 +232,13 @@ class GrowthRadar extends StatelessWidget {
           const SizedBox(height: 6),
           Text(note, style: small),
           const SizedBox(height: 6),
-          const Text(
-            '축 이름을 눌러 비교하세요. 활동 일관성은 100%, 코트 사용 범위는 9칸이 바깥선이에요. 다른 축은 같은 경기 유형의 기록 최댓값을 기준으로 표시해요. 자료가 부족하면 점을 표시하지 않아요.',
-            style: small,
-          ),
+          if (server)
+            const Text('이동 거리와 평균 속도는 같은 영상 내 선수 최댓값을 기준으로 표시해요.', style: small)
+          else
+            const Text(
+              '축 이름을 눌러 비교하세요. 활동 일관성은 100%, 코트 사용 범위는 9칸이 바깥선이에요. 다른 축은 같은 경기 유형의 기록 최댓값을 기준으로 표시해요. 자료가 부족하면 점을 표시하지 않아요.',
+              style: small,
+            ),
         ],
       ),
     );

@@ -11,7 +11,9 @@ enum CalendarKind {
   joined('참가 경기'),
   memo('메모'),
   practice('개인 연습'),
-  plan('목표·참가 예정');
+  plan('목표·참가 예정'),
+  tournament('대회 참가 기록'),
+  group('모임 일정');
 
   const CalendarKind(this.label);
   final String label;

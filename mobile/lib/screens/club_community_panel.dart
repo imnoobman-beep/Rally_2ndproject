@@ -11,6 +11,7 @@ import '../services/recruitment_api.dart';
 import 'club_board_screen.dart';
 import 'club_event_detail.dart';
 import 'club_schedule_calendar.dart';
+import '../widgets/rally_date_calendar.dart';
 import 'club_editor.dart';
 import 'club_finance_screen.dart';
 import 'club_home_summary.dart';
@@ -61,8 +62,8 @@ class _ClubCommunityPanelState extends State<ClubCommunityPanel> {
   late bool _publicProfile = widget.showPublicProfile;
   late bool _showPast = widget.showPastSchedule;
   bool _showCalendar = false;
-  DateTime _month = DateUtils.dateOnly(DateTime.now());
-  DateTime? _selectedDay;
+  DateTime _calendarDate = DateUtils.dateOnly(DateTime.now());
+  RallyCalendarView _calendarView = RallyCalendarView.month;
   String _memberQuery = '';
   BoardCategory? _boardCategory;
   bool _busy = false;
@@ -594,9 +595,9 @@ class _ClubCommunityPanelState extends State<ClubCommunityPanel> {
       final status = event.statusAt(now);
       if (_showCalendar) {
         final date = event.startsAt;
-        return _selectedDay == null
-            ? date.year == _month.year && date.month == _month.month
-            : DateUtils.isSameDay(date, _selectedDay);
+        final day = DateUtils.dateOnly(date);
+        return !day.isBefore(_calendarView.start(_calendarDate)) &&
+            day.isBefore(_calendarView.end(_calendarDate));
       }
       final past =
           status == ClubEventStatus.cancelled ||
@@ -631,21 +632,17 @@ class _ClubCommunityPanelState extends State<ClubCommunityPanel> {
         ],
       ),
       if (_showCalendar) ...[
-        ClubScheduleCalendar(
-          month: _month,
+        ClubScheduleCalendar.period(
+          date: _calendarDate,
+          view: _calendarView,
           events: data.events,
-          selected: _selectedDay,
-          onMonth: (month) => setState(() {
-            _month = month;
-            _selectedDay = null;
+          onViewSelected: (view) => setState(() => _calendarView = view),
+          onNavigate: (date) => setState(() => _calendarDate = date),
+          onDaySelected: (date) => setState(() {
+            _calendarDate = date;
+            _calendarView = RallyCalendarView.day;
           }),
-          onDay: (day) => setState(() => _selectedDay = day),
         ),
-        if (_selectedDay != null)
-          TextButton(
-            onPressed: () => setState(() => _selectedDay = null),
-            child: const Text('이번 달 전체 일정'),
-          ),
       ] else
         Wrap(
           spacing: 8,

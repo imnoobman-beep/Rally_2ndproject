@@ -5,6 +5,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../services/match_api.dart';
 import '../services/rally_calendar.dart';
+import '../widgets/home_calendar.dart';
 import '../widgets/calendar_prompt.dart';
 import '../widgets/shuttle_icon.dart';
 import 'shuttle_draw.dart';
@@ -568,6 +569,18 @@ class _MatchTabState extends State<MatchTab> {
             onTap: () => Navigator.push(
               context,
               MaterialPageRoute(builder: (_) => const ShuttleDraw()),
+            ),
+          ),
+        if (widget.calendar case final calendar? when !reviews)
+          Card(
+            child: ExpansionTile(
+              leading: const Icon(Icons.calendar_month_outlined),
+              title: const Text('내 경기·대회 달력'),
+              subtitle: const Text('달력에 추가한 경기와 마이페이지 대회 참가 기록'),
+              childrenPadding: const EdgeInsets.all(8),
+              children: [
+                RallyCalendarPanel(calendar: calendar, matchOnly: true),
+              ],
             ),
           ),
         _buildCategoryBar(),
