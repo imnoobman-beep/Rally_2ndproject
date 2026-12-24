@@ -6,15 +6,13 @@ from uuid import UUID
 from threading import Lock
 import subprocess
 import sys
-from analysis_config import BASE_DIR, RESULT_DIR
+from analysis_config import BASE_DIR, RESULT_DIR, UPLOAD_DIR
 # FastAPI 서버 생성
 app = FastAPI(
     title="RALLY AI Server",
     description="배드민턴 경기 영상 분석 서버",
     version="1.0.0"
 )
-# 영상 업로드 폴더
-UPLOAD_DIR = Path("C:/rally/upload")
 
 # 분석 상태 저장
 analysis_status = {}

@@ -4,6 +4,7 @@ import java.util.*;
 import java.nio.file.Paths;
 import java.net.URI;
 import javax.servlet.http.HttpServletRequest;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.dao.DataAccessException;
 import org.springframework.http.*;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -20,7 +21,10 @@ public class AdminController {
     private final AdminDao dao;
     private final AdminService service;
     private final AdminMonitor monitor;
-    public AdminController(JdbcTemplate jdbc,AdminAccess access) {
+    private final URI pythonHealthUri;
+    public AdminController(JdbcTemplate jdbc, AdminAccess access,
+            @Value("${RALLY_AI_BASE_URL:http://127.0.0.1:8000}") String aiServerUrl) {
+        this.pythonHealthUri = URI.create(aiServerUrl.replaceFirst("/+$", "") + "/health");
         this.access=access; this.dao=new AdminDao(jdbc);
         this.service=new AdminService(dao,new TransactionTemplate(new DataSourceTransactionManager(
             Objects.requireNonNull(jdbc.getDataSource()))));
@@ -99,7 +103,7 @@ public class AdminController {
         long start=System.nanoTime();
         boolean db=dao.pingDatabase();
         health.add(Map.of("name","MySQL","status",db?"UP":"DOWN","message",((System.nanoTime()-start)/1000000)+" ms"));
-        String python=monitor.checkPythonHealth(URI.create("http://127.0.0.1:8000/health"));
+        String python=monitor.checkPythonHealth(pythonHealthUri);
         health.add(Map.of("name","Python AI","status",python,"message","/health HTTP 확인"));
         try {
             // Record real state transitions only; repeated refreshes must not flood the log.

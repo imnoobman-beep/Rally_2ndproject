@@ -29,7 +29,7 @@ public class AnalysisResultController {
             throw new ResponseStatusException(HttpStatus.UNAUTHORIZED);
         if (service.list(member).stream().noneMatch(row -> id.toString().equals(row.getVideoId())))
             throw new ResponseStatusException(HttpStatus.NOT_FOUND);
-        Path dir = Path.of("C:/rally/result", id.toString());
+        Path dir = service.resultDirectory(id);
         Path file = dir.resolve("statistics.json");
         if (!Files.isRegularFile(file))
             throw new ResponseStatusException(HttpStatus.NOT_FOUND);

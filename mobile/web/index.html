@@ -65,7 +65,9 @@
       if (_socialKeys) {
         return _socialKeys;
       }
-      const res = await fetch('http://localhost:8080/rally-mvc/api/members/oauth/keys');
+      const localDevelopment = ['localhost', '127.0.0.1', '[::1]'].includes(window.location.hostname);
+      const apiPath = '/rally-mvc/api/members/oauth/keys';
+      const res = await fetch(localDevelopment ? 'http://localhost:8080' + apiPath : apiPath);
       if (!res.ok) {
         throw new Error('키 조회 실패: HTTP ' + res.status);
       }

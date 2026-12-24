@@ -1,7 +1,6 @@
 package com.rally.match.dao;
 
 import java.sql.Connection;
-import java.sql.DriverManager;
 import java.sql.PreparedStatement;
 import java.sql.ResultSet;
 import java.sql.SQLException;
@@ -11,6 +10,8 @@ import java.sql.Types;
 import java.util.ArrayList;
 import java.util.List;
 
+import javax.sql.DataSource;
+
 import org.springframework.stereotype.Repository;
 
 import com.rally.match.dto.MatchDto;
@@ -19,13 +20,14 @@ import com.rally.match.dto.VenueReviewDto;
 @Repository
 public class MatchDao {
 
-    private static final String DB_URL = "jdbc:mysql://localhost:3306/rally?serverTimezone=Asia/Seoul&characterEncoding=UTF-8";
-    private static final String DB_USER = System.getenv("RALLY_DB_USER") != null ? System.getenv("RALLY_DB_USER") : "root";
-    private static final String DB_PASS = System.getenv("RALLY_DB_PASSWORD") != null ? System.getenv("RALLY_DB_PASSWORD") : "root";
+    private final DataSource dataSource;
 
-    private Connection getConnection() throws Exception {
-        Class.forName("com.mysql.cj.jdbc.Driver");
-        return DriverManager.getConnection(DB_URL, DB_USER, DB_PASS);
+    public MatchDao(DataSource dataSource) {
+        this.dataSource = dataSource;
+    }
+
+    private Connection getConnection() throws SQLException {
+        return dataSource.getConnection();
     }
 
     public List<MatchDto> findAll(String memberId) {
