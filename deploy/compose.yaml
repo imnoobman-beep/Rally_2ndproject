@@ -1,0 +1,77 @@
+name: rally
+
+services:
+  db:
+    build:
+      context: ..
+      dockerfile: deploy/mysql.Dockerfile
+    environment:
+      MYSQL_DATABASE: rally
+      MYSQL_USER: rally
+      MYSQL_PASSWORD: ${RALLY_DB_PASSWORD:?Set RALLY_DB_PASSWORD}
+      MYSQL_ROOT_PASSWORD: ${RALLY_DB_ROOT_PASSWORD:?Set RALLY_DB_ROOT_PASSWORD}
+    healthcheck:
+      test: ["CMD-SHELL", "MYSQL_PWD=\"$$MYSQL_PASSWORD\" mysql -h 127.0.0.1 -u \"$$MYSQL_USER\" \"$$MYSQL_DATABASE\" -e 'SELECT 1 FROM admin_ticket LIMIT 1'"]
+      interval: 5s
+      timeout: 5s
+      retries: 30
+    volumes:
+      - database:/var/lib/mysql
+    restart: unless-stopped
+
+  api:
+    build:
+      context: ..
+      dockerfile: deploy/api.Dockerfile
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      RALLY_DB_URL: jdbc:mysql://db:3306/rally?serverTimezone=Asia/Seoul&characterEncoding=UTF-8
+      RALLY_DB_USER: rally
+      RALLY_DB_PASSWORD: ${RALLY_DB_PASSWORD:?Set RALLY_DB_PASSWORD}
+      RALLY_MEDIA_DIR: /var/lib/rally
+      RALLY_AI_BASE_URL: http://analysis:8000
+      KAKAO_LOGIN_ID: ${KAKAO_LOGIN_ID:-}
+      NAVER_LOGIN_ID: ${NAVER_LOGIN_ID:-}
+      GOOGLE_LOGIN_ID: ${GOOGLE_LOGIN_ID:-}
+      GOOGLE_ANDROID_WEB_CLIENT_ID: ${GOOGLE_ANDROID_WEB_CLIENT_ID:-}
+      KAKAO_REST_API_KEY: ${KAKAO_REST_API_KEY:-}
+      CATALINA_OPTS: "-Xms128m -Xmx384m"
+    ports:
+      - "127.0.0.1:8080:8080"
+    volumes:
+      - media:/var/lib/rally
+    restart: unless-stopped
+
+  analysis:
+    profiles: [analysis]
+    build:
+      context: ../ai-server
+      dockerfile: ../deploy/analysis.Dockerfile
+    environment:
+      RALLY_MEDIA_DIR: /var/lib/rally
+      OMP_NUM_THREADS: "1"
+      MKL_NUM_THREADS: "1"
+    volumes:
+      - media:/var/lib/rally
+      - type: bind
+        source: ${RALLY_MODELS_DIR:-./models}/yolo11n-pose.pt
+        target: /app/yolo11n-pose.pt
+        read_only: true
+        bind: {create_host_path: false}
+      - type: bind
+        source: ${RALLY_MODELS_DIR:-./models}/court_v3.pt
+        target: /app/court_v3.pt
+        read_only: true
+        bind: {create_host_path: false}
+      - type: bind
+        source: ${RALLY_MODELS_DIR:-./models}/tracknet
+        target: /app/tracknet/ckpts
+        read_only: true
+        bind: {create_host_path: false}
+    restart: unless-stopped
+
+volumes:
+  database:
+  media:

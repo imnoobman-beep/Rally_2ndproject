@@ -14,6 +14,7 @@ import java.util.Set;
 import java.util.UUID;
 
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.client.SimpleClientHttpRequestFactory;
 import org.springframework.stereotype.Service;
@@ -29,26 +30,30 @@ import com.rally.analysis.dto.AnalysisDto;
 public class AnalysisService {
 	private final AnalysisDao dao;
 	// 원본 영상 저장 폴더
-	private final Path uploadDir =
-	        Paths.get("C:/rally/upload").toAbsolutePath().normalize();
+	private final Path uploadDir;
 
 	// AI 분석 결과 저장 폴더
-	private final Path resultDir =
-	        Paths.get("C:/rally/result").toAbsolutePath().normalize();
+	private final Path resultDir;
 
 	// 허용 영상 확장자
 	private final Set<String> videoExtensions =
 	        Set.of("mp4", "mov", "avi", "mkv", "webm", "3gp");
 	
 	//AI 서버 주소
-	private final String aiServerUrl = "http://127.0.0.1:8000";
+	private final String aiServerUrl;
 	
 	//http통신 객체
 	private final RestTemplate restTemplate;
 	
 	@Autowired
-	public AnalysisService(AnalysisDao dao) {
+	public AnalysisService(AnalysisDao dao,
+	        @Value("${RALLY_MEDIA_DIR:C:/rally}") String mediaDir,
+	        @Value("${RALLY_AI_BASE_URL:http://127.0.0.1:8000}") String aiServerUrl) {
 		this.dao = dao;
+		Path mediaDirectory = Paths.get(mediaDir).toAbsolutePath().normalize();
+		this.uploadDir = mediaDirectory.resolve("upload");
+		this.resultDir = mediaDirectory.resolve("result");
+		this.aiServerUrl = aiServerUrl.replaceFirst("/+$", "");
 		
 		SimpleClientHttpRequestFactory factory = 
 				new SimpleClientHttpRequestFactory();
@@ -58,6 +63,14 @@ public class AnalysisService {
 		
 		restTemplate = new RestTemplate(factory);
 	}
+	public Path uploadDirectory() {
+		return uploadDir;
+	}
+
+	public Path resultDirectory(UUID id) {
+		return resultDir.resolve(id.toString());
+	}
+
 	// 로그인 회원의 영상 목록 조회
 	public List<AnalysisDto> list(String memberId) {
 

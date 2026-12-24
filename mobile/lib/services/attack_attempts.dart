@@ -23,8 +23,9 @@ extension _AttackAnalysis on CourtTracker {
     for (var arm = 0; arm < 2; arm++) {
       final shoulder = joint(arm), hip = joint(arm + 2);
       final elbow = joint(arm + 8), wrist = joint(arm + 10);
-      if (shoulder == null || hip == null || elbow == null || wrist == null)
+      if (shoulder == null || hip == null || elbow == null || wrist == null) {
         continue;
+      }
       final reach = (shoulder - hip).distance;
       if (reach < .025) continue;
       _attackPoses.putIfAbsent(player, () => []).add((
@@ -53,8 +54,9 @@ extension _AttackAnalysis on CourtTracker {
             (pose.wrist - pose.shoulder) - (prev.wrist - prev.shoulder);
         if (motion.distance < pose.reach * .45) continue;
         if (pose.wrist.dy > pose.shoulder.dy + .4 * pose.reach &&
-            prev.wrist.dy > prev.shoulder.dy + .4 * prev.reach)
+            prev.wrist.dy > prev.shoulder.dy + .4 * prev.reach) {
           continue;
+        }
         posesByTime.putIfAbsent(pose.ms, () => []).add((
           player: e.key,
           pose: pose,
@@ -81,8 +83,9 @@ extension _AttackAnalysis on CourtTracker {
           final to = map.screen(player.dx, player.dy < 6.7 ? 13.4 : 0);
           final forward = to - from;
           if (!forward.isFinite ||
-              delta.dx * forward.dx + delta.dy * forward.dy <= 0)
+              delta.dx * forward.dx + delta.dy * forward.dy <= 0) {
             continue;
+          }
           final distance = (a.p - pose.wrist).distance / pose.reach;
           if (distance > 1.25) continue;
           final old = matches[e.player];

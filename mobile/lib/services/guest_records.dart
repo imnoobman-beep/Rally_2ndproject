@@ -223,8 +223,9 @@ class GuestRecords {
       for (final entry in (decoded['attackAttempts'] as Map).entries) {
         final id = int.tryParse(entry.key.toString());
         final rows = entry.value;
-        if (id == null || id < 1 || id > tracker.playerCount || rows is! List)
+        if (id == null || id < 1 || id > tracker.playerCount || rows is! List) {
           continue;
+        }
         tracker.attackAttempts[id] = [
           for (final row in rows)
             if (row is List &&

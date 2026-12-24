@@ -1,11 +1,14 @@
 import argparse
+import os
 from pathlib import Path
 
 # Python 서버 기본 경로
 BASE_DIR = Path(__file__).resolve().parent
 
-# 결과 저장 기본 경로
-RESULT_DIR = Path("C:/rally/result")
+# Java와 Python이 같은 영상·분석 결과 디렉터리를 사용한다.
+MEDIA_DIR = Path(os.getenv("RALLY_MEDIA_DIR", "C:/rally")).resolve()
+UPLOAD_DIR = MEDIA_DIR / "upload"
+RESULT_DIR = MEDIA_DIR / "result"
 
 
 # 영상 분석 설정

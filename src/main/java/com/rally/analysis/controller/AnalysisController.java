@@ -3,7 +3,6 @@ package com.rally.analysis.controller;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
-import java.nio.file.Paths;
 import java.util.List;
 import java.util.Locale;
 import java.util.Set;
@@ -36,7 +35,6 @@ import com.rally.analysis.service.AnalysisService;
 @RestController
 @RequestMapping("/api/analyses")
 public class AnalysisController {
-	private final String uploadPath = "C:/rally/upload/";
 	private final Set<String> allowedExtensions = Set.of("mp4", "mov", "avi", "mkv", "webm", "3gp");
 	private final AnalysisService service;
 	
@@ -123,7 +121,7 @@ public class AnalysisController {
 			throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "지원하지 않는 영상 형식입니다.");
 		}
 		// 저장 폴더 생성
-		Path directory = Paths.get(uploadPath);
+		Path directory = service.uploadDirectory();
 		Files.createDirectories(directory);
 
 		// 영상 고유번호 생성

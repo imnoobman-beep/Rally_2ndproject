@@ -134,7 +134,7 @@ class _PlayerReportCardState extends State<PlayerReportCard> {
             else ...[
               if (widget.tracker.overheadSwing.counts[r.id]
                   case final count?) ...[
-                Text('스매시형 스윙 후보 · ${count}회'),
+                Text('스매시형 스윙 후보 · $count회'),
                 const Text('관절 움직임에서 찾은 실험 지표예요. 클리어와 헛스윙도 포함될 수 있어요.'),
               ],
               Text(

@@ -1,15 +1,47 @@
+[CmdletBinding(DefaultParameterSetName='Https')]
 param(
-    [Parameter(Mandatory=$true)][ipaddress]$ServerIP,
+    [Parameter(Mandatory=$true, ParameterSetName='Local')][ipaddress]$ServerIP,
+    [Parameter(ParameterSetName='Https')][uri]$ApiBaseUrl,
     [string]$KakaoKey = $env:RALLY_KAKAO_NATIVE_KEY,
     [string]$NaverClientId = $env:RALLY_NAVER_CLIENT_ID,
     [string]$GoogleAndroidClientId = $env:RALLY_GOOGLE_ANDROID_CLIENT_ID
 )
 $ErrorActionPreference = 'Stop'
 Set-Location $PSScriptRoot
+# Shared server address and public app identifiers. Change the server in rally-app.json only.
+$app = Get-Content rally-app.json -Raw | ConvertFrom-Json
+if (!$KakaoKey) { $KakaoKey = $app.RALLY_KAKAO_NATIVE_KEY }
+if (!$NaverClientId) { $NaverClientId = $app.RALLY_NAVER_CLIENT_ID }
+if (!$ApiBaseUrl) { $ApiBaseUrl = $app.RALLY_API_BASE_URL }
+# Certificate registered in the Kakao, Naver and Google consoles.
+$registeredSha1 = 'aefe7e26bf8a0bfc428cdd90a9d872c06f56d193'
+$registeredSha256 = 'eef427739f6eb08e155e9639d36564796c731b0e820335752ffbaa65edf96af5'
 if ($KakaoKey -notmatch '^[0-9a-fA-F]{32}$') { throw 'Provide the Kakao native app key using -KakaoKey.' }
-$api = "http://$($ServerIP.IPAddressToString):8080/rally-mvc/api"
+if ($PSCmdlet.ParameterSetName -eq 'Https') {
+    if (!$ApiBaseUrl.IsAbsoluteUri -or $ApiBaseUrl.Scheme -ne 'https' -or
+        $ApiBaseUrl.UserInfo -or $ApiBaseUrl.Query -or $ApiBaseUrl.Fragment) {
+        throw 'Provide an HTTPS API base URL, for example https://example.com/rally-mvc/api.'
+    }
+    $api = $ApiBaseUrl.AbsoluteUri.TrimEnd('/')
+} else {
+    $api = "http://$($ServerIP.IPAddressToString):8080/rally-mvc/api"
+}
+# The Android build needs Java 17 or newer. Use an installed one for this build only.
+function Get-JavaMajor([string]$jdk) {
+    $release = Join-Path $jdk 'release'
+    if ($jdk -and (Test-Path $release) -and ((Get-Content $release -Raw) -match 'JAVA_VERSION="(\d+)')) { return [int]$Matches[1] }
+    return 0
+}
+$jdk = $env:JAVA_HOME
+if ((Get-JavaMajor $jdk) -lt 17) {
+    $jdk = Get-ChildItem "$env:ProgramFiles\Java\*", "$env:ProgramFiles\Eclipse Adoptium\*", "$env:ProgramFiles\Microsoft\jdk*" -Directory -ErrorAction SilentlyContinue |
+        Where-Object { (Get-JavaMajor $_.FullName) -in 17, 21 } | Select-Object -First 1 -ExpandProperty FullName
+    if (!$jdk) { throw 'Install JDK 17 or 21 to build the APK.' }
+}
+$previousJava = $env:JAVA_HOME
 $previous = $env:RALLY_LOCAL_DEMO_SIGNING
 try {
+    $env:JAVA_HOME = $jdk
     $env:RALLY_LOCAL_DEMO_SIGNING = 'true'
     $buildArgs = @(
         'build', 'apk', '--release',
@@ -22,6 +54,7 @@ try {
     if ($LASTEXITCODE -ne 0) { throw 'Flutter build failed.' }
 } finally {
     $env:RALLY_LOCAL_DEMO_SIGNING = $previous
+    $env:JAVA_HOME = $previousJava
 }
 $apk = (Resolve-Path 'build\app\outputs\flutter-apk\app-release.apk').Path
 $sdk = (Get-Content android\local.properties | Where-Object { $_ -match '^sdk.dir=' } | Select-Object -First 1) -replace '^sdk.dir=', ''
@@ -31,6 +64,9 @@ if (!$signer) { throw 'Install Android SDK Build Tools to check signing.' }
 $cert = & $signer.FullName verify --print-certs $apk
 if ($LASTEXITCODE -ne 0) { throw 'APK signature verification failed.' }
 $cert | Where-Object { $_ -match 'certificate SHA-(1|256) digest' }
+if (!($cert -match "SHA-1 digest: $registeredSha1") -or !($cert -match "SHA-256 digest: $registeredSha256")) {
+    throw 'This APK is signed with a key that is not registered for social login. Build on the PC that holds the registered debug.keystore, or register this certificate in the Kakao, Naver and Google consoles.'
+}
 Write-Host "Verified demo APK: $apk"
 try {
     $keys = Invoke-RestMethod "$api/members/oauth/keys" -TimeoutSec 8

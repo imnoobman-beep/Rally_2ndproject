@@ -1,0 +1,8 @@
+**
+!requirements.txt
+!*.py
+!court_calibration.npz
+!tracknet/
+!tracknet/*.py
+!tracknet/utils/
+!tracknet/utils/*.py
