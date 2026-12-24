@@ -19,6 +19,23 @@ class AuthService {
   static String get currentName => (currentUser?['name'] ?? '').toString();
   static bool get isAdmin => (currentUser?['role'] ?? 'USER') == 'ADMIN';
 
+  /// 앱을 다시 켰을 때 서버에 남아 있는 로그인을 이어 간다.
+  static Future<void> restoreLogin() async {
+    try {
+      await restoreSessionCookie();
+      final res = await sessionClient
+          .get(Uri.parse('$baseUrl/me'))
+          .timeout(const Duration(seconds: 6));
+      if (res.statusCode != 200 || currentUser != null) return;
+      final data = jsonDecode(utf8.decode(res.bodyBytes));
+      if (data['success'] == true && data['user'] != null) {
+        currentUser = Map<String, dynamic>.from(data['user']);
+      }
+    } catch (e) {
+      debugPrint('로그인 유지 확인 실패: ${e.runtimeType}');
+    }
+  }
+
   static Future<AuthResult> login({
     required String id,
     required String pw,

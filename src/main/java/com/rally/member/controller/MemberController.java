@@ -9,6 +9,8 @@ import javax.servlet.http.HttpServletRequest;
 import javax.servlet.http.HttpSession;
 
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.http.HttpStatus;
+import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.CrossOrigin;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -67,6 +69,18 @@ public class MemberController {
         keys.put("google", readKey("GOOGLE_LOGIN_ID"));
         keys.put("googleAndroid", googleAndroidWebClientId());
         return keys;
+    }
+
+    // 로그인 유지 확인 (GET /api/members/me)
+    @GetMapping("/me")
+    public ResponseEntity<Map<String, Object>> me(HttpServletRequest request) {
+        HttpSession session = request.getSession(false);
+        Object id = session == null ? null : session.getAttribute("loginId");
+        MemberDto user = id instanceof String ? memberService.findById((String) id) : null;
+        if (user == null) {
+            return ResponseEntity.status(HttpStatus.UNAUTHORIZED).body(Map.of("success", false));
+        }
+        return ResponseEntity.ok(Map.of("success", true, "user", user));
     }
 
     // 1. 일반 로그인 (POST /api/members/login)
