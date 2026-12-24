@@ -4,7 +4,7 @@ import 'dart:io' as io;
 import 'dart:math' as math;
 import 'dart:typed_data';
 
-import 'package:flutter/foundation.dart' show kIsWeb;
+import 'package:flutter/foundation.dart' show kIsWeb, mapEquals;
 import 'package:flutter/gestures.dart' show kPrimaryButton, kTouchSlop;
 import 'package:material_ui/material_ui.dart';
 import 'package:hive_flutter/hive_flutter.dart';
@@ -111,7 +111,9 @@ class _MyPageTabState extends State<MyPageTab> with WidgetsBindingObserver {
     _storeMemberId = memberId;
     try {
       final box = await _openStore(memberId);
-      if (mounted && version == _loadVersion && memberId == AuthService.currentId) {
+      if (mounted &&
+          version == _loadVersion &&
+          memberId == AuthService.currentId) {
         setState(() {
           _box = box;
           _loadError = null;
@@ -119,7 +121,8 @@ class _MyPageTabState extends State<MyPageTab> with WidgetsBindingObserver {
       }
     } catch (error) {
       _hiveInit = null;
-      if (mounted && version == _loadVersion) setState(() => _loadError = error);
+      if (mounted && version == _loadVersion)
+        setState(() => _loadError = error);
     }
   }
 
@@ -207,17 +210,21 @@ class _MyPageTabState extends State<MyPageTab> with WidgetsBindingObserver {
           nickname: _text(profile, 'nickname').isNotEmpty
               ? _text(profile, 'nickname')
               : _text(profile, 'name').isNotEmpty
-                  ? _text(profile, 'name')
-                  : '랠리 플레이어',
+              ? _text(profile, 'name')
+              : '랠리 플레이어',
           intro: _text(profile, 'intro'),
         ),
         Align(
           alignment: Alignment.centerLeft,
           child: TextButton(
             style: TextButton.styleFrom(foregroundColor: _forest),
-            onPressed: () => _show(_ProfilePage(
-              box: box, profile: profile, memberId: AuthService.currentId,
-            )),
+            onPressed: () => _show(
+              _ProfilePage(
+                box: box,
+                profile: profile,
+                memberId: AuthService.currentId,
+              ),
+            ),
             child: const Text('프로필 관리'),
           ),
         ),
@@ -243,7 +250,10 @@ class _MyPageTabState extends State<MyPageTab> with WidgetsBindingObserver {
               subtitle: const Text('영상별 성장 분석 · 본인 지정 기록'),
               childrenPadding: const EdgeInsets.fromLTRB(12, 0, 12, 16),
               children: [
-                GuestHistory(key: ValueKey(AuthService.currentId), mineOnly: true),
+                GuestHistory(
+                  key: ValueKey(AuthService.currentId),
+                  mineOnly: true,
+                ),
               ],
             ),
           ),
@@ -318,7 +328,11 @@ enum _RecordKind {
 }
 
 class _ProfilePage extends StatelessWidget {
-  const _ProfilePage({required this.box, required this.profile, required this.memberId});
+  const _ProfilePage({
+    required this.box,
+    required this.profile,
+    required this.memberId,
+  });
   final Box<dynamic> box;
   final _Record profile;
   final String memberId;
@@ -337,8 +351,14 @@ class _ProfilePage extends StatelessWidget {
           onSubmitted: (value) => Navigator.of(dialogContext).pop(value),
         ),
         actions: [
-          TextButton(onPressed: () => Navigator.of(dialogContext).pop(), child: const Text('취소')),
-          FilledButton(onPressed: () => Navigator.of(dialogContext).pop(password), child: const Text('확인')),
+          TextButton(
+            onPressed: () => Navigator.of(dialogContext).pop(),
+            child: const Text('취소'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.of(dialogContext).pop(password),
+            child: const Text('확인'),
+          ),
         ],
       ),
     );
@@ -356,7 +376,12 @@ class _ProfilePage extends StatelessWidget {
       editAvatar: true,
       // 프로필 관리에 들어오면 사진과 기본 정보보다 먼저 급수 선택을 표시합니다.
       leadingFields: const [
-        _Field('localGrade', '지역 급수 (구)', options: _localProfileGrades, requiredValue: false),
+        _Field(
+          'localGrade',
+          '지역 급수 (구)',
+          options: _localProfileGrades,
+          requiredValue: false,
+        ),
         _Field(
           'nationalGrade',
           '전국 급수',
@@ -367,7 +392,13 @@ class _ProfilePage extends StatelessWidget {
       fields: const [
         _Field('name', '이름', limit: 50, requiredValue: false),
         _Field('nickname', '닉네임', limit: 50, requiredValue: false),
-        _Field('email', '이메일', limit: 100, requiredValue: false, keyboard: TextInputType.emailAddress),
+        _Field(
+          'email',
+          '이메일',
+          limit: 100,
+          requiredValue: false,
+          keyboard: TextInputType.emailAddress,
+        ),
         _Field('address', '주소', limit: 255, requiredValue: false),
         _Field('interests', '관심 분야', limit: 255, requiredValue: false),
         _Field(
@@ -377,7 +408,12 @@ class _ProfilePage extends StatelessWidget {
           keyboard: TextInputType.phone,
           limit: 25,
         ),
-        _Field('gender', '성별', options: ['여성', '남성', '기타', '선택 안 함'], requiredValue: false),
+        _Field(
+          'gender',
+          '성별',
+          options: ['여성', '남성', '기타', '선택 안 함'],
+          requiredValue: false,
+        ),
         _Field(
           'birthday',
           '생년월일',
@@ -391,9 +427,15 @@ class _ProfilePage extends StatelessWidget {
         if (AuthService.currentId != memberId) {
           throw const MyPageProfileException('회원이 변경되었습니다. 마이페이지를 다시 열어 주세요.');
         }
-        if (memberId.isNotEmpty && MyPageMemberApi.hasChanges(profile, values)) {
-          if ((AuthService.currentUser?['provider'] ?? '').toString().toUpperCase() != 'LOCAL') {
-            throw const MyPageProfileException('소셜 회원의 DB 정보 변경은 아직 지원하지 않습니다.');
+        if (memberId.isNotEmpty &&
+            MyPageMemberApi.hasChanges(profile, values)) {
+          if ((AuthService.currentUser?['provider'] ?? '')
+                  .toString()
+                  .toUpperCase() !=
+              'LOCAL') {
+            throw const MyPageProfileException(
+              '소셜 회원의 DB 정보 변경은 아직 지원하지 않습니다.',
+            );
           }
           final password = await _askPassword(context);
           if (password == null) throw const MyPageProfileCancelled();
@@ -405,7 +447,8 @@ class _ProfilePage extends StatelessWidget {
         // DB 기본 정보는 Hive에 중복 저장하지 않습니다.
         await box.put('profile', {
           for (final entry in values.entries)
-            if (memberId.isEmpty || !MyPageMemberApi.profileKeys.contains(entry.key))
+            if (memberId.isEmpty ||
+                !MyPageMemberApi.profileKeys.contains(entry.key))
               entry.key: entry.value,
           'grade': values['localGrade'],
         });
@@ -461,13 +504,14 @@ class _RecordsPageState extends State<_RecordsPage> {
 
   String _filter = '전체';
   late DateTime _selectedDay;
-  late DateTime _calendarMonth;
+  _CalendarView _calendarView = _CalendarView.month;
+  bool _changingPlan = false;
 
   @override
   void initState() {
     super.initState();
     _selectedDay = DateUtils.dateOnly(widget.initialDate ?? DateTime.now());
-    _calendarMonth = DateTime(_selectedDay.year, _selectedDay.month);
+    if (widget.initialDate != null) _calendarView = _CalendarView.day;
   }
 
   List<_Record> get _items {
@@ -508,7 +552,7 @@ class _RecordsPageState extends State<_RecordsPage> {
               values['id'] = DateTime.now().microsecondsSinceEpoch;
               items.add(values);
             } else {
-              final index = items.indexWhere((item) => item['id'] == row['id']);
+              final index = _recordIndex(items, row);
               if (index < 0) throw StateError('기록을 찾을 수 없습니다.');
               items[index] = {...row, ...values};
               if (kind == _RecordKind.event && values['sport'] == '단식') {
@@ -526,22 +570,81 @@ class _RecordsPageState extends State<_RecordsPage> {
         final date = savedDate;
         if (kind != _RecordKind.event && date != null) {
           _selectedDay = date;
-          _calendarMonth = DateTime(date.year, date.month);
         }
       });
     }
   }
 
-  Future<void> _togglePlan(_Record row) async {
-    final items = _items;
-    final index = items.indexWhere((item) => item['id'] == row['id']);
-    if (index < 0) return;
-    items[index]['done'] = items[index]['done'] != true;
+  int _recordIndex(List<_Record> items, _Record row) {
+    final id = row['id'];
+    return items.indexWhere(
+      (item) => id == null ? mapEquals(item, row) : item['id'] == id,
+    );
+  }
+
+  void _navigateCalendar(int offset) {
+    final day = _selectedDay;
+    final month = DateTime(day.year, day.month + offset);
+    setState(() {
+      _selectedDay = switch (_calendarView) {
+        _CalendarView.month => DateTime(
+          month.year,
+          month.month,
+          math.min(day.day, DateUtils.getDaysInMonth(month.year, month.month)),
+        ),
+        _CalendarView.week => DateUtils.addDaysToDate(day, 7 * offset),
+        _CalendarView.day => DateUtils.addDaysToDate(day, offset),
+      };
+    });
+  }
+
+  Future<void> _changePlan(_Record row, {bool delete = false}) async {
+    if (_changingPlan) return;
+    setState(() => _changingPlan = true);
     try {
+      if (delete) {
+        final confirmed = await showDialog<bool>(
+          context: context,
+          builder: (dialogContext) => AlertDialog(
+            title: const Text('일정 삭제'),
+            content: Text('“${_text(row, 'title')}” 일정을 삭제할까요?'),
+            actions: [
+              TextButton(
+                onPressed: () => Navigator.of(dialogContext).pop(false),
+                child: const Text('취소'),
+              ),
+              FilledButton(
+                style: FilledButton.styleFrom(
+                  backgroundColor: Theme.of(dialogContext).colorScheme.error,
+                  foregroundColor: Theme.of(dialogContext).colorScheme.onError,
+                ),
+                onPressed: () => Navigator.of(dialogContext).pop(true),
+                child: const Text('삭제'),
+              ),
+            ],
+          ),
+        );
+        if (!mounted || confirmed != true) return;
+      }
+      final items = _items;
+      final index = _recordIndex(items, row);
+      if (index < 0) {
+        _message(context, '일정을 찾을 수 없습니다.');
+        return;
+      }
+      if (delete) {
+        items.removeAt(index);
+      } else {
+        items[index]['done'] = items[index]['done'] != true;
+      }
       await widget.box.put(widget.kind.key, items);
-      if (mounted) setState(() {});
+      if (mounted && delete) _message(context, '일정을 삭제했습니다.');
     } catch (_) {
-      if (mounted) _message(context, '일정을 저장하지 못했습니다.');
+      if (mounted) {
+        _message(context, delete ? '일정을 삭제하지 못했습니다.' : '일정을 저장하지 못했습니다.');
+      }
+    } finally {
+      if (mounted) setState(() => _changingPlan = false);
     }
   }
 
@@ -549,7 +652,18 @@ class _RecordsPageState extends State<_RecordsPage> {
   Widget build(BuildContext context) {
     final kind = widget.kind;
     final items = _items;
-    final dayText = _dateText(_selectedDay);
+    final start = switch (_calendarView) {
+      _CalendarView.month => DateTime(_selectedDay.year, _selectedDay.month),
+      _CalendarView.week => _weekStart(_selectedDay),
+      _CalendarView.day => _selectedDay,
+    };
+    final end = switch (_calendarView) {
+      _CalendarView.month => DateTime(start.year, start.month + 1),
+      _CalendarView.week => DateUtils.addDaysToDate(start, 7),
+      _CalendarView.day => DateUtils.addDaysToDate(start, 1),
+    };
+    final startText = _dateText(start);
+    final endText = _dateText(end);
     final recordCounts = <String, int>{};
     for (final row in items) {
       final date = _text(row, 'date');
@@ -560,7 +674,8 @@ class _RecordsPageState extends State<_RecordsPage> {
             .where(
               (row) => kind == _RecordKind.event
                   ? _filter == '전체' || row['division'] == _filter
-                  : _text(row, 'date') == dayText,
+                  : _text(row, 'date').compareTo(startText) >= 0 &&
+                        _text(row, 'date').compareTo(endText) < 0,
             )
             .toList()
           ..sort(
@@ -601,22 +716,20 @@ class _RecordsPageState extends State<_RecordsPage> {
           ],
           if (kind != _RecordKind.event) ...[
             _RecordCalendar(
-              month: _calendarMonth,
+              view: _calendarView,
               selectedDay: _selectedDay,
               counts: recordCounts,
-              onMonthChange: (offset) => setState(() {
-                _calendarMonth = DateTime(
-                  _calendarMonth.year,
-                  _calendarMonth.month + offset,
-                );
-                _selectedDay = _calendarMonth;
+              onNavigate: _navigateCalendar,
+              onViewSelected: (view) => setState(() => _calendarView = view),
+              onDaySelected: (date) => setState(() {
+                _selectedDay = date;
+                _calendarView = _CalendarView.day;
               }),
-              onDaySelected: (date) => setState(() => _selectedDay = date),
             ),
             Padding(
               padding: const EdgeInsets.fromLTRB(8, 16, 8, 8),
               child: Text(
-                '$dayText · ${visible.length}건',
+                '${_calendarView.label} 기록 · ${visible.length}건',
                 style: Theme.of(context).textTheme.titleMedium,
               ),
             ),
@@ -627,7 +740,7 @@ class _RecordsPageState extends State<_RecordsPage> {
               child: Text(
                 kind == _RecordKind.event
                     ? '표시할 기록이 없습니다.'
-                    : '선택한 날짜에 기록이 없습니다.',
+                    : '선택한 기간에 기록이 없습니다.',
               ),
             ),
           for (final row in visible) _recordCard(row),
@@ -636,7 +749,7 @@ class _RecordsPageState extends State<_RecordsPage> {
       bottomNavigationBar: SafeArea(
         minimum: const EdgeInsets.all(16),
         child: FilledButton.icon(
-          onPressed: () => _edit(),
+          onPressed: _changingPlan ? null : () => _edit(),
           icon: const Icon(Icons.add),
           label: Text(switch (kind) {
             _RecordKind.event => '대회 기록 추가',
@@ -703,14 +816,26 @@ class _RecordsPageState extends State<_RecordsPage> {
         subtitle: Text(memo.isEmpty ? summary : '$summary\n$memo'),
         trailing: switch (widget.kind) {
           _RecordKind.event => Chip(label: Text(_text(row, 'round'))),
-          _RecordKind.plan => Checkbox(
-            value: row['done'] == true,
-            semanticLabel: '일정 완료',
-            onChanged: (_) => _togglePlan(row),
+          _RecordKind.plan => Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Checkbox(
+                value: row['done'] == true,
+                semanticLabel: '일정 완료',
+                onChanged: _changingPlan ? null : (_) => _changePlan(row),
+              ),
+              IconButton(
+                tooltip: '일정 삭제',
+                icon: const Icon(Icons.delete_outline),
+                onPressed: _changingPlan
+                    ? null
+                    : () => _changePlan(row, delete: true),
+              ),
+            ],
           ),
           _RecordKind.practice => const Icon(Icons.chevron_right),
         },
-        onTap: () => _edit(row),
+        onTap: _changingPlan ? null : () => _edit(row),
       ),
     );
   }
@@ -870,8 +995,9 @@ class _EntryFormState extends State<_EntryForm> {
         ],
       ),
     );
-    if (mounted && result != null)
+    if (mounted && result != null) {
       setState(() => _values['avatarEmoji'] = result);
+    }
   }
 
   Future<void> _submit() async {
@@ -1428,8 +1554,9 @@ class _MediaDetailState extends State<_MediaDetail> {
                   if (state.isPlaying) {
                     await controller.pause();
                   } else {
-                    if (state.position >= state.duration)
+                    if (state.position >= state.duration) {
                       await controller.seekTo(Duration.zero);
+                    }
                     await controller.play();
                   }
                 },
@@ -1677,113 +1804,263 @@ class _ProfileAvatar extends StatelessWidget {
   }
 }
 
+enum _CalendarView {
+  month('월간', '달'),
+  week('주간 스트립', '주'),
+  day('일간', '날');
+
+  const _CalendarView(this.label, this.unit);
+
+  final String label;
+  final String unit;
+}
+
+const _weekdays = ['일', '월', '화', '수', '목', '금', '토'];
+
+DateTime _weekStart(DateTime day) =>
+    DateUtils.addDaysToDate(day, -(day.weekday % 7));
+
+String _koreanDate(DateTime day) => '${day.year}년 ${day.month}월 ${day.day}일';
+
 class _RecordCalendar extends StatelessWidget {
   const _RecordCalendar({
-    required this.month,
+    required this.view,
     required this.selectedDay,
     required this.counts,
-    required this.onMonthChange,
+    required this.onViewSelected,
+    required this.onNavigate,
     required this.onDaySelected,
   });
 
-  final DateTime month;
+  final _CalendarView view;
   final DateTime selectedDay;
   final Map<String, int> counts;
-  final ValueChanged<int> onMonthChange;
+  final ValueChanged<_CalendarView> onViewSelected;
+  final ValueChanged<int> onNavigate;
   final ValueChanged<DateTime> onDaySelected;
 
   @override
   Widget build(BuildContext context) {
-    final first = DateTime(month.year, month.month);
-    final offset = first.weekday % 7;
-    final lastDay = DateTime(month.year, month.month + 1, 0).day;
-    final weeks = (offset + lastDay + 6) ~/ 7;
-    return Card(
-      color: _sand,
-      child: Padding(
-        padding: const EdgeInsets.all(8),
+    final start = _weekStart(selectedDay);
+    final end = DateUtils.addDaysToDate(start, 6);
+    final title = switch (view) {
+      _CalendarView.month => '${selectedDay.year}년 ${selectedDay.month}월',
+      _CalendarView.week =>
+        start.year == end.year
+            ? '${_koreanDate(start)} ~ ${end.month}월 ${end.day}일'
+            : '${_koreanDate(start)} ~ ${_koreanDate(end)}',
+      _CalendarView.day => _koreanDate(selectedDay),
+    };
+    final radius = BorderRadius.circular(22);
+    return Container(
+      margin: const EdgeInsets.only(bottom: 10),
+      padding: const EdgeInsets.only(bottom: 5),
+      decoration: BoxDecoration(
+        color: const Color(0xffd9d0b7),
+        borderRadius: radius,
+        boxShadow: const [
+          BoxShadow(
+            color: Color(0x26123e2c),
+            blurRadius: 14,
+            offset: Offset(0, 6),
+          ),
+        ],
+      ),
+      child: Container(
+        padding: const EdgeInsets.all(12),
+        decoration: BoxDecoration(
+          borderRadius: radius,
+          border: Border.all(color: const Color(0xffe9dfc6)),
+          gradient: const LinearGradient(
+            begin: Alignment.topCenter,
+            end: Alignment.bottomCenter,
+            colors: [_cream, _sand],
+          ),
+        ),
         child: Column(
           children: [
-            Row(
-              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            Wrap(
+              alignment: WrapAlignment.center,
+              spacing: 6,
               children: [
-                IconButton(
-                  tooltip: '이전 달',
-                  onPressed: () => onMonthChange(-1),
-                  icon: const Icon(Icons.chevron_left),
-                ),
-                Text(
-                  '${month.year}년 ${month.month}월',
-                  style: Theme.of(context).textTheme.titleMedium,
-                ),
-                IconButton(
-                  tooltip: '다음 달',
-                  onPressed: () => onMonthChange(1),
-                  icon: const Icon(Icons.chevron_right),
-                ),
+                for (final option in _CalendarView.values)
+                  ChoiceChip(
+                    label: Text(option.label),
+                    selected: view == option,
+                    selectedColor: _lime,
+                    backgroundColor: _cream,
+                    labelStyle: const TextStyle(color: _forest),
+                    showCheckmark: false,
+                    onSelected: (_) => onViewSelected(option),
+                  ),
               ],
             ),
             Row(
               children: [
-                for (final name in ['일', '월', '화', '수', '목', '금', '토'])
-                  Expanded(child: Center(child: Text(name))),
+                IconButton(
+                  tooltip: '이전 ${view.unit}',
+                  onPressed: () => onNavigate(-1),
+                  icon: const Icon(Icons.chevron_left, color: _forest),
+                ),
+                Expanded(
+                  child: Text(
+                    title,
+                    textAlign: TextAlign.center,
+                    style: Theme.of(context).textTheme.titleSmall
+                        ?.copyWith(color: _forest, fontWeight: FontWeight.w800),
+                  ),
+                ),
+                IconButton(
+                  tooltip: '다음 ${view.unit}',
+                  onPressed: () => onNavigate(1),
+                  icon: const Icon(Icons.chevron_right, color: _forest),
+                ),
               ],
             ),
-            const SizedBox(height: 4),
-            for (var week = 0; week < weeks; week++)
-              Row(
-                children: [
-                  for (var weekday = 0; weekday < 7; weekday++)
-                    Expanded(
-                      child: _dayCell(week * 7 + weekday - offset + 1, lastDay),
-                    ),
-                ],
+            AnimatedSwitcher(
+              duration: MediaQuery.disableAnimationsOf(context)
+                  ? Duration.zero
+                  : const Duration(milliseconds: 200),
+              transitionBuilder: (child, animation) => AnimatedBuilder(
+                animation: animation,
+                child: FadeTransition(opacity: animation, child: child),
+                builder: (context, child) => Transform(
+                  alignment: Alignment.topCenter,
+                  transform: Matrix4.identity()
+                    ..setEntry(3, 2, 0.001)
+                    ..rotateX(0.18 * (1 - animation.value)),
+                  child: child,
+                ),
               ),
-            const SizedBox(height: 6),
-            const Text('● 기록이 있는 날'),
+              child: KeyedSubtree(
+                key: ValueKey(view),
+                child: switch (view) {
+                  _CalendarView.month => _month(),
+                  _CalendarView.week => _week(start),
+                  _CalendarView.day => _day(),
+                },
+              ),
+            ),
           ],
         ),
       ),
     );
   }
 
-  Widget _dayCell(int day, int lastDay) {
-    if (day < 1 || day > lastDay) return const SizedBox(height: 44);
-    final date = DateTime(month.year, month.month, day);
+  Widget _month() {
+    final first = DateTime(selectedDay.year, selectedDay.month);
+    final offset = first.weekday % 7;
+    final last = DateUtils.getDaysInMonth(first.year, first.month);
+    return Column(
+      children: [
+        Row(
+          children: [
+            for (final name in _weekdays)
+              Expanded(child: Center(child: Text(name))),
+          ],
+        ),
+        const SizedBox(height: 4),
+        for (var row = 0; row < (offset + last + 6) ~/ 7; row++)
+          Row(
+            children: [
+              for (var col = 0; col < 7; col++)
+                Expanded(
+                  child: _monthCell(first, row * 7 + col - offset + 1, last),
+                ),
+            ],
+          ),
+      ],
+    );
+  }
+
+  Widget _monthCell(DateTime first, int day, int last) => day < 1 || day > last
+      ? const SizedBox(height: 44)
+      : _cell(DateTime(first.year, first.month, day));
+
+  Widget _week(DateTime start) => Row(
+    children: [
+      for (var index = 0; index < _weekdays.length; index++)
+        Expanded(
+          child: _cell(
+            DateUtils.addDaysToDate(start, index),
+            weekday: _weekdays[index],
+          ),
+        ),
+    ],
+  );
+
+  Widget _day() => Padding(
+    padding: const EdgeInsets.fromLTRB(0, 5, 0, 10),
+    child: Column(
+      children: [
+        Text(
+          '${selectedDay.day}',
+          style: const TextStyle(
+            color: _forest,
+            fontSize: 44,
+            height: 1.05,
+            fontWeight: FontWeight.w900,
+          ),
+        ),
+        Text(
+          '${_weekdays[selectedDay.weekday % 7]}요일 · ${counts[_dateText(selectedDay)] ?? 0}건',
+          style: const TextStyle(color: _forest),
+        ),
+      ],
+    ),
+  );
+
+  Widget _cell(DateTime date, {String? weekday}) {
     final selected = DateUtils.isSameDay(date, selectedDay);
     final today = DateUtils.isSameDay(date, DateTime.now());
     final count = counts[_dateText(date)] ?? 0;
-    return SizedBox(
-      height: 44,
-      child: TextButton(
-        style: TextButton.styleFrom(
-          padding: EdgeInsets.zero,
-          minimumSize: Size.zero,
-          tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-          backgroundColor: selected ? _forest : null,
-          foregroundColor: selected ? Colors.white : _forest,
-          side: today ? const BorderSide(color: _forest) : null,
-        ),
-        onPressed: () => onDaySelected(date),
-        child: Semantics(
-          label: '${_dateText(date)}, 기록 $count건',
-          selected: selected,
-          excludeSemantics: true,
-          child: Column(
-            mainAxisAlignment: MainAxisAlignment.center,
-            children: [
-              Text('$day'),
-              SizedBox(
-                height: 7,
-                child: count == 0
-                    ? null
-                    : Icon(
-                        Icons.circle,
-                        size: 5,
-                        color: selected ? _lime : _forest,
-                      ),
-              ),
-            ],
+    final foreground = selected ? _cream : _forest;
+    return Semantics(
+      label: '${_koreanDate(date)}, 기록 $count건${today ? ', 오늘' : ''}',
+      selected: selected,
+      child: Padding(
+        padding: const EdgeInsets.all(2),
+        child: TextButton(
+          style: TextButton.styleFrom(
+            padding: const EdgeInsets.symmetric(vertical: 5),
+            minimumSize: Size(0, weekday == null ? 44 : 62),
+            tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+            backgroundColor: selected
+                ? _forest
+                : weekday != null
+                ? _cream
+                : null,
+            foregroundColor: foreground,
+            elevation: selected ? 3 : 0,
+            shadowColor: _forest,
+            side: today ? const BorderSide(color: _forest) : null,
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(12),
+            ),
+          ),
+          onPressed: () => onDaySelected(date),
+          child: ExcludeSemantics(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                if (weekday != null)
+                  Text(weekday, style: const TextStyle(fontSize: 11)),
+                Text(
+                  '${date.day}',
+                  style: const TextStyle(fontWeight: FontWeight.w700),
+                ),
+                SizedBox(
+                  height: 7,
+                  child: count == 0
+                      ? null
+                      : Icon(
+                          Icons.circle,
+                          size: 5,
+                          color: selected ? _lime : _forest,
+                        ),
+                ),
+              ],
+            ),
           ),
         ),
       ),

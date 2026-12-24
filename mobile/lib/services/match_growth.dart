@@ -56,8 +56,8 @@ class MatchGrowth {
       '분당 이동거리': report.meters * 60000 / (report.segments * stepMs),
       for (final (i, name) in PlayerReport.zones.indexed)
         '$name 비중': 100 * report.share(i),
-      if (details.peakSpeed case final value?) '최고 이동 속도': value,
-      if (details.activityConsistency case final value?) '활동 일관성': value,
+      '최고 이동 속도': ?details.peakSpeed,
+      '활동 일관성': ?details.activityConsistency,
       if (details.visitedCells case final value?) '코트 사용 범위': value.toDouble(),
       if (coach.returns >= 3) '중앙 복귀': coach.medianSeconds!,
       if (coach.pairReliable && coach.spacing != null) '파트너 간격': coach.spacing!,
