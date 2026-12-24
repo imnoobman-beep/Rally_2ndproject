@@ -4,12 +4,15 @@ import 'package:hive_flutter/hive_flutter.dart';
 import '../services/mypage_store.dart';
 
 import '../services/rally_calendar.dart';
+import 'rally_date_calendar.dart';
 
 const _forest = Color(0xff123e2c);
 
 extension on CalendarKind {
   bool get isMyPageEntry =>
-      this == CalendarKind.practice || this == CalendarKind.plan;
+      this == CalendarKind.practice ||
+      this == CalendarKind.plan ||
+      this == CalendarKind.tournament;
 
   Color get color => switch (this) {
     CalendarKind.hosted => _forest,
@@ -17,6 +20,8 @@ extension on CalendarKind {
     CalendarKind.memo => const Color(0xff965717),
     CalendarKind.practice => const Color(0xff246582),
     CalendarKind.plan => const Color(0xff814883),
+    CalendarKind.tournament => const Color(0xff9b532f),
+    CalendarKind.group => const Color(0xff517519),
   };
 
   IconData get icon => switch (this) {
@@ -25,11 +30,18 @@ extension on CalendarKind {
     CalendarKind.memo => Icons.sticky_note_2_outlined,
     CalendarKind.practice => Icons.edit_note,
     CalendarKind.plan => Icons.flag_outlined,
+    CalendarKind.tournament => Icons.emoji_events_outlined,
+    CalendarKind.group => Icons.groups_outlined,
   };
 }
 
 class RallyCalendarPanel extends StatefulWidget {
-  const RallyCalendarPanel({super.key, required this.calendar});
+  const RallyCalendarPanel({
+    super.key,
+    required this.calendar,
+    this.matchOnly = false,
+  });
+  final bool matchOnly;
 
   final RallyCalendar calendar;
 
@@ -38,15 +50,22 @@ class RallyCalendarPanel extends StatefulWidget {
 }
 
 class _RallyCalendarPanelState extends State<RallyCalendarPanel> {
-  late Future<void> _attendance = widget.calendar.loadAttendance();
+  late Future<void> _attendance = widget.matchOnly
+      ? Future<void>.value()
+      : widget.calendar.loadAttendance();
   late Future<Box<dynamic>> _myPageStore = openMyPageStore(
     widget.calendar.practiceMemberId,
   );
 
   List<CalendarEntry> _myPageEntries(Box<dynamic> box) {
     final entries = <CalendarEntry>[];
-    for (final kind in [CalendarKind.practice, CalendarKind.plan]) {
-      final key = kind == CalendarKind.practice ? 'practice' : 'plans';
+    for (final (kind, key) in [
+      if (!widget.matchOnly) ...[
+        (CalendarKind.practice, 'practice'),
+        (CalendarKind.plan, 'plans'),
+      ],
+      (CalendarKind.tournament, 'events'),
+    ]) {
       final rows = box.get(key, defaultValue: const []) as List;
       if (rows.isEmpty) continue;
       for (final (index, row) in rows.whereType<Map>().indexed) {
@@ -70,6 +89,8 @@ class _RallyCalendarPanelState extends State<RallyCalendarPanel> {
               if (kind == CalendarKind.plan && row['planType'] != null)
                 '${row['planType']}',
               if (kind == CalendarKind.plan && row['done'] == true) '완료',
+              if (kind == CalendarKind.tournament && row['round'] != null)
+                '${row['round']}',
             ].join(' · '),
             note: '${row['memo'] ?? ''}',
           ),
@@ -105,6 +126,15 @@ class _RallyCalendarPanelState extends State<RallyCalendarPanel> {
                 calendar: widget.calendar,
                 attendance: widget.calendar.attendance,
                 practice: practice,
+                showAttendance: !widget.matchOnly,
+                kinds: widget.matchOnly
+                    ? const {
+                        CalendarKind.hosted,
+                        CalendarKind.joined,
+                        CalendarKind.tournament,
+                      }
+                    : null,
+                newKind: widget.matchOnly ? null : CalendarKind.memo,
                 onAttend:
                     snapshot.connectionState == ConnectionState.done &&
                         !snapshot.hasError &&
@@ -115,7 +145,9 @@ class _RallyCalendarPanelState extends State<RallyCalendarPanel> {
               final box = practiceSnapshot.data;
               if (box != null) {
                 return ValueListenableBuilder(
-                  valueListenable: box.listenable(keys: ['practice', 'plans']),
+                  valueListenable: box.listenable(
+                    keys: ['practice', 'plans', 'events'],
+                  ),
                   builder: (context, box, _) => calendar(_myPageEntries(box)),
                 );
               }
@@ -155,11 +187,17 @@ class HomeCalendar extends StatefulWidget {
     required this.attendance,
     required this.onAttend,
     this.practice = const [],
+    this.showAttendance = true,
+    this.kinds,
+    this.newKind = CalendarKind.memo,
   });
 
   final RallyCalendar calendar;
   final Set<String> attendance;
   final List<CalendarEntry> practice;
+  final bool showAttendance;
+  final Set<CalendarKind>? kinds;
+  final CalendarKind? newKind;
   final Future<void> Function()? onAttend;
 
   @override
@@ -168,21 +206,10 @@ class HomeCalendar extends StatefulWidget {
 
 class _HomeCalendarState extends State<HomeCalendar> {
   DateTime _selected = DateUtils.dateOnly(DateTime.now());
-  late DateTime _month = DateTime(_selected.year, _selected.month);
+  RallyCalendarView _view = RallyCalendarView.month;
   late Future<void> _loading = widget.calendar.load();
 
-  void _select(DateTime date) {
-    setState(() {
-      _selected = date;
-      _month = DateTime(date.year, date.month);
-    });
-  }
-
-  void _moveMonth(int offset) {
-    final next = DateTime(_month.year, _month.month + offset);
-    final today = DateUtils.dateOnly(DateTime.now());
-    _select(DateUtils.isSameMonth(next, today) ? today : next);
-  }
+  void _select(DateTime date) => setState(() => _selected = date);
 
   Future<void> _edit([CalendarEntry? entry]) async {
     final saved = await showDialog<DateTime>(
@@ -192,243 +219,52 @@ class _HomeCalendarState extends State<HomeCalendar> {
         calendar: widget.calendar,
         day: _selected,
         entry: entry,
+        kind: widget.newKind ?? CalendarKind.memo,
       ),
     );
     if (saved != null && mounted) _select(saved);
   }
 
-  Widget _monthCard(Map<String, List<CalendarEntry>> days, DateTime today) {
-    final attendedToday = widget.attendance.contains(calendarDayKey(today));
-    final offset = _month.weekday % 7;
-    final count = DateUtils.getDaysInMonth(_month.year, _month.month);
-    final total = widget.attendance
-        .where((day) => day.startsWith(calendarDayKey(_month).substring(0, 7)))
-        .length;
-    return Card(
-      margin: EdgeInsets.zero,
-      elevation: 5,
-      shadowColor: const Color(0x55304f3c),
-      color: const Color(0xfffffcf4),
-      surfaceTintColor: Colors.transparent,
-      clipBehavior: Clip.antiAlias,
-      shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(22),
-        side: const BorderSide(color: Color(0xffe5dfce)),
-      ),
-      child: Column(
-        children: [
-          Container(
-            padding: const EdgeInsets.fromLTRB(5, 12, 5, 11),
-            decoration: const BoxDecoration(
-              gradient: LinearGradient(
-                begin: Alignment.topLeft,
-                end: Alignment.bottomRight,
-                colors: [Color(0xff286347), Color(0xff0d3021)],
-              ),
-            ),
-            child: Row(
+  Widget? _calendarFooter(DateTime today) {
+    final labels =
+        widget.kinds ??
+        const {
+          CalendarKind.practice,
+          CalendarKind.plan,
+          CalendarKind.group,
+          CalendarKind.tournament,
+        };
+    final attended = widget.attendance.contains(calendarDayKey(today));
+    if (labels.isEmpty && !widget.showAttendance) return null;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        if (labels.isNotEmpty)
+          Center(
+            child: Wrap(
+              spacing: 12,
+              runSpacing: 4,
               children: [
-                IconButton(
-                  tooltip: '이전 달',
-                  onPressed: _month.year == 1900 && _month.month == 1
-                      ? null
-                      : () => _moveMonth(-1),
-                  color: Colors.white,
-                  icon: const Icon(Icons.chevron_left),
-                ),
-                Expanded(
-                  child: Column(
-                    children: [
-                      Text(
-                        '${_month.year}년 ${_month.month}월',
-                        textAlign: TextAlign.center,
-                        style: const TextStyle(
-                          color: Colors.white,
-                          fontSize: 22,
-                          fontWeight: FontWeight.w800,
-                        ),
-                      ),
-                      Text(
-                        '이달 출석 $total일',
-                        style: const TextStyle(color: Color(0xffdfedce)),
-                      ),
-                    ],
-                  ),
-                ),
-                IconButton(
-                  tooltip: '다음 달',
-                  onPressed: _month.year == 2200 && _month.month == 12
-                      ? null
-                      : () => _moveMonth(1),
-                  color: Colors.white,
-                  icon: const Icon(Icons.chevron_right),
-                ),
-              ],
-            ),
-          ),
-          Padding(
-            padding: const EdgeInsets.fromLTRB(8, 12, 8, 12),
-            child: Column(
-              children: [
-                Row(
-                  children: [
-                    for (final (i, label) in '일월화수목금토'.split('').indexed)
-                      Expanded(
-                        child: Text(
-                          label,
-                          textAlign: TextAlign.center,
-                          style: TextStyle(
-                            color: _weekdayColor(i),
-                            fontWeight: FontWeight.w700,
-                          ),
-                        ),
-                      ),
-                  ],
-                ),
-                const SizedBox(height: 7),
-                GridView.builder(
-                  padding: EdgeInsets.zero,
-                  shrinkWrap: true,
-                  primary: false,
-                  physics: const NeverScrollableScrollPhysics(),
-                  gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
-                    crossAxisCount: 7,
-                    crossAxisSpacing: 4,
-                    mainAxisSpacing: 5,
-                    mainAxisExtent: 47,
-                  ),
-                  itemCount: offset + count,
-                  itemBuilder: (context, i) {
-                    if (i < offset) return const SizedBox.shrink();
-                    final date = DateTime(
-                      _month.year,
-                      _month.month,
-                      i - offset + 1,
-                    );
-                    final key = calendarDayKey(date);
-                    return _dayTile(
-                      date,
-                      today: date == today,
-                      attended: widget.attendance.contains(key),
-                      entries: days[key] ?? const [],
-                    );
-                  },
-                ),
-                const SizedBox(height: 9),
-                Wrap(
-                  spacing: 12,
-                  runSpacing: 4,
-                  children: [
-                    for (final kind in [
-                      CalendarKind.practice,
-                      CalendarKind.plan,
-                    ])
-                      Text.rich(
-                        TextSpan(
-                          style: TextStyle(
-                            color: kind.color,
-                            fontWeight: FontWeight.w700,
-                          ),
-                          children: [
-                            const TextSpan(text: '● '),
-                            TextSpan(text: kind.label),
-                          ],
-                        ),
-                      ),
-                  ],
-                ),
-                const SizedBox(height: 9),
-                SizedBox(
-                  width: double.infinity,
-                  child: OutlinedButton.icon(
-                    onPressed: attendedToday ? null : widget.onAttend,
-                    icon: const Icon(Icons.check),
-                    label: Text(attendedToday ? '오늘 출석 완료' : '오늘 출석하기'),
-                  ),
-                ),
-              ],
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-
-  Color _weekdayColor(int weekday) => switch (weekday) {
-    0 => const Color(0xffa13a2c),
-    6 => const Color(0xff236987),
-    _ => _forest,
-  };
-
-  Widget _dayTile(
-    DateTime day, {
-    required bool today,
-    required bool attended,
-    required List<CalendarEntry> entries,
-  }) {
-    final selected = day == _selected;
-    final kinds = {for (final entry in entries) entry.kind};
-    final border = RoundedRectangleBorder(
-      borderRadius: BorderRadius.circular(9),
-      side: BorderSide(color: today ? _forest : const Color(0xffece7d9)),
-    );
-    return Semantics(
-      selected: selected,
-      button: true,
-      label:
-          '${day.month}월 ${day.day}일'
-          '${today ? ', 오늘' : ''}${attended ? ', 출석' : ''}'
-          '${entries.isEmpty ? '' : ', 일정 ${entries.length}개'}',
-      onTap: () => _select(day),
-      excludeSemantics: true,
-      child: Material(
-        color: selected ? const Color(0xffd5f347) : Colors.white,
-        elevation: selected ? 3 : 1,
-        shadowColor: const Color(0x55304f3c),
-        shape: border,
-        child: InkWell(
-          customBorder: border,
-          onTap: () => _select(day),
-          child: Column(
-            mainAxisAlignment: MainAxisAlignment.center,
-            children: [
-              Flexible(
-                child: FittedBox(
-                  fit: BoxFit.scaleDown,
-                  child: Text(
-                    '${day.day}',
+                for (final kind in labels)
+                  Text(
+                    '● ${kind.label}',
                     style: TextStyle(
-                      color: selected
-                          ? _forest
-                          : _weekdayColor(day.weekday % 7),
-                      fontWeight: selected || today
-                          ? FontWeight.w900
-                          : FontWeight.w600,
+                      color: kind.color,
+                      fontWeight: FontWeight.w700,
                     ),
                   ),
-                ),
-              ),
-              SizedBox(
-                height: 11,
-                child: FittedBox(
-                  fit: BoxFit.scaleDown,
-                  child: Row(
-                    children: [
-                      if (attended)
-                        const Icon(Icons.check, size: 10, color: _forest),
-                      for (final kind in kinds)
-                        Padding(
-                          padding: const EdgeInsets.symmetric(horizontal: 1),
-                          child: Icon(Icons.circle, size: 5, color: kind.color),
-                        ),
-                    ],
-                  ),
-                ),
-              ),
-            ],
+              ],
+            ),
           ),
-        ),
-      ),
+        if (widget.showAttendance) ...[
+          const SizedBox(height: 9),
+          OutlinedButton.icon(
+            onPressed: attended ? null : widget.onAttend,
+            icon: const Icon(Icons.check),
+            label: Text(attended ? '오늘 출석 완료' : '오늘 출석하기'),
+          ),
+        ],
+      ],
     );
   }
 
@@ -457,14 +293,16 @@ class _HomeCalendarState extends State<HomeCalendar> {
                     fontWeight: FontWeight.w800,
                   ),
                 ),
-                TextButton.icon(
-                  onPressed: () => _edit(),
-                  icon: const Icon(Icons.add),
-                  label: const Text('메모 추가'),
-                ),
+                if (widget.newKind case final kind?)
+                  TextButton.icon(
+                    onPressed: () => _edit(),
+                    icon: const Icon(Icons.add),
+                    label: Text('${kind.label} 추가'),
+                  ),
               ],
             ),
-            if (widget.attendance.contains(calendarDayKey(_selected)))
+            if (widget.showAttendance &&
+                widget.attendance.contains(calendarDayKey(_selected)))
               const Align(
                 alignment: Alignment.centerLeft,
                 child: Chip(
@@ -533,6 +371,9 @@ class _HomeCalendarState extends State<HomeCalendar> {
             ...widget.calendar.entries,
             ...widget.practice,
           ]) {
+            if (widget.kinds != null && !widget.kinds!.contains(entry.kind)) {
+              continue;
+            }
             (days[calendarDayKey(entry.day)] ??= []).add(entry);
           }
           return Column(
@@ -547,7 +388,28 @@ class _HomeCalendarState extends State<HomeCalendar> {
                     label: const Text('오늘'),
                   ),
                 ),
-              _monthCard(days, today),
+              RallyDateCalendar(
+                selectedDay: _selected,
+                view: _view,
+                onViewSelected: (view) => setState(() => _view = view),
+                onNavigate: _select,
+                onDaySelected: (day) => setState(() {
+                  _selected = day;
+                  _view = RallyCalendarView.day;
+                }),
+                counts: {
+                  for (final day in days.entries) day.key: day.value.length,
+                },
+                markers: {
+                  for (final day in days.entries)
+                    day.key: {for (final entry in day.value) entry.kind.color},
+                },
+                attendance: widget.showAttendance
+                    ? widget.attendance
+                    : const {},
+                showAttendanceSummary: widget.showAttendance,
+                footer: _calendarFooter(today),
+              ),
               const SizedBox(height: 14),
               _agenda(days[calendarDayKey(_selected)] ?? const []),
             ],
@@ -563,11 +425,13 @@ class _CalendarEditor extends StatefulWidget {
     required this.calendar,
     required this.day,
     this.entry,
+    required this.kind,
   });
 
   final RallyCalendar calendar;
   final DateTime day;
   final CalendarEntry? entry;
+  final CalendarKind kind;
 
   @override
   State<_CalendarEditor> createState() => _CalendarEditorState();
@@ -618,8 +482,10 @@ class _CalendarEditorState extends State<_CalendarEditor> {
     _apply(
       () => widget.calendar.save(
         CalendarEntry(
-          id: entry?.id ?? 'memo:${DateTime.now().microsecondsSinceEpoch}',
-          kind: entry?.kind ?? CalendarKind.memo,
+          id:
+              entry?.id ??
+              '${widget.kind.name}:${DateTime.now().microsecondsSinceEpoch}',
+          kind: entry?.kind ?? widget.kind,
           day: _day,
           title: _title.trim(),
           details: _details.trim(),
@@ -657,12 +523,13 @@ class _CalendarEditorState extends State<_CalendarEditor> {
   @override
   Widget build(BuildContext context) {
     final entry = widget.entry;
-    final linked = entry != null && entry.kind != CalendarKind.memo;
+    final kind = entry?.kind ?? widget.kind;
+    final linked = kind == CalendarKind.hosted || kind == CalendarKind.joined;
     return PopScope(
       canPop: !_busy,
       child: AlertDialog(
         scrollable: true,
-        title: Text(entry == null ? '메모 추가' : '${entry.kind.label} 수정'),
+        title: Text('${kind.label} ${entry == null ? '추가' : '수정'}'),
         content: Form(
           key: _form,
           child: Column(
@@ -689,7 +556,7 @@ class _CalendarEditorState extends State<_CalendarEditor> {
                     (value ?? '').trim().isEmpty ? '제목을 입력해 주세요.' : null,
                 onChanged: (value) => _title = value,
               ),
-              if (linked)
+              if (linked || kind == CalendarKind.group)
                 TextFormField(
                   enabled: !_busy,
                   initialValue: _details,
