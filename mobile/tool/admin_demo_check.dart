@@ -1,6 +1,6 @@
 // Flutter 없이 저장소의 기본 동작을 검사한다.
-import '../lib/admin/admin_models.dart';
-import '../lib/admin/admin_repository.dart';
+import 'package:rally_mobile/admin/admin_models.dart';
+import 'package:rally_mobile/admin/admin_repository.dart';
 
 void check(bool okay, String message) {
   if (!okay) throw StateError(message);
