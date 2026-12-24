@@ -6,9 +6,12 @@ import 'package:material_ui/material_ui.dart';
 
 /// 앱을 처음 실행할 때만 표시되는 RALLY 시작 화면.
 class SplashScreen extends StatefulWidget {
-  const SplashScreen({super.key, required this.loginBuilder});
+  const SplashScreen({super.key, required this.loginBuilder, this.ready});
 
   final WidgetBuilder loginBuilder;
+
+  /// 다음 화면을 정하기 전에 기다릴 작업(로그인 유지 확인).
+  final Future<void>? ready;
 
   @override
   State<SplashScreen> createState() => _SplashScreenState();
@@ -61,8 +64,10 @@ class _SplashScreenState extends State<SplashScreen>
     });
   }
 
-  void _onStatus(AnimationStatus status) {
+  Future<void> _onStatus(AnimationStatus status) async {
     if (status != AnimationStatus.completed || !mounted) return;
+    await widget.ready;
+    if (!mounted) return;
     // [로그인 화면 이동] 정확히 2초 후 시작 화면을 교체합니다.
     // 뒤로 가기를 눌러도 스플래시 화면이 다시 나오지 않습니다.
     Navigator.of(context).pushReplacement(

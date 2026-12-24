@@ -1,22 +1,99 @@
+import 'dart:convert';
 import 'dart:io';
 
 import 'package:http/http.dart' as http;
+import 'package:path_provider/path_provider.dart';
 
 import 'api_endpoint.dart';
+
+/// Keeps the login session across app restarts.
+abstract interface class SessionStore {
+  Future<String?> read();
+  Future<void> write(String? value);
+}
+
+/// Stores the session cookie in the app's private directory, never a password.
+class FileSessionStore implements SessionStore {
+  Future<File> _file() async =>
+      File('${(await getApplicationSupportDirectory()).path}/rally_session.json');
+
+  @override
+  Future<String?> read() async {
+    final file = await _file();
+    return await file.exists() ? file.readAsString() : null;
+  }
+
+  @override
+  Future<void> write(String? value) async {
+    final file = await _file();
+    if (value != null) {
+      await file.writeAsString(value, flush: true);
+    } else if (await file.exists()) {
+      await file.delete();
+    }
+  }
+}
 
 /// One credential-aware native client for the Rally API, including uploads.
 /// Web builds use session_client_web.dart and the browser's cookie jar instead.
 class RallySessionClient extends http.BaseClient {
-  RallySessionClient({http.Client? inner, Uri? apiBase})
-    : _inner = inner ?? http.Client(),
+  RallySessionClient({http.Client? inner, Uri? apiBase, SessionStore? store})
+    : _store = store,
+      _inner = inner ?? http.Client(),
       _apiBase = apiBase ?? Uri.parse(rallyApi);
 
+  final SessionStore? _store;
   final http.Client _inner;
   final Uri _apiBase;
   Cookie? _session;
   DateTime? _expiresAt;
   int _generation = 0;
   bool _authPending = false;
+  String? _saved;
+  Future<void> _saving = Future.value();
+
+  /// Loads the previous session. The server decides whether it is still valid.
+  Future<void> restore() async {
+    final generation = _generation;
+    try {
+      final text = await _store?.read();
+      if (text == null || generation != _generation || _session != null) return;
+      _saved = text;
+      final data = jsonDecode(text) as Map<String, dynamic>;
+      final value = data['value'] as String;
+      final expires = data['expires'] as String?;
+      final expiresAt = expires == null ? null : DateTime.parse(expires);
+      if (data['api'] != _apiBase.toString() ||
+          !RegExp(r'^[A-Za-z0-9._~-]+$').hasMatch(value) ||
+          _expired(expiresAt)) {
+        return;
+      }
+      _session = Cookie('JSESSIONID', value)
+        ..path = data['path'] as String?
+        ..secure = data['secure'] == true;
+      _expiresAt = expiresAt;
+    } catch (_) {
+      // An unreadable session file only means that the user logs in again.
+    }
+  }
+
+  void _persist() {
+    final store = _store;
+    if (store == null) return;
+    final session = _session;
+    final text = session == null
+        ? null
+        : jsonEncode({
+            'api': _apiBase.toString(),
+            'value': session.value,
+            'path': session.path,
+            'secure': session.secure,
+            'expires': _expiresAt?.toIso8601String(),
+          });
+    if (text == _saved) return;
+    _saved = text;
+    _saving = _saving.then((_) => store.write(text)).catchError((_) {});
+  }
 
   String get _apiPath => _apiBase.path.endsWith('/')
       ? _apiBase.path.substring(0, _apiBase.path.length - 1)
@@ -119,6 +196,7 @@ class RallySessionClient extends http.BaseClient {
         } else if (!startedDuringAuth) {
           _readCookie(response.headers['set-cookie']);
         }
+        if (!startedDuringAuth) _persist();
       }
       return response;
     } catch (_) {
@@ -138,4 +216,7 @@ class RallySessionClient extends http.BaseClient {
   }
 }
 
-final http.Client sessionClient = RallySessionClient();
+final _client = RallySessionClient(store: FileSessionStore());
+final http.Client sessionClient = _client;
+
+Future<void> restoreSessionCookie() => _client.restore();

@@ -37,6 +37,11 @@ public class MemberService {
         return memberDao.deleteMember(id);
     }
 
+    // 아이디로 회원 조회 (로그인 유지 확인용, 비밀번호는 조회하지 않음)
+    public MemberDto findById(String id) {
+        return memberDao.findById(id);
+    }
+
     // 6. 소셜 로그인 / 자동 회원가입
     public MemberDto socialLogin(String id, String name, String provider) {
         return memberDao.findOrCreateSocialMember(id, name, provider);

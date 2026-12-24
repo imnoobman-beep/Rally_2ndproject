@@ -29,6 +29,8 @@ Future<void> main() async {
   runApp(const MyApp());
 }
 
+final Future<void> _loginRestored = AuthService.restoreLogin();
+
 class MyApp extends StatelessWidget {
   const MyApp({super.key});
 
@@ -50,11 +52,15 @@ class MyApp extends StatelessWidget {
     ),
     // [앱 첫 실행] 2초 스플래시 화면 → 로그인 화면 → 기존 메인 화면.
     // 로그아웃 시에는 기존처럼 로그인 화면으로 바로 돌아갑니다.
+    // 이전 로그인이 서버에 남아 있으면 로그인 화면을 건너뜁니다.
     home: SplashScreen(
-      loginBuilder: (_) => LoginScreen(
-        homeBuilder: (_) => const RallyScreen(),
-        guestBuilder: (_) => const RallyScreen(guest: true),
-      ),
+      ready: _loginRestored,
+      loginBuilder: (_) => AuthService.isLoggedIn
+          ? const RallyScreen()
+          : LoginScreen(
+              homeBuilder: (_) => const RallyScreen(),
+              guestBuilder: (_) => const RallyScreen(guest: true),
+            ),
     ),
   );
 }
