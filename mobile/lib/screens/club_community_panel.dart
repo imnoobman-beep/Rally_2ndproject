@@ -145,7 +145,7 @@ class _ClubCommunityPanelState extends State<ClubCommunityPanel> {
       if (mounted) {
         setState(() {
           _error = error.message;
-          if (error.isAuthorizationFailure) _data = _fetch()..ignore();
+          if (error.needsRefresh) _data = _fetch()..ignore();
         });
       }
     } finally {
@@ -205,6 +205,19 @@ class _ClubCommunityPanelState extends State<ClubCommunityPanel> {
       detail: '예정된 모임의 참석 신청도 취소됩니다.',
     );
     if (mounted && confirmed) await _update(widget.api.leave);
+  }
+
+  Future<void> _removeMember(ClubMemberProfile member) async {
+    final id = member.id;
+    if (id == null || member.owner || _busy) return;
+    final confirmed = await confirmGroupAction(
+      context,
+      '회원 자격을 종료할까요?',
+      '회원 자격 종료',
+      detail:
+          '${member.name}님의 회원 권한과 예정된 회원 참석 신청이 종료됩니다. 기존 활동·정산 기록은 보존됩니다.',
+    );
+    if (mounted && confirmed) await _update(() => widget.api.removeMember(id));
   }
 
   Widget? _membershipAction(ClubCommunity data) {
@@ -458,12 +471,54 @@ class _ClubCommunityPanelState extends State<ClubCommunityPanel> {
           contentPadding: EdgeInsets.zero,
           leading: const CircleAvatar(child: Icon(Icons.person_outline)),
           title: Text(member.name),
-          trailing: member.owner ? const Text('운영자') : null,
+          trailing: member.owner
+              ? const Text('운영자')
+              : data.canManage && member.id != null
+              ? IconButton(
+                  tooltip: '회원 자격 종료',
+                  onPressed: _busy ? null : () => _removeMember(member),
+                  icon: const Icon(Icons.person_remove_outlined),
+                )
+              : null,
         ),
     ];
   }
 
   List<Widget> _operations(ClubCommunity data, ClubDetail? detail) => [
+    Card(
+      child: Padding(
+        padding: const EdgeInsets.all(12),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            _heading('운영 현황'),
+            Wrap(
+              spacing: 8,
+              runSpacing: 8,
+              children: [
+                ActionChip(
+                  label: Text('회원 ${data.roster.length}명'),
+                  onPressed: () => _select(_ClubSection.members),
+                ),
+                Chip(label: Text('가입 대기 ${data.requests.length}건')),
+                ActionChip(
+                  label: Text(
+                    '예정 일정 ${data.events.where((event) => event.statusAt(DateTime.now()) == ClubEventStatus.upcoming).length}건',
+                  ),
+                  onPressed: () => _select(_ClubSection.schedule),
+                ),
+                if (detail != null)
+                  Chip(
+                    label: Text(
+                      '진행 모집 ${detail.recruitments.where((post) => post.state == RecruitmentState.open).length}건',
+                    ),
+                  ),
+              ],
+            ),
+          ],
+        ),
+      ),
+    ),
     if (detail != null)
       ListTile(
         contentPadding: EdgeInsets.zero,

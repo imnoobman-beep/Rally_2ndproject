@@ -70,8 +70,19 @@ try:
     resources = ROOT / "src/main/resources"
     schema = (resources / "group-schema.sql").read_text(encoding="utf-8")
     migration = (resources / "migrations/003-group-workspace.sql").read_text(encoding="utf-8")
+    common = (resources / "rally.sql").read_text(encoding="utf-8")
+    sql(common)
+    sql("USE rally; UPDATE member SET nickname='preserve' WHERE id='test';"
+        "INSERT INTO match_entry(title,match_date,match_type,location_name) VALUES('preserve','2030-01-01','SINGLE','court');"
+        "ALTER TABLE match_entry DROP COLUMN end_time;")
+    sql(common)
+    assert sql("USE rally; SELECT nickname FROM member WHERE id='test'; SELECT title FROM match_entry;").splitlines() == ["preserve", "preserve"]
+    assert sql("SELECT COUNT(*) FROM information_schema.columns WHERE table_schema='rally' AND table_name='match_entry' AND column_name='end_time';") == "1"
     sql(schema)
     sql(schema)
+    sql(common)
+    assert sql("USE rally; SELECT nickname FROM member WHERE id='test'; SELECT title FROM match_entry;").splitlines() == ["preserve", "preserve"]
+    print("PASS common SQL fresh, missing column repair, repeat and data preservation", flush=True)
     # Simulate a previous installation only in the verified test directory.
     sql("USE rally; ALTER TABLE group_club_event DROP COLUMN ends_at_utc;"
         "ALTER TABLE group_club_post DROP COLUMN image_data;"
@@ -83,6 +94,9 @@ try:
         " VALUES(1,'user:legacy','GENERAL','old post','legacy text',UTC_TIMESTAMP(3));")
     sql(migration)
     sql(migration)
+    operations = (resources / "migrations/004-group-operations.sql").read_text(encoding="utf-8")
+    sql(operations)
+    sql(operations)
     sql(schema)
     actual = sql("USE rally; SELECT CONCAT(title,':',ends_at_utc IS NULL)"
         " FROM group_club_event WHERE id=1;"

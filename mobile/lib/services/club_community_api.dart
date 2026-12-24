@@ -52,16 +52,18 @@ class ClubCheckIn {
 }
 
 class ClubMemberProfile {
-  const ClubMemberProfile(this.name, {this.owner = false});
+  const ClubMemberProfile(this.name, {this.owner = false, this.id});
   factory ClubMemberProfile.fromJson(Object? value) {
     final data = GroupClient.object(value);
     return ClubMemberProfile(
       data['name'] as String,
       owner: data['owner'] == true,
+      id: data['id'] as int?,
     );
   }
   final String name;
   final bool owner;
+  final int? id;
 }
 
 class ClubCommunity {
@@ -283,6 +285,8 @@ class ClubCommunityApi {
   Future<ClubCommunity> view() => _request('GET', ['community']);
   Future<ClubCommunity> join() => _request('POST', ['memberships']);
   Future<ClubCommunity> leave() => _request('DELETE', ['memberships', 'mine']);
+  Future<ClubCommunity> removeMember(int memberId) =>
+      _request('DELETE', ['memberships', '$memberId']);
   Future<ClubCommunity> decide(int memberId, bool approved) =>
       _request('PUT', ['memberships', '$memberId'], {'approved': approved});
   Future<ClubCommunity> addNotice(Map<String, Object?> notice) =>

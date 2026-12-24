@@ -40,3 +40,9 @@ assert "IF @group_seed_login_id IS NULL OR NOT EXISTS" in seed
 assert not re.search(r"\b(?:DELETE FROM|TRUNCATE TABLE|DROP TABLE|DROP DATABASE)\b", seed, re.I)
 assert set(re.findall(r"INSERT INTO (group_\w+)", seed)) <= set(tables)
 print("PASS: 31 tables, 2 views, reset dependency order, migration parity, safe seed defaults")
+
+common = (resources / "rally.sql").read_text(encoding="utf-8")
+assert not re.search(r"\b(?:DROP DATABASE|DROP TABLE|TRUNCATE TABLE|DELETE FROM)\b", common, re.I)
+assert common.count("FROM information_schema.columns") == 3
+assert "WHERE @rally_member_new" in common
+print("PASS common SQL non-destructive policy")

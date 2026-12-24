@@ -25,8 +25,9 @@ public class GroupAlertDao {
 
     public void notifyOthers(Iterable<String> recipients, String sender, String kind, String title,
             Long clubId, Long recruitmentId) {
+        java.util.Set<String> notified = new java.util.HashSet<>();
         for (String actor : recipients) {
-            if (!actor.equals(sender)) send(actor, kind, title, clubId, recruitmentId);
+            if (!actor.equals(sender) && notified.add(actor)) send(actor, kind, title, clubId, recruitmentId);
         }
     }
 
@@ -49,8 +50,18 @@ public class GroupAlertDao {
                 + "JOIN group_recruitment_owner o ON o.recruitment_id = p.id "
                 + "LEFT JOIN group_recruitment_rules r ON r.recruitment_id = p.id "
                 + "LEFT JOIN group_club_event_rules er ON er.event_id = r.event_id "
+                + "LEFT JOIN group_club_recruitment cr ON cr.recruitment_id = p.id "
+                + "LEFT JOIN group_club c ON c.id = cr.club_id "
                 + "WHERE f.actor = ? AND COALESCE(r.lifecycle, 'ACTIVE') = 'ACTIVE' AND COALESCE(er.cancelled, FALSE) = FALSE "
-                + "AND (p.recruitment_type <> 'GUEST' OR r.event_id IS NOT NULL) "
+                + "AND o.actor <> f.actor "
+                + "AND (p.recruitment_type NOT IN ('MEMBER','GUEST') OR (c.id IS NOT NULL AND c.owner <> f.actor "
+                + "AND NOT EXISTS (SELECT 1 FROM group_club_member m WHERE m.club_id = c.id AND m.actor = f.actor "
+                + "AND (m.status = 'MEMBER' OR (p.recruitment_type = 'MEMBER' AND m.status = 'PENDING'))))) "
+                + "AND NOT EXISTS (SELECT 1 FROM group_post_applicant a WHERE a.recruitment_id = p.id AND a.actor = f.actor AND a.status IN ('PENDING','APPROVED')) "
+                + "AND (p.recruitment_type <> 'GUEST' OR (r.event_id IS NOT NULL "
+                + "AND NOT EXISTS (SELECT 1 FROM group_event_participant ep WHERE ep.event_id = r.event_id AND ep.actor = f.actor) "
+                + "AND (er.capacity IS NULL OR "
+                + "er.capacity > (SELECT COUNT(*) FROM group_event_participant ep WHERE ep.event_id = r.event_id)))) "
                 + "AND p.capacity > (SELECT COUNT(*) FROM group_post_applicant WHERE recruitment_id = p.id AND status = 'APPROVED') "
                 + "AND COALESCE(r.deadline_utc, p.starts_at_utc) > UTC_TIMESTAMP(3) "
                 + "AND COALESCE(r.deadline_utc, p.starts_at_utc) <= UTC_TIMESTAMP(3) + INTERVAL 1 DAY"
@@ -79,7 +90,9 @@ public class GroupAlertDao {
             jdbc.update("UPDATE group_inbox SET read_at = UTC_TIMESTAMP(3) WHERE actor = ? AND read_at IS NULL", actor);
             return true;
         }
-        return jdbc.update("UPDATE group_inbox SET read_at = COALESCE(read_at, UTC_TIMESTAMP(3)) WHERE actor = ? AND id = ?",
-                actor, id) == 1;
+        int changed = jdbc.update("UPDATE group_inbox SET read_at = COALESCE(read_at, UTC_TIMESTAMP(3)) WHERE actor = ? AND id = ?",
+                actor, id);
+        return changed == 1 || Boolean.TRUE.equals(jdbc.queryForObject(
+                "SELECT EXISTS (SELECT 1 FROM group_inbox WHERE actor = ? AND id = ?)", Boolean.class, actor, id));
     }
 }

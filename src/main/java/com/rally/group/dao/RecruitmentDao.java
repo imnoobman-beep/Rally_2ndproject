@@ -23,8 +23,8 @@ public class RecruitmentDao {
             + "COALESCE(r.game_format, '') AS game_format, COALESCE(r.court_status, '') AS court_status, r.minimum_players, "
             + "COALESCE(r.lifecycle, 'ACTIVE') AS lifecycle, COALESCE(er.cancelled, FALSE) AS event_cancelled, "
             + "(SELECT COUNT(*) FROM group_post_applicant a WHERE a.recruitment_id = p.id AND a.status = 'APPROVED') AS approved, "
-            + "(er.capacity IS NOT NULL AND er.capacity <= "
-            + "(SELECT COUNT(*) FROM group_event_participant ep WHERE ep.event_id = r.event_id)) AS event_full";
+            + "CASE WHEN er.capacity IS NULL THEN NULL ELSE GREATEST(0, er.capacity - "
+            + "(SELECT CAST(COUNT(*) AS SIGNED) FROM group_event_participant ep WHERE ep.event_id = r.event_id)) END AS event_remaining";
     private static final String FROM = " FROM group_recruitment p LEFT JOIN group_recruitment_owner o ON o.recruitment_id = p.id "
             + "LEFT JOIN group_club_recruitment cr ON cr.recruitment_id = p.id "
             + "LEFT JOIN group_club c ON c.id = cr.club_id "
@@ -41,7 +41,7 @@ public class RecruitmentDao {
                 row.getString("location_name"), row.getInt("capacity"), row.getString("description"),
                 author == null ? null : GroupActor.publicLabel(author), row.getInt("approved"), row.getInt("fee"),
                 row.getObject("club_id", Long.class), row.getString("club_name"), row.getObject("event_id", Long.class),
-                Lifecycle.valueOf(row.getString("lifecycle")), row.getBoolean("event_cancelled"), row.getBoolean("event_full"),
+                Lifecycle.valueOf(row.getString("lifecycle")), row.getBoolean("event_cancelled"), row.getObject("event_remaining", Integer.class),
                 row.getString("game_format"), row.getString("court_status"), row.getObject("minimum_players", Integer.class));
         post.venueInfo = VenueInfoStorage.read(row.getString("venue_info"));
         return post;

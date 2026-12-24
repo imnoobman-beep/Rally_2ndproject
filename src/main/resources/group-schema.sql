@@ -1,3 +1,4 @@
+-- 기존 팀원: 이 파일 전체만 실행 (다른 마이그레이션/초기화/시드 실행 불필요).
 -- 모임 탭 설치/갱신 진입점 (MySQL 8.4). 전체 복사 후 실행 가능.
 -- 기존 데이터 보존. 다른 탭 테이블은 생성하거나 변경하지 않는다.
 -- 변경 이력: migrations/README.md. 신규 변경은 번호별 SQL에도 기록한다.
@@ -188,13 +189,17 @@ CREATE OR REPLACE VIEW group_post_applicant AS
     WHERE NOT EXISTS (SELECT 1 FROM group_membership_source s
         WHERE s.member_id = h.member_id AND s.recruitment_id = h.recruitment_id);
 
+-- 004: 한 사람이 같은 일정에 회원·게스트로 중복 등록되어도 한 번만 집계합니다.
 CREATE OR REPLACE VIEW group_event_participant AS
-    SELECT event_id, actor, FALSE AS guest FROM group_club_attendance
-    UNION ALL
-    SELECT r.event_id, a.actor, TRUE
-    FROM group_recruitment_rules r
-    JOIN group_application a ON a.recruitment_id = r.recruitment_id AND a.status = 'APPROVED'
-    WHERE r.event_id IS NOT NULL;
+    SELECT event_id, actor, MAX(guest) AS guest FROM (
+        SELECT event_id, actor, FALSE AS guest FROM group_club_attendance
+        UNION ALL
+        SELECT r.event_id, a.actor, TRUE AS guest
+        FROM group_recruitment_rules r
+        JOIN group_application a ON a.recruitment_id = r.recruitment_id AND a.status = 'APPROVED'
+        WHERE r.event_id IS NOT NULL
+    ) AS participants
+    GROUP BY event_id, actor;
 
 -- 게시판·출석·관심·알림·회비
 

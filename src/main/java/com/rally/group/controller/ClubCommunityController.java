@@ -62,6 +62,12 @@ public class ClubCommunityController {
         return service.leave(id, actors.require(request));
     }
 
+    @DeleteMapping("/{id}/memberships/{memberId}")
+    public ClubCommunity removeMember(@PathVariable("id") long id, @PathVariable("memberId") long memberId,
+            HttpServletRequest request) {
+        return service.removeMember(id, memberId, actors.require(request));
+    }
+
     @PutMapping("/{id}/memberships/{memberId}")
     public ClubCommunity decide(@PathVariable("id") long id, @PathVariable("memberId") long memberId,
             @RequestBody Decision body, HttpServletRequest request) {

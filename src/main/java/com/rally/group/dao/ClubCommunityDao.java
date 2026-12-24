@@ -68,11 +68,12 @@ public class ClubCommunityDao {
         return memberActors(clubId).stream().map(GroupActor::label).collect(java.util.stream.Collectors.toList());
     }
 
-    public List<MemberProfile> memberProfiles(long clubId) {
-        return jdbc.query("SELECT owner AS actor, TRUE AS manager FROM group_club WHERE id = ? "
-                        + "UNION ALL SELECT actor, FALSE AS manager FROM group_club_member "
+    public List<MemberProfile> memberProfiles(long clubId, boolean manager) {
+        return jdbc.query("SELECT owner AS actor, TRUE AS manager, NULL AS membership_id FROM group_club WHERE id = ? "
+                        + "UNION ALL SELECT actor, FALSE AS manager, id FROM group_club_member "
                         + "WHERE club_id = ? AND status = 'MEMBER' ORDER BY manager DESC, actor",
-                (row, index) -> new MemberProfile(GroupActor.label(row.getString("actor")), row.getBoolean("manager")),
+                (row, index) -> new MemberProfile(GroupActor.label(row.getString("actor")), row.getBoolean("manager"),
+                        manager ? row.getObject("membership_id", Long.class) : null),
                 clubId, clubId);
     }
 
@@ -85,6 +86,11 @@ public class ClubCommunityDao {
     public List<String> eventActors(long eventId) {
         return jdbc.query("SELECT DISTINCT actor FROM group_event_participant WHERE event_id = ? ORDER BY actor",
                 (row, index) -> row.getString(1), eventId);
+    }
+
+    public Optional<String> activeMemberActor(long clubId, long memberId) {
+        return jdbc.query("SELECT actor FROM group_club_member WHERE club_id = ? AND id = ? AND status = 'MEMBER'",
+                (row, index) -> row.getString(1), clubId, memberId).stream().findFirst();
     }
 
     public Optional<String> pendingActor(long clubId, long memberId) {

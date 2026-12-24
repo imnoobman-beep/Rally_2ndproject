@@ -1,4 +1,4 @@
-DROP DATABASE IF EXISTS rally;
+-- 신규 설치 및 기존 DB 갱신용: 반복 실행해도 기존 데이터를 삭제하지 않습니다.
 CREATE DATABASE IF NOT EXISTS rally CHARACTER SET utf8mb4;
 USE rally;
 
@@ -15,7 +15,10 @@ CREATE TABLE IF NOT EXISTS match_entry (
   status VARCHAR(20) DEFAULT 'SCHEDULED',
   my_score INT DEFAULT 0,
   opponent_score INT DEFAULT 0,
-  created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+  created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+  host_id VARCHAR(50) DEFAULT 'test',
+  venue_type VARCHAR(20) DEFAULT '체육관',
+  end_time VARCHAR(20) DEFAULT ''
 );
 
 -- 2. 모임 게시글 테이블
@@ -57,6 +60,9 @@ CREATE TABLE IF NOT EXISTS analysis_job (
 );
 
 -- 7. 회원 테이블 (상세 회원가입 선택 필드 반영 + 패턴 컬럼 제거)
+SET @rally_member_new = NOT EXISTS (
+  SELECT 1 FROM information_schema.tables WHERE table_schema = DATABASE() AND table_name = 'member'
+);
 CREATE TABLE IF NOT EXISTS member (
   id VARCHAR(50) PRIMARY KEY,
   pw VARCHAR(100) NOT NULL,
@@ -73,22 +79,35 @@ CREATE TABLE IF NOT EXISTS member (
 );
 
 -- 초기 관리자 및 테스트 계정 등록
+-- 기존 DB에는 기본 계정을 다시 생성하지 않습니다. 신규 로컬 개발 DB 전용.
 INSERT INTO member (id, pw, nickname, name, email, role, provider)
-VALUES
-  ('admin', '1234', '관리자', '관리자', 'admin@rally.com', 'ADMIN', 'LOCAL'),
-  ('test', '1234', '테스트유저', '테스트유저', 'test@rally.com', 'USER', 'LOCAL');
+SELECT 'admin', '1234', '관리자', '관리자', 'admin@rally.com', 'ADMIN', 'LOCAL'
+WHERE @rally_member_new;
+INSERT INTO member (id, pw, nickname, name, email, role, provider)
+SELECT 'test', '1234', '테스트유저', '테스트유저', 'test@rally.com', 'USER', 'LOCAL'
+WHERE @rally_member_new;
+SET @rally_member_new = NULL;
 
-SELECT * FROM member;
+-- 기존 테이블에서 빠진 컬럼만 추가 (MySQL 8.x).
+DROP PROCEDURE IF EXISTS rally_upgrade_match_entry;
+DELIMITER $$
+CREATE PROCEDURE rally_upgrade_match_entry()
+BEGIN
+  IF NOT EXISTS (SELECT 1 FROM information_schema.columns WHERE table_schema = DATABASE() AND table_name = 'match_entry' AND column_name = 'host_id') THEN
+    ALTER TABLE match_entry ADD COLUMN host_id VARCHAR(50) DEFAULT 'test';
+  END IF;
+  IF NOT EXISTS (SELECT 1 FROM information_schema.columns WHERE table_schema = DATABASE() AND table_name = 'match_entry' AND column_name = 'venue_type') THEN
+    ALTER TABLE match_entry ADD COLUMN venue_type VARCHAR(20) DEFAULT '체육관';
+  END IF;
+  IF NOT EXISTS (SELECT 1 FROM information_schema.columns WHERE table_schema = DATABASE() AND table_name = 'match_entry' AND column_name = 'end_time') THEN
+    ALTER TABLE match_entry ADD COLUMN end_time VARCHAR(20) DEFAULT '';
+  END IF;
+END$$
+DELIMITER ;
+CALL rally_upgrade_match_entry();
+DROP PROCEDURE rally_upgrade_match_entry;
 
-USE rally;
-
--- 1. 기존 match_entry 테이블에 등록자 ID, 시설 유형(체육관/학교/운동장), 종료 시각 컬럼 추가
-ALTER TABLE match_entry
-  ADD COLUMN host_id VARCHAR(50) DEFAULT 'test',
-  ADD COLUMN venue_type VARCHAR(20) DEFAULT '체육관',
-  ADD COLUMN end_time VARCHAR(20) DEFAULT '';
-
--- 2. 경기 참가 테이블 (경기참가 탭에서 신청/확정 관리)
+-- 경기 참가자 테이블
 CREATE TABLE IF NOT EXISTS match_participant (
   id BIGINT AUTO_INCREMENT PRIMARY KEY,
   match_id BIGINT NOT NULL,

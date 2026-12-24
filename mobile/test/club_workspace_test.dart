@@ -64,6 +64,8 @@ class _ClubFixture {
   bool signedIn = true;
   bool denyBoard = false;
   bool approved = false;
+  bool withProfiles = false;
+  bool removed = false;
   int privateReads = 0;
 
   late final client = MockClient((request) async {
@@ -72,7 +74,12 @@ class _ClubFixture {
       return _json({'signedIn': true, 'saved': false});
     }
     if (path.endsWith('/clubs/1/community') ||
-        path.endsWith('/clubs/1/memberships/9')) {
+        path.endsWith('/clubs/1/memberships/9') ||
+        path.endsWith('/clubs/1/memberships/12')) {
+      if (request.method == 'DELETE') {
+        expect(path, endsWith('/memberships/12'));
+        removed = true;
+      }
       if (request.method == 'PUT') {
         expect(jsonDecode(request.body), {'approved': true});
         approved = true;
@@ -90,6 +97,16 @@ class _ClubFixture {
         ],
         'events': [],
         'members': ['내부 회원'],
+        if (withProfiles)
+          'memberProfiles': [
+            {'name': '운영자 이름', 'owner': true},
+            if (!removed)
+              {
+                'name': '일반 회원',
+                'owner': false,
+                if (membership == 'OWNER') 'id': 12,
+              },
+          ],
       });
     }
     if (path.endsWith('/clubs/1')) {
@@ -277,6 +294,74 @@ void main() {
     expect(find.text('공지 쓰기'), findsOneWidget);
     expect(find.text('자유게시판'), findsOneWidget);
     expect(find.text('활동 후기'), findsOneWidget);
+  });
+
+  testWidgets('운영자만 회원 자격 종료 가능하고 확인 후 반영한다', (tester) async {
+    final fixture = _ClubFixture('OWNER')..withProfiles = true;
+    await tester.pumpWidget(
+      MaterialApp(
+        home: ClubDetailScreen(
+          id: 1,
+          recruitmentApi: RecruitmentApi(client: fixture.client),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('회원'));
+    await tester.pumpAndSettle();
+    final action = find.byTooltip('회원 자격 종료');
+    expect(action, findsOneWidget);
+    await tester.ensureVisible(action);
+    await tester.tap(action);
+    await tester.pumpAndSettle();
+    expect(fixture.removed, isFalse);
+    await tester.tap(find.widgetWithText(FilledButton, '회원 자격 종료'));
+    await tester.pumpAndSettle();
+    expect(fixture.removed, isTrue);
+    expect(find.text('일반 회원'), findsNothing);
+    fixture.membership = 'MEMBER';
+    fixture.removed = false;
+    await tester.tap(find.byTooltip('동호회 활동 새로고침'));
+    await tester.pumpAndSettle();
+    expect(find.byTooltip('회원 자격 종료'), findsNothing);
+  });
+
+  testWidgets('회비 월과 납부 상태를 함께 필터링한다', (tester) async {
+    final data = _finance();
+    data['charges'] = [
+      {..._charge(1, '이번 달 미납'), 'period': '2026-12'},
+      {
+        ..._charge(2, '이번 달 납부'),
+        'period': '2026-12',
+        'paidAt': '2026-12-01T00:00:00Z',
+      },
+      {..._charge(3, '지난 달 회비'), 'period': '2026-11'},
+    ];
+    final client = GroupClient(client: MockClient((_) async => _json(data)));
+    await tester.pumpWidget(
+      MaterialApp(home: ClubFinanceScreen(transport: client, clubId: 1)),
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('이번 달 미납'), findsOneWidget);
+    expect(find.text('지난 달 회비'), findsNothing);
+    final filter = find.widgetWithText(ChoiceChip, '납부 완료');
+    await tester.ensureVisible(filter);
+    await tester.tap(filter);
+    await tester.pumpAndSettle();
+    expect(find.text('이번 달 미납'), findsNothing);
+    expect(find.text('이번 달 납부'), findsOneWidget);
+  });
+
+  test('잘못된 서버 응답은 화면 예외 대신 공통 오류가 된다', () async {
+    final client = GroupClient(
+      client: MockClient((_) async => _json({'period': 42})),
+    );
+    await expectLater(
+      client.request('GET', [
+        'test',
+      ], (data) => GroupClient.object(data)['period'] as String),
+      throwsA(isA<GroupRequestException>()),
+    );
   });
 
   test('운영자의 개인 회비는 서버가 본인이라고 표시한 청구만 포함한다', () {

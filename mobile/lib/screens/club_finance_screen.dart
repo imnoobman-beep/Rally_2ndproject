@@ -39,6 +39,7 @@ class _ClubFinanceScreenState extends State<ClubFinanceScreen> {
   late Future<ClubFinance> _finance = _api.view(month: _monthKey(_month));
   _FinanceSection _section = _FinanceSection.monthly;
   bool _saving = false;
+  _ChargeFilter _filter = _ChargeFilter.all;
 
   void _reload() {
     final request = _api.view(month: _monthKey(_month))..ignore();
@@ -77,7 +78,7 @@ class _ClubFinanceScreenState extends State<ClubFinanceScreen> {
       if (mounted) _reload();
     } on GroupRequestException catch (error) {
       if (mounted) {
-        if (error.isAuthorizationFailure) _reload();
+        if (error.needsRefresh) _reload();
         ScaffoldMessenger.of(context)
             .showSnackBar(SnackBar(content: Text(error.message)));
       }
@@ -111,17 +112,22 @@ class _ClubFinanceScreenState extends State<ClubFinanceScreen> {
           final eventId = widget.eventId;
           final section = eventId != null ? _FinanceSection.event : _section;
           final source = manager ? data.charges : data.personalCharges;
-          final charges = eventId != null
+          final scoped = eventId != null
               ? source.where((charge) => charge.eventId == eventId).toList()
               : !manager
               ? source.toList()
               : source
                     .where(
                       (charge) => section == _FinanceSection.monthly
-                          ? charge.eventId == null
+                          ? charge.eventId == null &&
+                                (charge.period == null ||
+                                    charge.period == data.month)
                           : charge.eventId != null,
                     )
                     .toList();
+          final charges = scoped
+              .where((charge) => _filter.matches(charge))
+              .toList();
           return ListView(
             padding: const EdgeInsets.all(20),
             children: [
@@ -168,7 +174,7 @@ class _ClubFinanceScreenState extends State<ClubFinanceScreen> {
                     ),
                 ] else ...[
                   if (manager && section == _FinanceSection.monthly) ...[
-                    _monthSelector(data.month, '신규 회비 청구 기준 월'),
+                    _monthSelector(data.month, '회비 조회 및 청구 기준 월'),
                     Align(
                       alignment: Alignment.centerRight,
                       child: OutlinedButton.icon(
@@ -182,7 +188,7 @@ class _ClubFinanceScreenState extends State<ClubFinanceScreen> {
                     ),
                     const SizedBox(height: 12),
                     Text(
-                      '전체 회비 청구 내역',
+                      '선택 월 회비 청구 내역',
                       style: Theme.of(context).textTheme.titleMedium,
                     ),
                   ],
@@ -203,6 +209,40 @@ class _ClubFinanceScreenState extends State<ClubFinanceScreen> {
                       style: Theme.of(context).textTheme.titleMedium,
                     ),
                   ],
+                  if (manager &&
+                      section == _FinanceSection.monthly &&
+                      scoped.any((charge) => charge.period == null))
+                    const Text('이전 서버의 월 정보 없는 청구도 표시됩니다.'),
+                  Card(
+                    child: Padding(
+                      padding: const EdgeInsets.all(12),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            '청구 ${groupWon(scoped.fold<int>(0, (sum, charge) => sum + charge.amount))}',
+                          ),
+                          Text(
+                            '납부 ${groupWon(scoped.where((charge) => charge.paidAt != null).fold<int>(0, (sum, charge) => sum + charge.amount))}',
+                          ),
+                          Text(
+                            '미납 ${groupWon(scoped.where((charge) => charge.paidAt == null).fold<int>(0, (sum, charge) => sum + charge.amount))}',
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                  Wrap(
+                    spacing: 8,
+                    children: [
+                      for (final filter in _ChargeFilter.values)
+                        ChoiceChip(
+                          label: Text(filter.label),
+                          selected: _filter == filter,
+                          onSelected: (_) => setState(() => _filter = filter),
+                        ),
+                    ],
+                  ),
                   if (charges.isEmpty) const GroupEmpty('표시할 청구 내역이 없습니다.'),
                   if (manager)
                     ..._batches(charges)
@@ -262,6 +302,9 @@ class _ClubFinanceScreenState extends State<ClubFinanceScreen> {
           Text(
             '수입 ${groupWon(data.monthlyIncome!)} · 지출 ${groupWon(data.monthlyExpense!)}',
           ),
+          Text(
+            '회비·모임 납부 수입 ${groupWon(data.monthlyIncome! - data.entries.where((entry) => entry.income).fold<int>(0, (sum, entry) => sum + entry.amount))}',
+          ),
         ],
       ),
     ),
@@ -278,7 +321,7 @@ class _ClubFinanceScreenState extends State<ClubFinanceScreen> {
           child: ExpansionTile(
             title: Text(batch.first.title),
             subtitle: Text(
-              '납부 ${batch.where((charge) => charge.paidAt != null).length}/${batch.length}명 · 기한 ${_dateKey(batch.first.dueOn)}',
+              '납부 ${batch.where((charge) => charge.paidAt != null).length}/표시 ${batch.length}건 · ${groupWon(batch.fold<int>(0, (sum, charge) => sum + charge.amount))} · 기한 ${_dateKey(batch.first.dueOn)}',
             ),
             children: [
               for (final charge in batch) _charge(charge, manager: true),
@@ -291,7 +334,7 @@ class _ClubFinanceScreenState extends State<ClubFinanceScreen> {
   Widget _charge(ClubCharge charge, {required bool manager}) {
     final paid = charge.paidAt;
     final state = paid != null
-        ? '납부 완료 · ${_dateKey(paid)}'
+        ? '납부 완료 · ${_dateKey(paid.toUtc().add(const Duration(hours: 9)))}'
         : DateUtils.dateOnly(charge.dueOn).isBefore(_koreaToday())
         ? '납부기한 경과'
         : '미납';
@@ -308,6 +351,24 @@ class _ClubFinanceScreenState extends State<ClubFinanceScreen> {
           : null,
     );
   }
+}
+
+enum _ChargeFilter {
+  all('전체'),
+  unpaid('미납'),
+  overdue('기한 경과'),
+  paid('납부 완료');
+
+  const _ChargeFilter(this.label);
+  final String label;
+  bool matches(ClubCharge charge) => switch (this) {
+    all => true,
+    unpaid => charge.paidAt == null,
+    overdue =>
+      charge.paidAt == null &&
+          DateUtils.dateOnly(charge.dueOn).isBefore(_koreaToday()),
+    paid => charge.paidAt != null,
+  };
 }
 
 enum _FinanceSection {

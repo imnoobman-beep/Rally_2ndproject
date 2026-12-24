@@ -53,7 +53,15 @@ class GroupClient {
           statusCode: response.statusCode,
         );
       }
-      return parse(jsonDecode(utf8.decode(response.bodyBytes)));
+      try {
+        return parse(jsonDecode(utf8.decode(response.bodyBytes)));
+      } on TypeError {
+        throw const FormatException('Invalid response structure');
+      } on StateError {
+        throw const FormatException('Invalid response state');
+      } on ArgumentError {
+        throw const FormatException('Invalid response value');
+      }
     } on TimeoutException {
       throw const GroupRequestException('서버 응답이 늦습니다. 다시 시도해 주세요.');
     } on http.ClientException {
@@ -100,4 +108,6 @@ class GroupRequestException implements Exception {
   final String message;
   final int? statusCode;
   bool get isAuthorizationFailure => statusCode == 401 || statusCode == 403;
+  bool get needsRefresh =>
+      isAuthorizationFailure || statusCode == 404 || statusCode == 409;
 }

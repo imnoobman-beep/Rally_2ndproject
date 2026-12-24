@@ -26,7 +26,12 @@ public final class ClubCommunity {
     public static class MemberProfile {
         public final String name;
         public final boolean owner;
+        public final Long id;
         public MemberProfile(String name, boolean owner) {
+            this(name, owner, null);
+        }
+        public MemberProfile(String name, boolean owner, Long id) {
+            this.id = id;
             this.name = name;
             this.owner = owner;
         }

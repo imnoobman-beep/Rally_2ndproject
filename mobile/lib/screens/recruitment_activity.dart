@@ -49,7 +49,7 @@ class _RecruitmentActivityScreenState extends State<RecruitmentActivityScreen> {
       }
     } on GroupRequestException catch (error) {
       if (mounted) {
-        if (error.isAuthorizationFailure) _reload();
+        if (error.needsRefresh) _reload();
         setState(() => _error = error.message);
       }
     } finally {
@@ -260,7 +260,10 @@ class _RecruitmentActivityScreenState extends State<RecruitmentActivityScreen> {
                   : Wrap(
                       children: [
                         TextButton(
-                          onPressed: _saving || !(open || closed)
+                          onPressed:
+                              _saving ||
+                                  !(open || closed) ||
+                                  activity.remaining <= 0
                               ? null
                               : () => _change(
                                   () => widget.api.decide(

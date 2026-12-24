@@ -93,7 +93,7 @@ public class ClubCommunityService {
                     member ? community.members(id) : List.of(),
                     member ? community.notices(id) : List.of(),
                     member ? community.events(id, actor) : List.of());
-            if (member) result.memberProfiles = community.memberProfiles(id);
+            if (member) result.memberProfiles = community.memberProfiles(id, membership == Membership.OWNER);
             return result;
         });
     }
@@ -118,6 +118,17 @@ public class ClubCommunityService {
                 throw conflict("취소할 가입 신청이나 멤버십이 없습니다.");
             }
             community.leave(id, actor);
+        });
+    }
+
+    public ClubCommunity removeMember(long id, long memberId, String actor) {
+        return change(id, actor, () -> {
+            requireOwner(id, actor);
+            String member = community.activeMemberActor(id, memberId)
+                    .orElseThrow(() -> conflict("현재 동호회 회원을 찾을 수 없습니다."));
+            if (member.equals(actor)) throw forbidden("운영자 자신의 회원 자격은 종료할 수 없습니다.");
+            community.leave(id, member);
+            alerts.send(member, "CLUB", "동호회 회원 자격 종료", id, null);
         });
     }
 

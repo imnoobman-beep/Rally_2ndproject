@@ -67,7 +67,6 @@ public class ClubFinanceService {
     public void issue(long clubId, String actor, ChargeInput input) {
         int amount = number(input.amount, 1, 100_000_000, "청구 금액");
         LocalDate due = date(input.dueOn, "납부기한");
-        if (due.isBefore(LocalDate.now(CLUB_ZONE))) throw invalid("납부기한은 오늘 이후로 지정해 주세요.");
         transactions.executeWithoutResult(transaction -> {
             clubs.lockClub(clubId);
             clubs.requireOwner(clubId, actor);
@@ -89,8 +88,12 @@ public class ClubFinanceService {
                 title = "모임 비용 분담 · " + event.title;
                 recipients = community.eventActors(event.id);
             }
+            if (finance.batchExists(clubId, key)) {
+                if (finance.batchMatches(clubId, key, due, amount, input.eventId != null)) return;
+                throw conflict("이미 같은 월 또는 일정에 다른 청구가 등록되어 있습니다.");
+            }
+            if (due.isBefore(LocalDate.now(CLUB_ZONE))) throw invalid("납부기한은 오늘 이후로 지정해 주세요.");
             if (recipients.isEmpty()) throw conflict("청구할 참가자가 없습니다.");
-            if (finance.batchExists(clubId, key)) throw conflict("이미 같은 월 또는 일정에 청구가 등록되어 있습니다.");
 
             Map<String, Integer> amounts = new LinkedHashMap<>();
             if (input.eventId == null) {
@@ -127,7 +130,9 @@ public class ClubFinanceService {
         transactions.executeWithoutResult(transaction -> {
             clubs.lockClub(clubId);
             clubs.requireOwner(clubId, actor);
-            finance.addEntry(clubId, input, bookedOn);
+            if (!finance.addEntry(clubId, input, bookedOn)) {
+                throw conflict("이미 다른 내용으로 처리된 거래 요청입니다. 거래 내역을 확인해 주세요.");
+            }
         });
     }
 

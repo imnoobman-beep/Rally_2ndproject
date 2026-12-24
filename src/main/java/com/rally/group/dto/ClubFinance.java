@@ -27,6 +27,7 @@ public final class ClubFinance {
     public static class Charge {
         public final long id, batchId;
         public final String title, member, dueOn, paidAt;
+        public String period;
         public final Long eventId;
         public final int amount;
         public final boolean mine;
