@@ -62,6 +62,12 @@ public class ClubCommunityController {
         return service.leave(id, actors.require(request));
     }
 
+    @DeleteMapping("/{id}/memberships/{memberId}")
+    public ClubCommunity removeMember(@PathVariable("id") long id, @PathVariable("memberId") long memberId,
+            HttpServletRequest request) {
+        return service.removeMember(id, memberId, actors.require(request));
+    }
+
     @PutMapping("/{id}/memberships/{memberId}")
     public ClubCommunity decide(@PathVariable("id") long id, @PathVariable("memberId") long memberId,
             @RequestBody Decision body, HttpServletRequest request) {
@@ -77,6 +83,12 @@ public class ClubCommunityController {
     @PostMapping("/{id}/events")
     public ClubCommunity event(@PathVariable("id") long id, @RequestBody ClubCommunity.EventInput body, HttpServletRequest request) {
         return service.addEvent(id, actors.require(request), body);
+    }
+
+    @PutMapping("/{id}/events/{eventId}")
+    public ClubCommunity editEvent(@PathVariable("id") long id, @PathVariable("eventId") long eventId,
+            @RequestBody ClubCommunity.EventInput body, HttpServletRequest request) {
+        return service.editEvent(id, eventId, actors.require(request), body);
     }
 
     @DeleteMapping("/{id}/events/{eventId}")

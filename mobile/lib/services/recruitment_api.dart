@@ -1,6 +1,7 @@
 import 'package:http/http.dart' as http;
 
 import 'group_client.dart';
+import 'group_venue.dart';
 
 enum RecruitmentType {
   member('MEMBER', '동호회원'),
@@ -63,6 +64,7 @@ class Recruitment {
     this.format = '',
     this.courtStatus = '',
     this.minimum,
+    this.venueInfo,
   }) : deadline = deadline ?? startsAt;
 
   factory Recruitment.fromJson(Object? value) {
@@ -100,6 +102,7 @@ class Recruitment {
         format: fields['format'] as String? ?? '',
         courtStatus: fields['courtStatus'] as String? ?? '',
         minimum: fields['minimum'] as int?,
+        venueInfo: GroupVenue.parse(fields['venueInfo']),
       );
     }
     throw const FormatException('Invalid recruitment response');
@@ -118,6 +121,7 @@ class Recruitment {
   final String? author, clubName;
   final RecruitmentState state;
   final String lifecycle, format, courtStatus;
+  final GroupVenue? venueInfo;
 }
 
 enum ApplicationStatus {
@@ -245,6 +249,7 @@ class RecruitmentApi {
     String courtStatus = '',
     int? minimum,
     int? id,
+    GroupVenue? venueInfo,
   }) => transport.request(
     id == null ? 'POST' : 'PUT',
     [_resource, if (id != null) '$id'],
@@ -255,6 +260,7 @@ class RecruitmentApi {
       'type': type.code,
       'startsAt': startsAt.toUtc().toIso8601String(),
       'location': location,
+      'venueInfo': venueInfo?.toJson(),
       'capacity': capacity,
       'description': description,
       'clubId': ?clubId,

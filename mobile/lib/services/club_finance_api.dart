@@ -7,6 +7,7 @@ class ClubCharge {
       batchId = data['batchId'] as int,
       amount = data['amount'] as int,
       title = data['title'] as String,
+      period = data['period'] as String?,
       member = data['member'] as String,
       eventId = data['eventId'] as int?,
       mine = data['mine'] as bool?,
@@ -17,6 +18,7 @@ class ClubCharge {
   final int? eventId;
   final bool? mine;
   final String title, member;
+  final String? period;
   final DateTime dueOn;
   final DateTime? paidAt;
 }

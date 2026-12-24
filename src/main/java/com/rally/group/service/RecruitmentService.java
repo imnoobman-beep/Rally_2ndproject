@@ -86,6 +86,9 @@ public class RecruitmentService {
                 input.clubId = post.clubId;
                 input.eventId = post.eventId;
                 input.type = post.type;
+                if (!input.venueInfoProvided && input.venueInfo == null && post.location.equals(input.location)) {
+                    input.venueInfo = post.venueInfo;
+                }
                 Instant startsAt = validateDetails(input, actor, id);
                 posts.editDetails(id, input, utc(startsAt), utc(deadline(input, startsAt)));
             }
@@ -168,6 +171,7 @@ public class RecruitmentService {
         if (input.minimum != null) number(input.minimum, 1, input.capacity, "최소 참가 인원");
         if (input.eventId == null) {
             input.location = text(input.location, "장소", 120, true);
+            input.venueInfo = venue(input.venueInfo, input.location);
             return future(input.startsAt, input.type == Type.MEMBER ? "가입 활동 기준일" : "활동 일시");
         }
         Event event = clubs.event(input.clubId, input.eventId, actor);
@@ -179,6 +183,7 @@ public class RecruitmentService {
             throw invalid("게스트 모집 인원이 일정의 남은 정원을 넘습니다.");
         }
         input.location = event.venue;
+        input.venueInfo = event.venueInfo;
         input.fee = event.fee;
         if (input.deadline == null) input.deadline = event.deadline;
         if (future(input.deadline, "신청 마감").isAfter(Instant.parse(event.deadline))) {

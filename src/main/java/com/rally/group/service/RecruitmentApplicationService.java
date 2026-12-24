@@ -116,7 +116,7 @@ public class RecruitmentApplicationService {
                 && (status == null || status == Status.CANCELLED || status == Status.REJECTED) && eligible(post, actor);
         boolean canCancel = !post.isCancelled() && (status == Status.PENDING || (status == Status.APPROVED
                 && post.type != Type.MEMBER && Instant.parse(post.startsAt).isAfter(Instant.now())));
-        return new RecruitmentActivity(post, owner, open, Math.max(0, post.capacity - post.approved), status,
+        return new RecruitmentActivity(post, owner, open, post.remaining, status,
                 canApply, canCancel, owner && includeApplicants ? applications.applicants(post.id) : List.of());
     }
 }

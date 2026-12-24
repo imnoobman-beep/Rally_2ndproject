@@ -22,6 +22,20 @@ public final class ClubCommunity {
     public final Membership membership;
     public final List<MemberRequest> requests;
     public final List<String> members;
+    public List<MemberProfile> memberProfiles = List.of();
+    public static class MemberProfile {
+        public final String name;
+        public final boolean owner;
+        public final Long id;
+        public MemberProfile(String name, boolean owner) {
+            this(name, owner, null);
+        }
+        public MemberProfile(String name, boolean owner, Long id) {
+            this.id = id;
+            this.name = name;
+            this.owner = owner;
+        }
+    }
     public final List<Notice> notices;
     public final List<Event> events;
 
@@ -57,14 +71,17 @@ public final class ClubCommunity {
     }
 
     public static class EventInput {
-        public String title, startsAt, venue, deadline;
+        public String title, startsAt, endsAt, venue, deadline;
         public EventType type;
         public Integer capacity, fee, repeatCount, repeatEveryWeeks;
+        public VenueInfo venueInfo;
     }
 
     public static class Event {
         public final long id;
         public final String title, startsAt, deadline, venue;
+        public VenueInfo venueInfo;
+        public String endsAt;
         public final EventType type;
         public final Integer capacity;
         public final int attendees, fee;

@@ -8,6 +8,8 @@ import 'club_proximity_widgets.dart';
 import 'group_partner_screen.dart';
 import 'group_personal_screen.dart';
 import 'group_widgets.dart';
+import 'group_nearby_filter.dart';
+import 'group_recruitment_card.dart';
 import 'recruitment_activity.dart';
 import 'recruitment_form.dart';
 
@@ -27,9 +29,24 @@ class GroupTab extends StatefulWidget {
 
 class _GroupTabState extends State<GroupTab> {
   int _tab = 0;
+  int _refresh = 0;
+  final Set<int> _visited = {0};
 
-  void _open(Widget page) {
-    Navigator.of(context).push<void>(MaterialPageRoute(builder: (_) => page));
+  void _select(int index) {
+    if (_tab == index) return;
+    FocusScope.of(context).unfocus();
+    setState(() {
+      _tab = index;
+      _visited.add(index);
+    });
+    final scroll = Scrollable.maybeOf(context)?.position;
+    if (scroll != null && scroll.hasPixels) scroll.jumpTo(0);
+  }
+
+  Future<void> _open(Widget page) async {
+    await Navigator.of(context)
+        .push<void>(MaterialPageRoute(builder: (_) => page));
+    if (mounted) setState(() => _refresh++);
   }
 
   @override
@@ -63,7 +80,7 @@ class _GroupTabState extends State<GroupTab> {
                     color: _tab == index ? Colors.white : widget.forest,
                     fontWeight: FontWeight.w700,
                   ),
-                  onSelected: (_) => setState(() => _tab = index),
+                  onSelected: (_) => _select(index),
                 ),
               ),
             ),
@@ -73,11 +90,12 @@ class _GroupTabState extends State<GroupTab> {
         alignment: WrapAlignment.end,
         spacing: 4,
         children: [
-          TextButton.icon(
-            onPressed: () => _open(GroupPartnerScreen(api: widget.api)),
-            icon: const Icon(Icons.person_search_outlined),
-            label: const Text('파트너 찾기'),
-          ),
+          if (_tab != 2)
+            TextButton.icon(
+              onPressed: () => _open(GroupPartnerScreen(api: widget.api)),
+              icon: const Icon(Icons.person_search_outlined),
+              label: const Text('파트너 찾기'),
+            ),
           TextButton.icon(
             onPressed: () => _open(GroupFavoritesScreen(api: widget.api)),
             icon: const Icon(Icons.bookmark_border),
@@ -98,35 +116,82 @@ class _GroupTabState extends State<GroupTab> {
             ClubProximityScreen(api: owner.api, clubName: owner.clubName),
           ),
         ),
-      if (_tab == 2)
-        _RecruitmentList(api: widget.api, forest: widget.forest)
-      else
-        ClubDirectory(
-          key: ValueKey(_tab),
-          recruitmentApi: widget.api,
-          mine: _tab == 0,
-        ),
+      for (final index in [0, 1, 2])
+        if (_visited.contains(index))
+          Visibility(
+            key: ValueKey('group-section-$index'),
+            visible: _tab == index,
+            maintainState: true,
+            child: index == 2
+                ? _RecruitmentList(
+                    api: widget.api,
+                    active: _tab == index,
+                    refresh: _refresh,
+                  )
+                : ClubDirectory(
+                    recruitmentApi: widget.api,
+                    mine: index == 0,
+                    active: _tab == index,
+                    refresh: _refresh,
+                  ),
+          ),
     ],
   );
 }
 
 class _RecruitmentList extends StatefulWidget {
-  const _RecruitmentList({required this.api, required this.forest});
+  const _RecruitmentList({
+    required this.api,
+    required this.active,
+    required this.refresh,
+  });
   final RecruitmentApi api;
-  final Color forest;
+  final bool active;
+  final int refresh;
 
   @override
   State<_RecruitmentList> createState() => _RecruitmentListState();
 }
 
 class _RecruitmentListState extends State<_RecruitmentList> {
-  late Future<List<Recruitment>> _posts = widget.api.list();
+  late Future<List<Recruitment>> _posts = widget.api.list()..ignore();
   late Future<bool> _canWrite = _checkPermission();
   RecruitmentType? _type;
   bool _openOnly = false;
   DateTime? _date;
   int? _maxFee;
   String _query = '';
+  NearbyVenueFilter? _nearby;
+  int _locationReset = 0;
+  final _search = TextEditingController();
+
+  @override
+  void didUpdateWidget(covariant _RecruitmentList oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (widget.active &&
+        (!oldWidget.active || widget.refresh != oldWidget.refresh)) {
+      _reload();
+    }
+  }
+
+  @override
+  void dispose() {
+    _search.dispose();
+    super.dispose();
+  }
+
+  void _clearFilters() {
+    _search.clear();
+    setState(() {
+      _query = '';
+      _type = null;
+      _openOnly = false;
+      _date = null;
+      _maxFee = null;
+      _nearby = null;
+      _locationReset++;
+    });
+  }
 
   Future<bool> _checkPermission() async {
     try {
@@ -138,7 +203,7 @@ class _RecruitmentListState extends State<_RecruitmentList> {
   }
 
   void _reload() => setState(() {
-    _posts = widget.api.list();
+    _posts = widget.api.list()..ignore();
     _canWrite = _checkPermission();
   });
 
@@ -162,6 +227,28 @@ class _RecruitmentListState extends State<_RecruitmentList> {
   Widget build(BuildContext context) => Column(
     crossAxisAlignment: CrossAxisAlignment.stretch,
     children: [
+      Row(
+        children: [
+          Expanded(
+            child: Text(
+              '모집 및 매칭',
+              style: Theme.of(context).textTheme.titleLarge,
+            ),
+          ),
+          TextButton.icon(
+            onPressed: () async {
+              await Navigator.of(context).push<void>(
+                MaterialPageRoute(
+                  builder: (_) => GroupPartnerScreen(api: widget.api),
+                ),
+              );
+              if (mounted) _reload();
+            },
+            icon: const Icon(Icons.person_search_outlined),
+            label: const Text('파트너 찾기'),
+          ),
+        ],
+      ),
       FutureBuilder<bool>(
         future: _canWrite,
         builder: (context, snapshot) =>
@@ -179,10 +266,16 @@ class _RecruitmentListState extends State<_RecruitmentList> {
       ),
       const SizedBox(height: 8),
       TextField(
-        decoration: const InputDecoration(
+        controller: _search,
+        decoration: InputDecoration(
+          suffixIcon: IconButton(
+            onPressed: _clearFilters,
+            tooltip: '모집 필터 초기화',
+            icon: const Icon(Icons.clear),
+          ),
           labelText: '제목, 장소 또는 동호회 검색',
-          prefixIcon: Icon(Icons.search),
-          border: OutlineInputBorder(),
+          prefixIcon: const Icon(Icons.search),
+          border: const OutlineInputBorder(),
         ),
         onChanged: (value) =>
             setState(() => _query = value.trim().toLowerCase()),
@@ -210,6 +303,11 @@ class _RecruitmentListState extends State<_RecruitmentList> {
           ),
         ],
       ),
+      NearbyVenueControl(
+        key: ValueKey(_locationReset),
+        value: _nearby,
+        onChanged: (value) => setState(() => _nearby = value),
+      ),
       ExpansionTile(
         tilePadding: EdgeInsets.zero,
         title: const Text('일정 및 참가비 필터'),
@@ -224,6 +322,7 @@ class _RecruitmentListState extends State<_RecruitmentList> {
           else
             TextButton(onPressed: _pickDate, child: const Text('활동 날짜 선택')),
           DropdownButtonFormField<int>(
+            key: ValueKey(_maxFee),
             initialValue: _maxFee ?? -1,
             decoration: const InputDecoration(labelText: '참가비 상한'),
             items: [
@@ -243,6 +342,7 @@ class _RecruitmentListState extends State<_RecruitmentList> {
         future: _posts,
         retry: _reload,
         builder: (posts) {
+          final nearby = _nearby;
           final filtered = posts
               .where(
                 (post) =>
@@ -251,44 +351,42 @@ class _RecruitmentListState extends State<_RecruitmentList> {
                     (_date == null ||
                         DateUtils.isSameDay(_date, post.startsAt)) &&
                     (_maxFee == null || post.fee <= _maxFee!) &&
-                    '${post.title} ${post.location} ${post.clubName ?? ''}'
+                    (nearby == null || nearby.includes(post.venueInfo)) &&
+                    '${post.title} ${post.location} ${post.venueInfo?.address ?? ''} ${post.clubName ?? ''}'
                         .toLowerCase()
                         .contains(_query),
               )
               .toList();
+          if (nearby != null) {
+            filtered.sort(
+              (a, b) => a.venueInfo!
+                  .distanceKm(nearby.origin)
+                  .compareTo(b.venueInfo!.distanceKm(nearby.origin)),
+            );
+          }
           if (filtered.isEmpty) {
-            return GroupEmpty(
-              posts.isEmpty ? '아직 등록된 모집 글이 없습니다.' : '조건에 맞는 모집 글이 없습니다.',
+            return Column(
+              children: [
+                GroupEmpty(
+                  posts.isEmpty ? '아직 등록된 모집 글이 없습니다.' : '조건에 맞는 모집 글이 없습니다.',
+                ),
+                if (posts.isNotEmpty)
+                  TextButton(
+                    onPressed: _clearFilters,
+                    child: const Text('필터 초기화'),
+                  ),
+              ],
             );
           }
           return Column(
             children: [
               for (final post in filtered)
-                Card(
-                  margin: const EdgeInsets.only(bottom: 10),
-                  child: ListTile(
-                    contentPadding: const EdgeInsets.symmetric(
-                      horizontal: 14,
-                      vertical: 6,
-                    ),
-                    title: Text(
-                      post.title,
-                      style: TextStyle(
-                        color: widget.forest,
-                        fontWeight: FontWeight.w700,
-                      ),
-                    ),
-                    subtitle: Text(
-                      [
-                        '${post.type.label} · ${post.state.label}',
-                        '${post.location} · ${groupDate(context, post.startsAt)}',
-                        '${post.clubName ?? post.author ?? '작성자 미등록'} · ${post.approved}/${post.capacity}명 · ${groupFee(post.fee)}',
-                        '마감 ${groupDate(context, post.deadline)}',
-                      ].join('\n'),
-                    ),
-                    trailing: const Icon(Icons.chevron_right),
-                    onTap: () => _open(post.id),
-                  ),
+                GroupRecruitmentCard(
+                  post: post,
+                  distanceKm: nearby == null
+                      ? null
+                      : post.venueInfo?.distanceKm(nearby.origin),
+                  onOpen: () => _open(post.id),
                 ),
             ],
           );
@@ -299,9 +397,12 @@ class _RecruitmentListState extends State<_RecruitmentList> {
 
   Future<void> _pickDate() async {
     final today = DateUtils.dateOnly(DateTime.now());
+    final selected = _date;
     final value = await showDatePicker(
       context: context,
-      initialDate: _date ?? today,
+      initialDate: selected == null || selected.isBefore(today)
+          ? today
+          : selected,
       firstDate: today,
       lastDate: DateTime(today.year + 5, 12, 31),
     );

@@ -3,6 +3,8 @@ import 'package:material_ui/material_ui.dart';
 import '../services/club_api.dart';
 import '../services/club_community_api.dart';
 import '../services/group_client.dart';
+import '../services/group_venue.dart';
+import 'group_venue_field.dart';
 import '../services/recruitment_api.dart';
 import 'group_widgets.dart';
 
@@ -31,6 +33,11 @@ class _RecruitmentFormState extends State<RecruitmentForm> {
   late final _location = TextEditingController(
     text: widget.post?.location ?? widget.event?.venue ?? widget.club?.venue,
   );
+  late GroupVenue? _venueInfo = widget.post != null
+      ? widget.post!.venueInfo
+      : widget.event != null
+      ? widget.event!.venueInfo
+      : widget.club?.venueInfo;
   late final _capacity = TextEditingController(
     text: '${widget.post?.capacity ?? 1}',
   );
@@ -114,6 +121,7 @@ class _RecruitmentFormState extends State<RecruitmentForm> {
         type: _type,
         startsAt: startsAt,
         location: _location.text.trim(),
+        venueInfo: _venueInfo,
         capacity: int.parse(_capacity.text.trim()),
         description: _description.text.trim(),
         clubId: widget.club?.id ?? widget.post?.clubId,
@@ -248,14 +256,16 @@ class _RecruitmentFormState extends State<RecruitmentForm> {
                             : '마감 ${groupDate(context, _deadline!)}',
                       ),
                     ),
-                    TextFormField(
+                    GroupVenueField(
                       controller: _location,
+                      label: '장소',
+                      value: _venueInfo,
+                      search: GroupVenueSearch(
+                        client: widget.api.transport.client,
+                        baseUrl: widget.api.transport.baseUrl,
+                      ),
                       enabled: !_saving && !_guest,
-                      maxLength: 120,
-                      decoration: const InputDecoration(labelText: '장소'),
-                      validator: (value) => (value?.trim().isEmpty ?? true)
-                          ? '장소를 입력해 주세요.'
-                          : null,
+                      onChanged: (venue) => setState(() => _venueInfo = venue),
                     ),
                     _number(_capacity, '모집 인원', min: 1, max: 999),
                     if (_guest)

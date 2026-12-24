@@ -5,6 +5,7 @@ import '../services/group_client.dart';
 import '../services/group_partner_api.dart';
 import '../services/recruitment_api.dart';
 import 'group_widgets.dart';
+import 'group_recruitment_card.dart';
 import 'recruitment_activity.dart';
 
 class GroupPartnerScreen extends StatefulWidget {
@@ -61,9 +62,10 @@ class _GroupPartnerScreenState extends State<GroupPartnerScreen> {
           final conditions = [
             if (data.preference.location.isNotEmpty) data.preference.location,
             if (data.preference.format.isNotEmpty)
-              recruitmentFormats[data.preference.format]!,
+              recruitmentFormats[data.preference.format] ??
+                  data.preference.format,
             if (data.preference.period.isNotEmpty)
-              clubPeriods[data.preference.period]!,
+              clubPeriods[data.preference.period] ?? data.preference.period,
           ];
           return ListView(
             padding: const EdgeInsets.all(20),
@@ -99,32 +101,18 @@ class _GroupPartnerScreenState extends State<GroupPartnerScreen> {
                 if (data.suggestions.isEmpty)
                   const GroupEmpty('신청 가능한 파트너 모집이 없습니다.'),
                 for (final suggestion in data.suggestions)
-                  Card(
-                    child: ListTile(
-                      title: Text(suggestion.post.title),
-                      subtitle: Text(
-                        [
-                          '${suggestion.post.location} · ${groupDate(context, suggestion.post.startsAt)}',
-                          if (suggestion.reasons.isNotEmpty)
-                            suggestion.reasons.join(' · '),
-                        ].join('\n'),
-                      ),
-                      trailing: const Icon(Icons.chevron_right),
-                      onTap: () => _open(suggestion.post.id),
-                    ),
+                  GroupRecruitmentCard(
+                    post: suggestion.post,
+                    note: suggestion.reasons.join(' · '),
+                    onOpen: () => _open(suggestion.post.id),
                   ),
               ] else ...[
                 if (data.matches.isEmpty) const GroupEmpty('확정된 파트너 매칭이 없습니다.'),
                 for (final match in data.matches)
-                  Card(
-                    child: ListTile(
-                      title: Text(match.post.title),
-                      subtitle: Text(
-                        '${match.partner} · ${groupDate(context, match.post.startsAt)}',
-                      ),
-                      trailing: const Icon(Icons.chevron_right),
-                      onTap: () => _open(match.post.id),
-                    ),
+                  GroupRecruitmentCard(
+                    post: match.post,
+                    note: '매칭 상대 · ${match.partner}',
+                    onOpen: () => _open(match.post.id),
                   ),
               ],
             ],

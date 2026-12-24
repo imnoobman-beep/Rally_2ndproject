@@ -8,6 +8,7 @@ public final class ClubDto {
     public final int weekdayMask, memberCount;
     public final Integer monthlyFee;
     public final boolean recruiting;
+    public VenueInfo venueInfo;
     public final ClubCommunity.Membership membership;
 
     public ClubDto(long id, String name, String region, String venue, String schedule, String description,
@@ -32,6 +33,10 @@ public final class ClubDto {
     public static final class Input {
         public String name, region, venue, schedule, description, activityPeriod, joinTerms;
         public Integer weekdayMask, monthlyFee;
+        public VenueInfo venueInfo;
+        @com.fasterxml.jackson.annotation.JsonIgnore public boolean venueInfoProvided;
+        @com.fasterxml.jackson.annotation.JsonSetter("venueInfo")
+        public void setVenueInfo(VenueInfo value) { venueInfo = value; venueInfoProvided = true; }
     }
 
     public static final class Detail {

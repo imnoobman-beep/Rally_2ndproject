@@ -4,7 +4,9 @@ import '../services/group_client.dart';
 import '../services/group_personal_api.dart';
 import '../services/recruitment_api.dart';
 import 'club_detail.dart';
+import 'club_directory_card.dart';
 import 'club_finance_screen.dart';
+import 'group_recruitment_card.dart';
 import 'group_widgets.dart';
 import 'recruitment_activity.dart';
 
@@ -47,15 +49,16 @@ class _GroupFavoritesScreenState extends State<GroupFavoritesScreen> {
             if (saved.clubs.isEmpty)
               const GroupEmpty('저장한 동호회가 없습니다.', icon: Icons.bookmark_border),
             for (final club in saved.clubs)
-              ListTile(
-                title: Text(club.name),
-                subtitle: Text('${club.region} · ${club.venue}'),
-                trailing: const Icon(Icons.chevron_right),
-                onTap: () => _open(
-                  ClubDetailScreen(
-                    id: club.id,
-                    recruitmentApi: widget.api,
-                    showPublicProfile: true,
+              Padding(
+                padding: const EdgeInsets.only(bottom: 10),
+                child: DiscoveryClubCard(
+                  club: club,
+                  onOpen: () => _open(
+                    ClubDetailScreen(
+                      id: club.id,
+                      recruitmentApi: widget.api,
+                      showPublicProfile: true,
+                    ),
                   ),
                 ),
               ),
@@ -64,11 +67,9 @@ class _GroupFavoritesScreenState extends State<GroupFavoritesScreen> {
             if (saved.recruitments.isEmpty)
               const GroupEmpty('저장한 모집 글이 없습니다.', icon: Icons.bookmark_border),
             for (final post in saved.recruitments)
-              ListTile(
-                title: Text(post.title),
-                subtitle: Text('${post.type.label} · ${post.state.label}'),
-                trailing: const Icon(Icons.chevron_right),
-                onTap: () => _open(
+              GroupRecruitmentCard(
+                post: post,
+                onOpen: () => _open(
                   RecruitmentActivityScreen(api: widget.api, id: post.id),
                 ),
               ),

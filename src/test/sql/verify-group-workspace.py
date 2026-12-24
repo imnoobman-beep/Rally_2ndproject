@@ -1,0 +1,136 @@
+r"""Run the phase-3 DB/service smoke checks on a NEW local MySQL 8.4 instance.
+
+Usage: mvn -o test-compile, then
+    python src/test/sql/verify-group-workspace.py "C:\Program Files\MySQL\MySQL Server 8.4"
+
+No connection to the workstation's default/server database is made.
+"""
+from pathlib import Path
+import subprocess
+import tempfile
+import socket
+import time
+import os
+import shutil
+import sys
+
+ROOT = Path(__file__).resolve().parents[3]
+base = Path(sys.argv[1]).resolve()
+temp_root = Path(tempfile.gettempdir()).resolve()
+# On the managed Windows workstation the explicit user Temp path is writable.
+windows_temp = Path.home() / "AppData/Local/Temp"
+if windows_temp.is_dir():
+    temp_root = windows_temp.resolve()
+root = Path(tempfile.mkdtemp(prefix="rally-phase3-mysql-", dir=temp_root)).resolve()
+data = root / "data"
+data.mkdir()
+ext = ".exe" if os.name == "nt" else ""
+mysql, mysqld = (base / "bin" / (name + ext) for name in ("mysql", "mysqld"))
+run = None
+verified = False
+try:
+    r = subprocess.run([str(mysqld), "--no-defaults", "--initialize-insecure",
+        f"--basedir={base}", f"--datadir={data}", f"--log-error={root/'init.log'}"],
+        capture_output=True, timeout=65)
+    if r.returncode:
+        raise RuntimeError((root / "init.log").read_text(errors="replace")[-2000:])
+    with socket.socket() as s:
+        s.bind(("127.0.0.1", 0))
+        port = s.getsockname()[1]
+    args = [str(mysql), "--no-defaults", "--protocol=TCP", "-h127.0.0.1", f"-P{port}",
+        "-uroot", "--skip-password", "--batch", "--raw", "--skip-column-names",
+        "--default-character-set=utf8mb4"]
+    run = subprocess.Popen([str(mysqld), "--no-defaults", f"--basedir={base}",
+        f"--datadir={data}", f"--port={port}", "--bind-address=127.0.0.1",
+        "--mysqlx=OFF", f"--log-error={root/'server.log'}", "--innodb-buffer-pool-size=64M"],
+        stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+
+    def sql(script):
+        q = subprocess.run(args, input=script.encode("utf-8"), stdout=subprocess.PIPE,
+            stderr=subprocess.PIPE, timeout=45)
+        if q.returncode:
+            raise RuntimeError(q.stderr.decode("utf-8", "replace")[-1800:])
+        return q.stdout.decode("utf-8", "replace").strip()
+
+    for i in range(40):
+        if run.poll() is not None:
+            raise RuntimeError((root / "server.log").read_text(errors="replace")[-1500:])
+        try:
+            actual = sql("SELECT @@datadir;")
+            if Path(actual).resolve() != data.resolve():
+                raise RuntimeError("Not isolated")
+            verified = True
+            break
+        except RuntimeError:
+            time.sleep(.5)
+    if not verified:
+        raise RuntimeError("Could not verify isolated datadir")
+    print("PASS isolated MySQL", flush=True)
+
+    resources = ROOT / "src/main/resources"
+    schema = (resources / "group-schema.sql").read_text(encoding="utf-8")
+    migration = (resources / "migrations/003-group-workspace.sql").read_text(encoding="utf-8")
+    common = (resources / "rally.sql").read_text(encoding="utf-8")
+    sql(common)
+    sql("USE rally; UPDATE member SET nickname='preserve' WHERE id='test';"
+        "INSERT INTO match_entry(title,match_date,match_type,location_name) VALUES('preserve','2030-01-01','SINGLE','court');"
+        "ALTER TABLE match_entry DROP COLUMN end_time;")
+    sql(common)
+    assert sql("USE rally; SELECT nickname FROM member WHERE id='test'; SELECT title FROM match_entry;").splitlines() == ["preserve", "preserve"]
+    assert sql("SELECT COUNT(*) FROM information_schema.columns WHERE table_schema='rally' AND table_name='match_entry' AND column_name='end_time';") == "1"
+    sql(schema)
+    sql(schema)
+    sql(common)
+    assert sql("USE rally; SELECT nickname FROM member WHERE id='test'; SELECT title FROM match_entry;").splitlines() == ["preserve", "preserve"]
+    print("PASS common SQL fresh, missing column repair, repeat and data preservation", flush=True)
+    # Simulate a previous installation only in the verified test directory.
+    sql("USE rally; ALTER TABLE group_club_event DROP COLUMN ends_at_utc;"
+        "ALTER TABLE group_club_post DROP COLUMN image_data;"
+        "INSERT INTO group_club(name,region,venue,schedule_label,owner)"
+        " VALUES('legacy','test','court','weekly','user:legacy');"
+        "INSERT INTO group_club_event(club_id,title,starts_at_utc,venue)"
+        " VALUES(1,'old event','2030-01-01','court');"
+        "INSERT INTO group_club_post(club_id,actor,category,title,body,created_at)"
+        " VALUES(1,'user:legacy','GENERAL','old post','legacy text',UTC_TIMESTAMP(3));")
+    sql(migration)
+    sql(migration)
+    operations = (resources / "migrations/004-group-operations.sql").read_text(encoding="utf-8")
+    sql(operations)
+    sql(operations)
+    sql(schema)
+    actual = sql("USE rally; SELECT CONCAT(title,':',ends_at_utc IS NULL)"
+        " FROM group_club_event WHERE id=1;"
+        "SELECT CONCAT(body,':',image_data IS NULL) FROM group_club_post WHERE id=1;")
+    assert actual.splitlines() == ["old event:1", "legacy text:1"], repr(actual)
+    print("PASS fresh schema, repeated migration, legacy data preservation", flush=True)
+
+    m2 = Path.home() / ".m2/repository"
+    keys = ["org/springframework/spring-*/5.3.39/*.jar",
+        "com/fasterxml/jackson/core/*/2.13.5/*.jar", "com/mysql/mysql-connector-j/8.4.0/*.jar",
+        "com/google/protobuf/protobuf-java/*/*.jar", "javax/servlet/javax.servlet-api/4.0.1/*.jar",
+        "com/nimbusds/nimbus-jose-jwt/10.11.1/*.jar"]
+    jars = [str(p) for k in keys for p in m2.glob(k)
+        if not any(s in p.name for s in ("-sources", "-javadoc"))]
+    cp = os.pathsep.join([str(ROOT / "target/classes"), str(ROOT / "target/test-classes"), *jars])
+    subprocess.run(["java", "-Djava.awt.headless=true", "-cp", cp,
+        "com.rally.group.service.WorkspaceSmoke",
+        f"jdbc:mysql://127.0.0.1:{port}/rally?connectionTimeZone=UTC&allowPublicKeyRetrieval=true&useSSL=false",
+        str(data)], check=True, timeout=60)
+    for klass in ["com.rally.group.service.ClubPermissionsCheck", "com.rally.group.service.GroupVenueCheck",
+        "com.rally.group.proximity.ClubProximityCheck", "com.rally.proximity.practice.ProximityPracticeCheck"]:
+        subprocess.run(["java", "-ea", "-cp", cp, klass], check=True, timeout=30)
+        print("PASS", klass, flush=True)
+finally:
+    if run is not None:
+        if verified:
+            try:
+                sql("SHUTDOWN;")
+            except Exception:
+                pass
+        try:
+            run.wait(timeout=10)
+        except subprocess.TimeoutExpired:
+            run.terminate()
+            run.wait(timeout=10)
+    if root.parent == temp_root and root.name.startswith("rally-phase3-mysql-"):
+        shutil.rmtree(root)

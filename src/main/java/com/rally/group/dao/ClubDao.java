@@ -16,7 +16,7 @@ import org.springframework.stereotype.Repository;
 
 @Repository
 public class ClubDao {
-    private static final String SELECT = "SELECT c.id, c.name, c.region, c.venue, c.schedule_label, c.description, "
+    private static final String SELECT = "SELECT c.id, c.name, c.region, c.venue, c.venue_info, c.schedule_label, c.description, "
             + "p.weekday_mask, p.activity_period, p.monthly_fee, p.join_terms, "
             + "CASE WHEN c.owner = ? THEN 'OWNER' ELSE COALESCE(m.status, 'NONE') END AS membership, "
             + "1 + (SELECT COUNT(*) FROM group_club_member WHERE club_id = c.id AND status = 'MEMBER') AS member_count, "
@@ -33,11 +33,13 @@ public class ClubDao {
         Membership membership = Membership.valueOf(row.getString("membership"));
         LocalDateTime next = row.getObject("next_event", LocalDateTime.class);
         boolean member = membership == Membership.OWNER || membership == Membership.MEMBER;
-        return new ClubDto(row.getLong("id"), row.getString("name"), row.getString("region"), row.getString("venue"),
+        ClubDto club = new ClubDto(row.getLong("id"), row.getString("name"), row.getString("region"), row.getString("venue"),
                 row.getString("schedule_label"), row.getString("description"), row.getInt("weekday_mask"),
                 Objects.toString(row.getString("activity_period"), ""), row.getObject("monthly_fee", Integer.class),
                 Objects.toString(row.getString("join_terms"), ""), row.getInt("member_count"), row.getBoolean("recruiting"),
                 membership, next == null || !member ? null : next.toInstant(ZoneOffset.UTC).toString());
+        club.venueInfo = VenueInfoStorage.read(row.getString("venue_info"));
+        return club;
     };
 
     private final JdbcTemplate jdbc;
@@ -51,11 +53,11 @@ public class ClubDao {
         String order = "members".equals(sort) ? "member_count DESC, id DESC"
                 : "newest".equals(sort) ? "id DESC" : "name, id";
         return jdbc.query("SELECT * FROM (" + SELECT + ") clubs "
-                        + "WHERE (LOCATE(?, name) > 0 OR LOCATE(?, venue) > 0 OR ? = '') "
+                        + "WHERE (LOCATE(?, name) > 0 OR LOCATE(?, venue) > 0 OR LOCATE(?, COALESCE(JSON_UNQUOTE(JSON_EXTRACT(venue_info, '$.address')), '')) > 0 OR ? = '') "
                         + "AND (? = '' OR LOCATE(?, region) > 0) "
                         + "AND (? = 0 OR (weekday_mask & ?) <> 0) AND (? = '' OR activity_period = ?) "
                         + "AND (? IS NULL OR monthly_fee <= ?) AND (? = FALSE OR recruiting) ORDER BY " + order,
-                MAP, actor, actor, name, name, name, region, region, weekday, weekday, period, period,
+                MAP, actor, actor, name, name, name, name, region, region, weekday, weekday, period, period,
                 maxFee, maxFee, recruiting);
     }
 
@@ -85,7 +87,7 @@ public class ClubDao {
     }
 
     public long create(String actor, ClubDto.Input data) {
-        String sql = "INSERT INTO group_club (owner, name, region, venue, schedule_label, description) VALUES (?, ?, ?, ?, ?, ?)";
+        String sql = "INSERT INTO group_club (owner, name, region, venue, schedule_label, description, venue_info) VALUES (?, ?, ?, ?, ?, ?, ?)";
         GeneratedKeyHolder keys = new GeneratedKeyHolder();
         jdbc.update(connection -> {
             PreparedStatement statement = connection.prepareStatement(sql, Statement.RETURN_GENERATED_KEYS);
@@ -95,14 +97,15 @@ public class ClubDao {
             statement.setString(4, data.venue);
             statement.setString(5, data.schedule);
             statement.setString(6, data.description);
+            statement.setString(7, VenueInfoStorage.write(data.venueInfo));
             return statement;
         }, keys);
         return Objects.requireNonNull(keys.getKey()).longValue();
     }
 
     public void update(long id, ClubDto.Input data) {
-        jdbc.update("UPDATE group_club SET name = ?, region = ?, venue = ?, schedule_label = ?, description = ? WHERE id = ?",
-                data.name, data.region, data.venue, data.schedule, data.description, id);
+        jdbc.update("UPDATE group_club SET name = ?, region = ?, venue = ?, schedule_label = ?, description = ?, venue_info = ? WHERE id = ?",
+                data.name, data.region, data.venue, data.schedule, data.description, VenueInfoStorage.write(data.venueInfo), id);
     }
 
     public void saveProfile(long id, ClubDto.Input data) {

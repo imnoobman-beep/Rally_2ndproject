@@ -25,15 +25,18 @@ public class ClubFinanceDao {
     }
 
     public List<Charge> charges(long clubId, String actor, boolean manager) {
-        return jdbc.query("SELECT l.id, l.actor, l.amount, l.paid_at, b.id AS batch_id, b.title, b.due_on, b.event_id "
+        return jdbc.query("SELECT l.id, l.actor, l.amount, l.paid_at, b.id AS batch_id, b.title, b.due_on, b.event_id, b.batch_key "
                 + "FROM group_fee_line l JOIN group_fee_batch b ON b.id = l.batch_id "
                 + "WHERE b.club_id = ? AND (? OR l.actor = ?) ORDER BY b.due_on DESC, b.id DESC, l.id",
                 (row, index) -> {
                     LocalDateTime paidAt = row.getObject("paid_at", LocalDateTime.class);
-                    return new Charge(row.getLong("id"), row.getLong("batch_id"), row.getString("title"),
+                    Charge charge = new Charge(row.getLong("id"), row.getLong("batch_id"), row.getString("title"),
                             GroupActor.label(row.getString("actor")), row.getObject("due_on", LocalDate.class).toString(),
                             paidAt == null ? null : paidAt.toInstant(ZoneOffset.UTC).toString(),
                               row.getObject("event_id", Long.class), row.getInt("amount"), row.getString("actor").equals(actor));
+                    String key = row.getString("batch_key");
+                    charge.period = key.startsWith("MONTH:") ? key.substring(6) : null;
+                    return charge;
                 }, clubId, manager, actor);
     }
 
@@ -59,6 +62,15 @@ public class ClubFinanceDao {
                 Boolean.class, clubId, key);
     }
 
+    public boolean batchMatches(long clubId, String key, LocalDate dueOn, int amount, boolean event) {
+        return Boolean.TRUE.equals(jdbc.queryForObject(
+                "SELECT EXISTS (SELECT b.id FROM group_fee_batch b JOIN group_fee_line l ON l.batch_id = b.id "
+                + "WHERE b.club_id = ? AND b.batch_key = ? AND b.due_on = ? GROUP BY b.id HAVING "
+                + (event ? "SUM(l.amount) = ?" : "MIN(l.amount) = ? AND MAX(l.amount) = ?") + ")",
+                Boolean.class, event ? new Object[]{clubId, key, dueOn, amount}
+                        : new Object[]{clubId, key, dueOn, amount, amount}));
+    }
+
     public void addCharges(long clubId, String key, Long eventId, String title, LocalDate dueOn, Map<String, Integer> amounts) {
         GeneratedKeyHolder keys = new GeneratedKeyHolder();
         jdbc.update(connection -> {
@@ -79,14 +91,21 @@ public class ClubFinanceDao {
     }
 
     public boolean markPaid(long clubId, long lineId, boolean paid) {
-        return jdbc.update("UPDATE group_fee_line l JOIN group_fee_batch b ON b.id = l.batch_id "
+        int updated = jdbc.update("UPDATE group_fee_line l JOIN group_fee_batch b ON b.id = l.batch_id "
                 + "SET l.paid_at = IF(?, COALESCE(l.paid_at, UTC_TIMESTAMP(3)), NULL) WHERE b.club_id = ? AND l.id = ?",
-                paid, clubId, lineId) == 1;
+                paid, clubId, lineId);
+        return updated == 1 || Boolean.TRUE.equals(jdbc.queryForObject(
+                "SELECT EXISTS (SELECT 1 FROM group_fee_line l JOIN group_fee_batch b ON b.id = l.batch_id WHERE b.club_id = ? AND l.id = ?)",
+                Boolean.class, clubId, lineId));
     }
 
-    public void addEntry(long clubId, EntryInput input, LocalDate bookedOn) {
+    public boolean addEntry(long clubId, EntryInput input, LocalDate bookedOn) {
         jdbc.update("INSERT INTO group_club_ledger (club_id, direction, title, amount, booked_on, request_key) "
                 + "VALUES (?, ?, ?, ?, ?, ?) ON DUPLICATE KEY UPDATE id = group_club_ledger.id",
                 clubId, input.direction.name(), input.title, input.amount, bookedOn, input.requestKey);
+        return Boolean.TRUE.equals(jdbc.queryForObject(
+                "SELECT EXISTS (SELECT 1 FROM group_club_ledger WHERE club_id = ? AND request_key = ? "
+                + "AND direction = ? AND BINARY title = BINARY ? AND amount = ? AND booked_on = ?)",
+                Boolean.class, clubId, input.requestKey, input.direction.name(), input.title, input.amount, bookedOn));
     }
 }

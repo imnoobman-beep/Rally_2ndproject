@@ -1,6 +1,7 @@
 package com.rally.group.service;
 
 import com.rally.group.exception.GroupActionException;
+import com.rally.group.dto.VenueInfo;
 import java.time.Instant;
 import java.time.OffsetDateTime;
 import java.time.format.DateTimeParseException;
@@ -16,6 +17,22 @@ final class GroupInput {
             throw invalid(label + " 입력을 확인해 주세요. 최대 " + limit + "자입니다.");
         }
         return cleaned;
+    }
+
+    static VenueInfo venue(VenueInfo info, String name) {
+        if (info == null) return null;
+        info.name = text(info.name, "장소명", 120, true);
+        if (!name.equals(info.name)) throw invalid("선택한 장소와 장소명이 일치하지 않습니다.");
+        info.placeId = text(info.placeId, "장소 ID", 100, false);
+        info.address = text(info.address, "주소", 300, true);
+        info.venueType = text(info.venueType, "시설 유형", 30, false);
+        if (info.latitude == null || info.longitude == null ||
+                !Double.isFinite(info.latitude) || !Double.isFinite(info.longitude) ||
+                Math.abs(info.latitude) > 90 || Math.abs(info.longitude) > 180 ||
+                (info.latitude == 0 && info.longitude == 0)) {
+            throw invalid("장소 좌표를 확인해 주세요.");
+        }
+        return info;
     }
 
     static int number(Integer value, int min, int max, String label) {

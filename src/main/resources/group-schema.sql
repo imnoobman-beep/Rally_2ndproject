@@ -1,4 +1,7 @@
--- 모임 탭 전용 스키마. 기존 데이터 보존. 다른 탭 테이블은 생성하거나 변경하지 않는다.
+-- 기존 팀원: 이 파일 전체만 실행 (다른 마이그레이션/초기화/시드 실행 불필요).
+-- 모임 탭 설치/갱신 진입점 (MySQL 8.4). 전체 복사 후 실행 가능.
+-- 기존 데이터 보존. 다른 탭 테이블은 생성하거나 변경하지 않는다.
+-- 변경 이력: migrations/README.md. 신규 변경은 번호별 SQL에도 기록한다.
 
 CREATE DATABASE IF NOT EXISTS rally CHARACTER SET utf8mb4;
 USE rally;
@@ -18,6 +21,7 @@ CREATE TABLE IF NOT EXISTS group_recruitment (
     recruitment_type VARCHAR(20) NOT NULL,
     starts_at_utc DATETIME(3) NOT NULL,
     location_name VARCHAR(120) NOT NULL,
+    venue_info JSON NULL,
     capacity INT NOT NULL,
     description VARCHAR(1000) NOT NULL DEFAULT ''
 ) ENGINE=InnoDB DEFAULT CHARACTER SET utf8mb4;
@@ -29,6 +33,7 @@ CREATE TABLE IF NOT EXISTS group_club (
     name VARCHAR(120) NOT NULL,
     region VARCHAR(120) NOT NULL,
     venue VARCHAR(120) NOT NULL,
+    venue_info JSON NULL,
     schedule_label VARCHAR(120) NOT NULL,
     description VARCHAR(1000) NOT NULL DEFAULT '',
     owner VARCHAR(191) COLLATE utf8mb4_bin NOT NULL
@@ -86,7 +91,9 @@ CREATE TABLE IF NOT EXISTS group_club_event (
     club_id BIGINT NOT NULL,
     title VARCHAR(120) NOT NULL,
     starts_at_utc DATETIME(3) NOT NULL,
+    ends_at_utc DATETIME(3) NULL,
     venue VARCHAR(120) NOT NULL,
+    venue_info JSON NULL,
     FOREIGN KEY (club_id) REFERENCES group_club(id)
 ) ENGINE=InnoDB DEFAULT CHARACTER SET utf8mb4;
 
@@ -96,6 +103,28 @@ CREATE TABLE IF NOT EXISTS group_club_attendance (
     PRIMARY KEY (event_id, actor),
     FOREIGN KEY (event_id) REFERENCES group_club_event(id)
 ) ENGINE=InnoDB DEFAULT CHARACTER SET utf8mb4;
+
+-- Optional place snapshots. Keep legacy text and all existing records.
+DROP PROCEDURE IF EXISTS rally_upgrade_group_venue_info;
+DELIMITER $$
+CREATE PROCEDURE rally_upgrade_group_venue_info()
+BEGIN
+    IF NOT EXISTS (SELECT 1 FROM information_schema.COLUMNS
+        WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'group_club' AND COLUMN_NAME = 'venue_info') THEN
+        ALTER TABLE group_club ADD COLUMN venue_info JSON NULL;
+    END IF;
+    IF NOT EXISTS (SELECT 1 FROM information_schema.COLUMNS
+        WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'group_club_event' AND COLUMN_NAME = 'venue_info') THEN
+        ALTER TABLE group_club_event ADD COLUMN venue_info JSON NULL;
+    END IF;
+    IF NOT EXISTS (SELECT 1 FROM information_schema.COLUMNS
+        WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'group_recruitment' AND COLUMN_NAME = 'venue_info') THEN
+        ALTER TABLE group_recruitment ADD COLUMN venue_info JSON NULL;
+    END IF;
+END$$
+DELIMITER ;
+CALL rally_upgrade_group_venue_info();
+DROP PROCEDURE rally_upgrade_group_venue_info;
 
 -- 운영 조건 및 신청·참가 조회 뷰
 
@@ -160,13 +189,17 @@ CREATE OR REPLACE VIEW group_post_applicant AS
     WHERE NOT EXISTS (SELECT 1 FROM group_membership_source s
         WHERE s.member_id = h.member_id AND s.recruitment_id = h.recruitment_id);
 
+-- 004: 한 사람이 같은 일정에 회원·게스트로 중복 등록되어도 한 번만 집계합니다.
 CREATE OR REPLACE VIEW group_event_participant AS
-    SELECT event_id, actor, FALSE AS guest FROM group_club_attendance
-    UNION ALL
-    SELECT r.event_id, a.actor, TRUE
-    FROM group_recruitment_rules r
-    JOIN group_application a ON a.recruitment_id = r.recruitment_id AND a.status = 'APPROVED'
-    WHERE r.event_id IS NOT NULL;
+    SELECT event_id, actor, MAX(guest) AS guest FROM (
+        SELECT event_id, actor, FALSE AS guest FROM group_club_attendance
+        UNION ALL
+        SELECT r.event_id, a.actor, TRUE AS guest
+        FROM group_recruitment_rules r
+        JOIN group_application a ON a.recruitment_id = r.recruitment_id AND a.status = 'APPROVED'
+        WHERE r.event_id IS NOT NULL
+    ) AS participants
+    GROUP BY event_id, actor;
 
 -- 게시판·출석·관심·알림·회비
 
@@ -177,6 +210,7 @@ CREATE TABLE IF NOT EXISTS group_club_post (
     category VARCHAR(12) NOT NULL,
     title VARCHAR(120) NOT NULL,
     body VARCHAR(3000) NOT NULL,
+    image_data MEDIUMBLOB NULL,
     created_at DATETIME(3) NOT NULL,
     edited_at DATETIME(3),
     INDEX (club_id, id),
@@ -407,3 +441,21 @@ LEFT JOIN group_proximity_activity saved ON saved.observation_a = a.id AND saved
 WHERE saved.id IS NULL
     AND LEAST(a.ended_at_ms, b.ended_at_ms) - GREATEST(a.started_at_ms, b.started_at_ms) >= 10000
 ORDER BY a.id, b.id;
+
+-- Optional event end time and single, bounded board image. Legacy values stay NULL.
+DROP PROCEDURE IF EXISTS rally_upgrade_group_workspace;
+DELIMITER $$
+CREATE PROCEDURE rally_upgrade_group_workspace()
+BEGIN
+    IF NOT EXISTS (SELECT 1 FROM information_schema.COLUMNS
+        WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'group_club_event' AND COLUMN_NAME = 'ends_at_utc') THEN
+        ALTER TABLE group_club_event ADD COLUMN ends_at_utc DATETIME(3) NULL;
+    END IF;
+    IF NOT EXISTS (SELECT 1 FROM information_schema.COLUMNS
+        WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'group_club_post' AND COLUMN_NAME = 'image_data') THEN
+        ALTER TABLE group_club_post ADD COLUMN image_data MEDIUMBLOB NULL;
+    END IF;
+END$$
+DELIMITER ;
+CALL rally_upgrade_group_workspace();
+DROP PROCEDURE rally_upgrade_group_workspace;

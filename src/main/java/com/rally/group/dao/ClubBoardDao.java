@@ -21,49 +21,64 @@ public class ClubBoardDao {
         this.jdbc = jdbc;
     }
 
-    private RowMapper<Entry> postMapper(String actor, boolean owner) {
+    private RowMapper<Entry> postMapper(String actor, boolean owner, boolean detail) {
         return (row, index) -> {
             String author = row.getString("actor");
             LocalDateTime edited = row.getObject("edited_at", LocalDateTime.class);
-            return new Entry(row.getLong("id"), Category.valueOf(row.getString("category")),
+            Entry entry = new Entry(row.getLong("id"), Category.valueOf(row.getString("category")),
                     row.getString("title"), row.getString("body"), GroupActor.label(author),
                     row.getObject("created_at", LocalDateTime.class).toInstant(ZoneOffset.UTC).toString(),
                     edited == null ? null : edited.toInstant(ZoneOffset.UTC).toString(),
                     actor.equals(author), owner || actor.equals(author));
+            entry.hasImage = row.getBoolean("has_image");
+            if (detail && entry.hasImage) {
+                entry.imageBase64 = java.util.Base64.getEncoder().encodeToString(row.getBytes("image_data"));
+            }
+            return entry;
         };
     }
 
+    // Never fetch large image bytes for lists or home previews.
+    private static final String POST_COLUMNS = "id, club_id, actor, category, title, body, created_at, edited_at, "
+            + "(image_data IS NOT NULL) AS has_image";
+
     public List<Entry> list(long clubId, String actor, boolean owner, Category category, Long before) {
         String code = category == null ? null : category.name();
-        return jdbc.query("SELECT * FROM group_club_post WHERE club_id = ? AND (? IS NULL OR category = ?) "
-                + "AND (? IS NULL OR id < ?) ORDER BY id DESC LIMIT 30", postMapper(actor, owner),
+        return jdbc.query("SELECT " + POST_COLUMNS + " FROM group_club_post WHERE club_id = ? AND (? IS NULL OR category = ?) "
+                + "AND (? IS NULL OR id < ?) ORDER BY id DESC LIMIT 30", postMapper(actor, owner, false),
                 clubId, code, code, before, before);
     }
 
     public Optional<Entry> find(long clubId, long postId, String actor, boolean owner) {
-        return jdbc.query("SELECT * FROM group_club_post WHERE club_id = ? AND id = ?",
-                postMapper(actor, owner), clubId, postId).stream().findFirst();
+        return jdbc.query("SELECT " + POST_COLUMNS + ", image_data FROM group_club_post WHERE club_id = ? AND id = ?",
+                postMapper(actor, owner, true), clubId, postId).stream().findFirst();
     }
 
-    public long create(long clubId, String actor, Input input) {
+    public long create(long clubId, String actor, Input input, byte[] image) {
         GeneratedKeyHolder keys = new GeneratedKeyHolder();
         jdbc.update(connection -> {
             PreparedStatement statement = connection.prepareStatement(
-                    "INSERT INTO group_club_post (club_id, actor, category, title, body, created_at) "
-                    + "VALUES (?, ?, ?, ?, ?, UTC_TIMESTAMP(3))", Statement.RETURN_GENERATED_KEYS);
+                    "INSERT INTO group_club_post (club_id, actor, category, title, body, image_data, created_at) "
+                    + "VALUES (?, ?, ?, ?, ?, ?, UTC_TIMESTAMP(3))", Statement.RETURN_GENERATED_KEYS);
             statement.setLong(1, clubId);
             statement.setString(2, actor);
             statement.setString(3, input.category.name());
             statement.setString(4, input.title);
             statement.setString(5, input.body);
+            statement.setBytes(6, image);
             return statement;
         }, keys);
         return keys.getKey().longValue();
     }
 
-    public void edit(long clubId, long postId, Input input) {
-        jdbc.update("UPDATE group_club_post SET category = ?, title = ?, body = ?, edited_at = UTC_TIMESTAMP(3) "
-                + "WHERE club_id = ? AND id = ?", input.category.name(), input.title, input.body, clubId, postId);
+    public void edit(long clubId, long postId, Input input, byte[] image) {
+        if (input.imageProvided()) {
+            jdbc.update("UPDATE group_club_post SET category = ?, title = ?, body = ?, image_data = ?, edited_at = UTC_TIMESTAMP(3) "
+                    + "WHERE club_id = ? AND id = ?", input.category.name(), input.title, input.body, image, clubId, postId);
+        } else {
+            jdbc.update("UPDATE group_club_post SET category = ?, title = ?, body = ?, edited_at = UTC_TIMESTAMP(3) "
+                    + "WHERE club_id = ? AND id = ?", input.category.name(), input.title, input.body, clubId, postId);
+        }
     }
 
     public void delete(long clubId, long postId) {

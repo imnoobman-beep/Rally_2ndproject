@@ -3,6 +3,8 @@ import 'package:material_ui/material_ui.dart';
 import '../services/club_api.dart';
 import '../services/club_community_api.dart';
 import '../services/group_client.dart';
+import '../services/group_venue.dart';
+import 'group_venue_field.dart';
 import 'group_widgets.dart';
 
 enum ClubEntry { club, notice, event }
@@ -13,10 +15,14 @@ class ClubEditor extends StatefulWidget {
     required this.entry,
     required this.save,
     this.club,
+    this.event,
+    this.venueSearch = const GroupVenueSearch(),
   });
   final ClubEntry entry;
   final Future<void> Function(Map<String, Object?>) save;
   final Club? club;
+  final ClubEvent? event;
+  final GroupVenueSearch venueSearch;
 
   @override
   State<ClubEditor> createState() => _ClubEditorState();
@@ -25,27 +31,69 @@ class ClubEditor extends StatefulWidget {
 class _ClubEditorState extends State<ClubEditor> {
   final _formKey = GlobalKey<FormState>();
   final _values = <String, Object?>{};
+  late final _venue = TextEditingController(
+    text: widget.event?.venue ?? widget.club?.venue,
+  );
+  late final _region = TextEditingController(text: widget.club?.region);
+  late GroupVenue? _venueInfo = widget.event != null
+      ? widget.event!.venueInfo
+      : widget.club?.venueInfo;
+
+  @override
+  void dispose() {
+    _venue.dispose();
+    _region.dispose();
+    super.dispose();
+  }
+
+  Widget _venueField(String label) => GroupVenueField(
+    controller: _venue,
+    label: label,
+    value: _venueInfo,
+    search: widget.venueSearch,
+    enabled: !_saving,
+    onChanged: (venue) => setState(() {
+      _venueInfo = venue;
+      if (venue != null && widget.entry == ClubEntry.club) {
+        _region.text = venue.region;
+      }
+    }),
+  );
   late int _weekdayMask = widget.club?.weekdayMask ?? 0;
   late String _period = widget.club?.activityPeriod ?? '';
-  ClubEventType _eventType = ClubEventType.regular;
+  late ClubEventType _eventType = widget.event?.type == ClubEventType.exchange
+      ? ClubEventType.regular
+      : widget.event?.type ?? ClubEventType.regular;
   int _repeatCount = 1;
   int _repeatEveryWeeks = 1;
-  DateTime? _startsAt, _deadline;
+  late DateTime? _startsAt = widget.event?.startsAt;
+  late DateTime? _deadline = widget.event?.deadline;
+  late DateTime? _endsAt = widget.event?.endsAt;
   bool _saving = false;
   bool _denied = false;
   String? _error;
 
-  Future<void> _pickDate({required bool deadline}) async {
+  Future<void> _pickDate({bool deadline = false, bool end = false}) async {
     final value = await selectGroupDate(
       context,
-      deadline ? _deadline ?? _startsAt : _startsAt,
+      end
+          ? _endsAt ?? _startsAt
+          : deadline
+          ? _deadline ?? _startsAt
+          : _startsAt,
     );
     if (mounted && value != null) {
       setState(() {
-        if (deadline) {
+        if (end) {
+          _endsAt = value;
+        } else if (deadline) {
           _deadline = value;
         } else {
+          final old = _startsAt;
           _startsAt = value;
+          if (_endsAt == null || (old != null && !_endsAt!.isAfter(value))) {
+            _endsAt = value.add(const Duration(hours: 2));
+          }
         }
       });
     }
@@ -57,16 +105,21 @@ class _ClubEditorState extends State<ClubEditor> {
       final now = DateTime.now();
       final startsAt = _startsAt;
       final deadline = _deadline ?? startsAt;
+      final end = _endsAt;
+      final unchangedDeadline = widget.event?.deadline == deadline;
       if (startsAt == null ||
           !startsAt.isAfter(now) ||
           deadline == null ||
-          !deadline.isAfter(now) ||
-          deadline.isAfter(startsAt)) {
-        setState(() => _error = '미래의 일정과 시작 시각 이전의 신청 마감을 선택해 주세요.');
+          (!deadline.isAfter(now) && !unchangedDeadline) ||
+          deadline.isAfter(startsAt) ||
+          end == null ||
+          !end.isAfter(startsAt)) {
+        setState(() => _error = '시작·종료 일시와 시작 시각 이전의 신청 마감을 확인해 주세요.');
         return;
       }
       _values.addAll({
         'startsAt': startsAt.toUtc().toIso8601String(),
+        'endsAt': end.toUtc().toIso8601String(),
         'deadline': deadline.toUtc().toIso8601String(),
         'type': _eventType.code,
         'repeatCount': _repeatCount,
@@ -77,6 +130,13 @@ class _ClubEditorState extends State<ClubEditor> {
       _values.addAll({'weekdayMask': _weekdayMask, 'activityPeriod': _period});
     }
     _formKey.currentState!.save();
+    if (widget.entry != ClubEntry.notice) {
+      _values['venue'] = _venue.text.trim();
+      _values['venueInfo'] = _venueInfo?.toJson();
+      if (widget.entry == ClubEntry.club) {
+        _values['region'] = _region.text.trim();
+      }
+    }
     setState(() {
       _saving = true;
       _error = null;
@@ -142,7 +202,7 @@ class _ClubEditorState extends State<ClubEditor> {
     final title = switch (widget.entry) {
       ClubEntry.club => club == null ? '동호회 개설' : '동호회 정보 수정',
       ClubEntry.notice => '공지 등록',
-      ClubEntry.event => '모임 일정 등록',
+      ClubEntry.event => widget.event == null ? '모임 일정 등록' : '모임 일정 수정',
     };
     return Scaffold(
       appBar: AppBar(title: Text(title)),
@@ -154,8 +214,15 @@ class _ClubEditorState extends State<ClubEditor> {
             children: [
               if (widget.entry == ClubEntry.club) ...[
                 _field('name', '동호회 이름', initial: club?.name),
-                _field('region', '활동 지역', initial: club?.region),
-                _field('venue', '주 이용 구장', initial: club?.venue),
+                _venueField('주 이용 구장'),
+                TextFormField(
+                  controller: _region,
+                  enabled: !_saving,
+                  maxLength: 120,
+                  decoration: const InputDecoration(labelText: '활동 지역'),
+                  validator: (text) =>
+                      (text?.trim().isEmpty ?? true) ? '활동 지역을 입력해 주세요.' : null,
+                ),
                 _field('schedule', '정기 모임 안내', initial: club?.schedule),
                 const Text('활동 요일'),
                 Wrap(
@@ -206,7 +273,7 @@ class _ClubEditorState extends State<ClubEditor> {
                   optional: true,
                 ),
               ] else
-                _field('title', '제목'),
+                _field('title', '제목', initial: widget.event?.title),
               if (widget.entry == ClubEntry.notice)
                 _field('body', '내용', maxLength: 1000),
               if (widget.entry == ClubEntry.event) ...[
@@ -223,7 +290,7 @@ class _ClubEditorState extends State<ClubEditor> {
                       ? null
                       : (value) => setState(() => _eventType = value!),
                 ),
-                _field('venue', '장소', initial: club?.venue),
+                _venueField('장소'),
                 OutlinedButton.icon(
                   onPressed: _saving ? null : () => _pickDate(deadline: false),
                   icon: const Icon(Icons.event),
@@ -231,6 +298,15 @@ class _ClubEditorState extends State<ClubEditor> {
                     _startsAt == null
                         ? '일시 선택'
                         : groupDate(context, _startsAt!),
+                  ),
+                ),
+                OutlinedButton.icon(
+                  onPressed: _saving ? null : () => _pickDate(end: true),
+                  icon: const Icon(Icons.event_available),
+                  label: Text(
+                    _endsAt == null
+                        ? '종료 일시 선택'
+                        : '종료 ${groupDate(context, _endsAt!)}',
                   ),
                 ),
                 OutlinedButton.icon(
@@ -245,23 +321,29 @@ class _ClubEditorState extends State<ClubEditor> {
                 _number(
                   'capacity',
                   '전체 정원 (게스트 포함)',
-                  initial: 12,
+                  initial: widget.event == null
+                      ? 12
+                      : widget.event!.capacity ?? 999,
                   min: 1,
                   max: 999,
                 ),
-                _number('fee', '참가비 (원)', initial: 0),
-                DropdownButtonFormField<int>(
-                  initialValue: _repeatCount,
-                  decoration: const InputDecoration(labelText: '등록 회차'),
-                  items: [
-                    const DropdownMenuItem(value: 1, child: Text('한 번')),
-                    for (var count = 2; count <= 12; count++)
-                      DropdownMenuItem(value: count, child: Text('총 $count회')),
-                  ],
-                  onChanged: _saving
-                      ? null
-                      : (value) => setState(() => _repeatCount = value!),
-                ),
+                _number('fee', '참가비 (원)', initial: widget.event?.fee ?? 0),
+                if (widget.event == null)
+                  DropdownButtonFormField<int>(
+                    initialValue: _repeatCount,
+                    decoration: const InputDecoration(labelText: '등록 회차'),
+                    items: [
+                      const DropdownMenuItem(value: 1, child: Text('한 번')),
+                      for (var count = 2; count <= 12; count++)
+                        DropdownMenuItem(
+                          value: count,
+                          child: Text('총 $count회'),
+                        ),
+                    ],
+                    onChanged: _saving
+                        ? null
+                        : (value) => setState(() => _repeatCount = value!),
+                  ),
                 if (_repeatCount > 1)
                   DropdownButtonFormField<int>(
                     initialValue: _repeatEveryWeeks,

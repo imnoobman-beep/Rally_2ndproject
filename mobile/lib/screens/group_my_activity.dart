@@ -7,6 +7,7 @@ import '../services/club_community_api.dart';
 import '../services/group_client.dart';
 import '../services/recruitment_api.dart';
 import 'club_detail.dart';
+import 'club_event_detail.dart';
 import 'group_widgets.dart';
 import 'recruitment_activity.dart';
 
@@ -91,17 +92,29 @@ class _GroupMyActivityState extends State<GroupMyActivity> {
           final applications = data.posts.where((item) => !item.owner);
           final now = DateTime.now();
           final upcoming = data.events.where(
-            (item) => !item.event.cancelled && item.event.startsAt.isAfter(now),
+            (item) => [
+              ClubEventStatus.upcoming,
+              ClubEventStatus.inProgress,
+            ].contains(item.event.statusAt(now)),
           );
           final past = data.events.where(
-            (item) => item.event.cancelled || !item.event.startsAt.isAfter(now),
+            (item) => ![
+              ClubEventStatus.upcoming,
+              ClubEventStatus.inProgress,
+            ].contains(item.event.statusAt(now)),
           );
           return ListView(
             padding: const EdgeInsets.all(20),
             children: [
               ..._section('소속 동호회', data.joined.map(_clubTile)),
-              ..._section('참가 예정 일정', upcoming.map(_eventTile)),
-              ..._section('지난 일정', past.map(_eventTile)),
+              ..._section(
+                '참가 예정·진행 중 일정',
+                upcoming.map((item) => _eventTile(item, data.joined)),
+              ),
+              ..._section(
+                '지난 일정',
+                past.map((item) => _eventTile(item, data.joined)),
+              ),
               ..._section('동호회 가입 상태', data.applications.map(_clubTile)),
               ..._section('내 모집 신청', applications.map(_postTile)),
               ..._section('내가 작성한 모집', ownPosts.map(_postTile)),
@@ -132,14 +145,14 @@ class _GroupMyActivityState extends State<GroupMyActivity> {
         _open(ClubDetailScreen(id: club.id, recruitmentApi: widget.api)),
   );
 
-  Widget _eventTile(MyClubEvent item) {
+  Widget _eventTile(MyClubEvent item, List<Club> clubs) {
     final event = item.event;
     return ListTile(
       contentPadding: EdgeInsets.zero,
       title: Text(event.title),
       subtitle: Text(
         '${item.clubName} · ${groupDate(context, event.startsAt)}'
-        '${event.cancelled ? ' · 일정 취소' : ''}${event.guest ? ' · 게스트' : ''}',
+        ' · ${event.statusAt(DateTime.now()).label}${event.guest ? ' · 게스트' : ''}',
       ),
       trailing: const Icon(Icons.chevron_right),
       onTap: () => _open(
@@ -148,12 +161,12 @@ class _GroupMyActivityState extends State<GroupMyActivity> {
                 api: widget.api,
                 id: event.guestRecruitmentId!,
               )
-            : ClubDetailScreen(
-                id: item.clubId,
+            : ClubEventDetailScreen(
+                api: ClubCommunityApi(widget.api.transport, item.clubId),
+                eventId: event.id,
                 recruitmentApi: widget.api,
-                showSchedule: true,
-                showPastSchedule:
-                    event.cancelled || !event.startsAt.isAfter(DateTime.now()),
+                clubName: item.clubName,
+                club: clubs.where((club) => club.id == item.clubId).firstOrNull,
               ),
       ),
     );

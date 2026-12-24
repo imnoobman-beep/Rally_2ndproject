@@ -1,5 +1,6 @@
 import 'club_community_api.dart';
 import 'group_client.dart';
+import 'group_venue.dart';
 import 'recruitment_api.dart';
 
 const clubWeekdays = ['월', '화', '수', '목', '금', '토', '일'];
@@ -26,6 +27,7 @@ class Club {
     this.recruiting = false,
     this.membership = ClubMembership.none,
     this.nextEventAt,
+    this.venueInfo,
   });
 
   factory Club.fromJson(Object? data) {
@@ -54,6 +56,7 @@ class Club {
         membership: ClubMembership.parse(
           fields['membership'] as String? ?? 'NONE',
         ),
+        venueInfo: GroupVenue.parse(fields['venueInfo']),
         nextEventAt: DateTime.tryParse(fields['nextEventAt'] as String? ?? '')
             ?.toLocal(),
       );
@@ -73,6 +76,7 @@ class Club {
   final bool recruiting;
   final ClubMembership membership;
   final DateTime? nextEventAt;
+  final GroupVenue? venueInfo;
 }
 
 class ClubDetail {

@@ -3,24 +3,30 @@ import 'package:material_ui/material_ui.dart';
 
 import '../services/club_api.dart';
 import '../services/club_community_api.dart';
+import '../services/group_venue.dart';
 import '../services/proximity/club_proximity_api.dart';
 import '../services/recruitment_api.dart';
 import 'club_detail.dart';
 import 'club_directory_card.dart';
+import 'club_directory_map.dart';
 import 'club_editor.dart';
 import 'club_proximity_screen.dart';
 import 'club_proximity_widgets.dart';
 import 'group_my_activity.dart';
 import 'group_widgets.dart';
+import 'group_nearby_filter.dart';
 
 class ClubDirectory extends StatefulWidget {
   const ClubDirectory({
     super.key,
     required this.recruitmentApi,
     required this.mine,
+    this.active = true,
+    this.refresh = 0,
   });
   final RecruitmentApi recruitmentApi;
-  final bool mine;
+  final bool mine, active;
+  final int refresh;
 
   @override
   State<ClubDirectory> createState() => _ClubDirectoryState();
@@ -30,12 +36,36 @@ class _ClubDirectoryState extends State<ClubDirectory> {
   late final _api = ClubApi(widget.recruitmentApi.transport);
   final _name = TextEditingController();
   final _region = TextEditingController();
-  late Future<List<Club>> _clubs = _fetch();
+  late Future<List<Club>> _clubs = _fetch()..ignore();
   bool _filtersOpen = false;
   bool _recruiting = false;
   int _day = 0;
   int? _maxFee;
   String _sort = '', _period = '';
+  NearbyVenueFilter? _nearby;
+  int _locationReset = 0;
+
+  @override
+  void didUpdateWidget(covariant ClubDirectory oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (widget.active &&
+        (!oldWidget.active || widget.refresh != oldWidget.refresh)) {
+      _reload();
+    }
+  }
+
+  void _clearFilters() {
+    _name.clear();
+    _region.clear();
+    _day = 0;
+    _period = '';
+    _maxFee = null;
+    _sort = '';
+    _recruiting = false;
+    _nearby = null;
+    _locationReset++;
+    _reload();
+  }
 
   @override
   void dispose() {
@@ -65,13 +95,14 @@ class _ClubDirectoryState extends State<ClubDirectory> {
     });
   }
 
-  Future<void> _open(int id) async {
+  Future<void> _open(int id, {bool schedule = false}) async {
     await Navigator.of(context).push<void>(
       MaterialPageRoute(
         builder: (_) => ClubDetailScreen(
           id: id,
           recruitmentApi: widget.recruitmentApi,
           showPublicProfile: !widget.mine,
+          showSchedule: schedule,
         ),
       ),
     );
@@ -84,6 +115,10 @@ class _ClubDirectoryState extends State<ClubDirectory> {
       MaterialPageRoute(
         builder: (_) => ClubEditor(
           entry: ClubEntry.club,
+          venueSearch: GroupVenueSearch(
+            client: widget.recruitmentApi.transport.client,
+            baseUrl: widget.recruitmentApi.transport.baseUrl,
+          ),
           save: (values) async {
             created = await _api.save(values);
           },
@@ -153,6 +188,7 @@ class _ClubDirectoryState extends State<ClubDirectory> {
                 onSubmitted: (_) => _reload(),
                 decoration: InputDecoration(
                   labelText: '동호회명 또는 체육관명',
+                  hintText: '장소 주소도 검색 가능',
                   prefixIcon: const Icon(Icons.search),
                   suffixIcon: IconButton(
                     onPressed: _reload,
@@ -170,96 +206,158 @@ class _ClubDirectoryState extends State<ClubDirectory> {
             ),
           ],
         ),
+        NearbyVenueControl(
+          key: ValueKey(_locationReset),
+          value: _nearby,
+          onChanged: (value) => setState(() => _nearby = value),
+        ),
         if (_filtersOpen) _filters(),
+        Align(
+          alignment: Alignment.centerRight,
+          child: TextButton.icon(
+            onPressed: _clearFilters,
+            icon: const Icon(Icons.filter_alt_off_outlined),
+            label: const Text('필터 초기화'),
+          ),
+        ),
       ],
       const SizedBox(height: 10),
       GroupLoad(
         future: _clubs,
         retry: _reload,
         unavailableHeader: widget.mine ? _resumeActivity() : null,
-        builder: (clubs) => Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            if (widget.mine)
-              _resumeActivity(
-                excludeClubIds: {
-                  for (final club in clubs)
-                    if (_supportsEntry(club)) club.id,
-                },
-              ),
-            clubs.isEmpty
-                ? GroupEmpty(
-                    widget.mine ? '소속된 동호회가 없습니다.' : '조건에 맞는 동호회가 없습니다.',
-                    icon: Icons.groups_outlined,
-                  )
-                : Column(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: [
-                      if (!widget.mine || clubs.length > 1) ...[
-                        Text(
-                          widget.mine
-                              ? '소속 동호회 ${clubs.length}개'
-                              : '검색 결과 ${clubs.length}개',
-                          style: Theme.of(context).textTheme.labelLarge,
-                        ),
-                        const SizedBox(height: 10),
-                      ],
-                      for (final club in clubs)
-                        Padding(
-                          padding: const EdgeInsets.only(bottom: 12),
-                          child: widget.mine
-                              ? Column(
-                                  crossAxisAlignment:
-                                      CrossAxisAlignment.stretch,
-                                  children: [
-                                    MyClubCard(
-                                      key: ValueKey('my-club-${club.id}'),
-                                      club: club,
-                                      onOpen: () => _open(club.id),
-                                    ),
-                                    if (_supportsEntry(club))
-                                      ClubProximityEntry(
-                                        api: ClubProximityApi(
-                                          widget.recruitmentApi.transport,
-                                          club.id,
-                                        ),
-                                        compact: true,
-                                        onlyRunning: true,
-                                        margin: const EdgeInsets.only(top: 8),
-                                        onOpen: () => _openProximity(club),
-                                      ),
-                                  ],
-                                )
-                              : DiscoveryClubCard(
-                                  key: ValueKey('discovery-club-${club.id}'),
-                                  club: club,
-                                  onOpen: () => _open(club.id),
-                                ),
-                        ),
-                    ],
-                  ),
-            if (widget.mine) ...[
-              const SizedBox(height: 8),
-              Wrap(
-                alignment: WrapAlignment.center,
-                spacing: 8,
-                runSpacing: 4,
+        builder: (allClubs) {
+          final nearby = _nearby;
+          final clubs = nearby == null
+              ? allClubs
+              : (allClubs
+                    .where((club) => nearby.includes(club.venueInfo))
+                    .toList()
+                  ..sort(
+                    (a, b) => a.venueInfo!
+                        .distanceKm(nearby.origin)
+                        .compareTo(b.venueInfo!.distanceKm(nearby.origin)),
+                  ));
+          return Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Row(
                 children: [
-                  OutlinedButton.icon(
-                    onPressed: _openMyActivity,
-                    icon: const Icon(Icons.history),
-                    label: const Text('내 모임 활동'),
+                  Expanded(
+                    child: Text(
+                      widget.mine
+                          ? '내 동호회 · ${clubs.length}개'
+                          : '검색 결과 ${clubs.length}개',
+                      style: Theme.of(context).textTheme.titleMedium,
+                    ),
                   ),
-                  OutlinedButton.icon(
-                    onPressed: _create,
-                    icon: const Icon(Icons.add),
-                    label: const Text('동호회 개설'),
-                  ),
+                  if (widget.mine)
+                    IconButton(
+                      onPressed: _reload,
+                      tooltip: '동호회 새로고침',
+                      icon: const Icon(Icons.refresh),
+                    )
+                  else
+                    OutlinedButton.icon(
+                      onPressed: clubs.any((c) => c.venueInfo != null)
+                          ? () async {
+                              await Navigator.of(context).push<void>(
+                                MaterialPageRoute(
+                                  builder: (_) => ClubDirectoryMap(
+                                    clubs: clubs,
+                                    origin: nearby?.origin,
+                                    onOpen: (club) => _open(club.id),
+                                  ),
+                                ),
+                              );
+                              if (mounted) _reload();
+                            }
+                          : null,
+                      icon: const Icon(Icons.map_outlined),
+                      label: const Text('지도 보기'),
+                    ),
                 ],
               ),
+              const SizedBox(height: 8),
+              if (widget.mine)
+                _resumeActivity(
+                  excludeClubIds: {
+                    for (final club in clubs)
+                      if (_supportsEntry(club)) club.id,
+                  },
+                ),
+              clubs.isEmpty
+                  ? GroupEmpty(
+                      widget.mine ? '소속된 동호회가 없습니다.' : '조건에 맞는 동호회가 없습니다.',
+                      icon: Icons.groups_outlined,
+                    )
+                  : Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        for (final club in clubs)
+                          Padding(
+                            padding: const EdgeInsets.only(bottom: 12),
+                            child: widget.mine
+                                ? Column(
+                                    crossAxisAlignment:
+                                        CrossAxisAlignment.stretch,
+                                    children: [
+                                      MyClubCard(
+                                        key: ValueKey('my-club-${club.id}'),
+                                        club: club,
+                                        onOpen: () => _open(club.id),
+                                        onSchedule: () =>
+                                            _open(club.id, schedule: true),
+                                      ),
+                                      if (_supportsEntry(club))
+                                        ClubProximityEntry(
+                                          api: ClubProximityApi(
+                                            widget.recruitmentApi.transport,
+                                            club.id,
+                                          ),
+                                          compact: true,
+                                          onlyRunning: false,
+                                          margin: const EdgeInsets.only(top: 8),
+                                          onOpen: () => _openProximity(club),
+                                        ),
+                                    ],
+                                  )
+                                : DiscoveryClubCard(
+                                    key: ValueKey('discovery-club-${club.id}'),
+                                    club: club,
+                                    distanceKm: nearby == null
+                                        ? null
+                                        : club.venueInfo?.distanceKm(
+                                            nearby.origin,
+                                          ),
+                                    onOpen: () => _open(club.id),
+                                  ),
+                          ),
+                      ],
+                    ),
+              if (widget.mine) ...[
+                const SizedBox(height: 8),
+                Wrap(
+                  alignment: WrapAlignment.center,
+                  spacing: 8,
+                  runSpacing: 4,
+                  children: [
+                    OutlinedButton.icon(
+                      onPressed: _openMyActivity,
+                      icon: const Icon(Icons.history),
+                      label: const Text('내 모임 활동'),
+                    ),
+                    OutlinedButton.icon(
+                      onPressed: _create,
+                      icon: const Icon(Icons.add),
+                      label: const Text('동호회 개설'),
+                    ),
+                  ],
+                ),
+              ],
             ],
-          ],
-        ),
+          );
+        },
       ),
     ],
   );
@@ -273,6 +371,7 @@ class _ClubDirectoryState extends State<ClubDirectory> {
         onSubmitted: (_) => _reload(),
       ),
       DropdownButtonFormField<int>(
+        key: ValueKey('day-$_day'),
         initialValue: _day,
         decoration: const InputDecoration(labelText: '활동 요일'),
         items: [
@@ -286,6 +385,7 @@ class _ClubDirectoryState extends State<ClubDirectory> {
         },
       ),
       DropdownButtonFormField<String>(
+        key: ValueKey('period-$_period'),
         initialValue: _period,
         decoration: const InputDecoration(labelText: '활동 시간대'),
         items: [
@@ -298,6 +398,7 @@ class _ClubDirectoryState extends State<ClubDirectory> {
         },
       ),
       DropdownButtonFormField<int>(
+        key: ValueKey('fee-$_maxFee'),
         initialValue: _maxFee ?? -1,
         decoration: const InputDecoration(labelText: '월 회비 상한'),
         items: [
@@ -314,6 +415,7 @@ class _ClubDirectoryState extends State<ClubDirectory> {
         },
       ),
       DropdownButtonFormField<String>(
+        key: ValueKey('sort-$_sort'),
         initialValue: _sort,
         decoration: const InputDecoration(labelText: '정렬'),
         items: const [

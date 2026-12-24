@@ -16,6 +16,8 @@ import java.util.Map;
 
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
+import org.springframework.http.HttpStatus;
+import org.springframework.web.server.ResponseStatusException;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
@@ -117,9 +119,15 @@ public class MatchService {
 
     @SuppressWarnings("rawtypes")
     public List searchPlaces(String query, String venueTypeFilter) {
+        return searchPlaces(query, venueTypeFilter, false);
+    }
+
+    @SuppressWarnings("rawtypes")
+    public List searchPlaces(String query, String venueTypeFilter, boolean strict) {
         List results = new ArrayList<>();
         String apiKey = System.getenv("KAKAO_REST_API_KEY");
         if (apiKey == null || apiKey.trim().isEmpty()) {
+            if (strict) throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE, "Place search is not configured");
             return results;
         }
 
@@ -161,6 +169,7 @@ public class MatchService {
                         }
 
                         Map<String, Object> item = new LinkedHashMap<>();
+                        item.put("id", doc.path("id").asText(""));
                         item.put("place_name", placeName);
                         item.put("address_name", address);
                         item.put("category_name", categoryName);
@@ -171,8 +180,13 @@ public class MatchService {
                         results.add(item);
                     }
                 }
+            } else if (strict) {
+                throw new ResponseStatusException(HttpStatus.BAD_GATEWAY, "Place provider unavailable");
             }
+        } catch (ResponseStatusException error) {
+            throw error;
         } catch (Exception e) {
+            if (strict) throw new ResponseStatusException(HttpStatus.BAD_GATEWAY, "Place provider unavailable");
             e.printStackTrace();
         }
         return results;

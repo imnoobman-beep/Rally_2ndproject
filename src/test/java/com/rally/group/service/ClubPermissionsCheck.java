@@ -75,8 +75,8 @@ public final class ClubPermissionsCheck {
             return club == 1 && id == 7 ? Optional.of(post(actor, owner)) : Optional.empty();
         }
         @Override public List<Comment> comments(long id, String actor, boolean owner) { return List.of(); }
-        @Override public long create(long club, String actor, Input input) { writes++; return 7; }
-        @Override public void edit(long club, long post, Input input) { writes++; }
+        @Override public long create(long club, String actor, Input input, byte[] image) { writes++; return 7; }
+        @Override public void edit(long club, long post, Input input, byte[] image) { writes++; }
         @Override public void delete(long club, long post) { writes++; }
         @Override public void comment(long post, String actor, String body) { writes++; }
         @Override public boolean deleteComment(long post, long comment, String actor, boolean owner) {

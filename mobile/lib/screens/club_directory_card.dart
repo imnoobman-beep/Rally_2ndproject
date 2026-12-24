@@ -7,10 +7,16 @@ import '../services/club_community_api.dart';
 import 'group_widgets.dart';
 
 class MyClubCard extends StatelessWidget {
-  const MyClubCard({super.key, required this.club, required this.onOpen});
+  const MyClubCard({
+    super.key,
+    required this.club,
+    required this.onOpen,
+    this.onSchedule,
+  });
 
   final Club club;
   final VoidCallback onOpen;
+  final VoidCallback? onSchedule;
 
   @override
   Widget build(BuildContext context) {
@@ -144,6 +150,15 @@ class MyClubCard extends StatelessWidget {
                           ),
                         ),
                       ),
+                      if (onSchedule != null)
+                        TextButton.icon(
+                          onPressed: onSchedule,
+                          icon: const Icon(
+                            Icons.calendar_month_outlined,
+                            size: 18,
+                          ),
+                          label: const Text('일정'),
+                        ),
                       Icon(
                         Icons.arrow_forward,
                         color: colors.primary,
@@ -166,10 +181,12 @@ class DiscoveryClubCard extends StatelessWidget {
     super.key,
     required this.club,
     required this.onOpen,
+    this.distanceKm,
   });
 
   final Club club;
   final VoidCallback onOpen;
+  final double? distanceKm;
 
   @override
   Widget build(BuildContext context) {
@@ -224,7 +241,9 @@ class DiscoveryClubCard extends StatelessWidget {
                           ),
                           const SizedBox(height: 3),
                           Text(
-                            '${club.region} · ${club.venue}',
+                            distanceKm == null
+                                ? '${club.region} · ${club.venue}'
+                                : '${distanceKm!.toStringAsFixed(1)}km · ${club.venue}',
                             maxLines: 1,
                             overflow: TextOverflow.ellipsis,
                             style: theme.textTheme.bodySmall?.copyWith(

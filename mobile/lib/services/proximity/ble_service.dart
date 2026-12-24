@@ -53,8 +53,10 @@ class BleService {
   static const serviceUuid = '8f32a001-4b20-4c90-8d10-123456789abc';
   static final _serviceDataUuid = Uuid.parse(serviceUuid);
 
-  final _scanner = FlutterReactiveBle();
-  final _advertiser = FlutterBlePeripheral();
+  // Do not initialize a native BLE plugin until a supported device actually
+  // needs it. This also lets a test service override the BLE operations.
+  late final _scanner = FlutterReactiveBle();
+  late final _advertiser = FlutterBlePeripheral();
 
   static ClubBleReadiness _readinessOf(BleStatus status) => switch (status) {
     BleStatus.ready => ClubBleReadiness.ready,

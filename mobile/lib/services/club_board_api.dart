@@ -1,3 +1,6 @@
+import 'dart:convert';
+import 'dart:typed_data';
+
 import 'group_client.dart';
 
 enum BoardCategory {
@@ -20,13 +23,25 @@ class BoardPost {
       author = data['author'] as String,
       createdAt = DateTime.parse(data['createdAt'] as String).toLocal(),
       canEdit = data['canEdit'] == true,
-      canDelete = data['canDelete'] == true;
+      canDelete = data['canDelete'] == true,
+      hasImage = data['hasImage'] == true,
+      imageBytes = _image(data['imageBase64']);
 
   final int id;
   final BoardCategory category;
   final String title, body, author;
   final DateTime createdAt;
-  final bool canEdit, canDelete;
+  final bool canEdit, canDelete, hasImage;
+  final Uint8List? imageBytes;
+  static Uint8List? _image(Object? raw) {
+    if (raw is! String || raw.length > 1398104) return null;
+    try {
+      final bytes = base64Decode(raw);
+      return bytes.length <= 1024 * 1024 ? bytes : null;
+    } on FormatException {
+      return null;
+    }
+  }
 }
 
 class BoardComment {
@@ -81,11 +96,19 @@ class ClubBoardApi {
     String title,
     String body, {
     int? id,
+    Uint8List? image,
+    bool updateImage = false,
   }) => transport.request(
     id == null ? 'POST' : 'PUT',
     [..._path, if (id != null) '$id'],
     BoardDetail.fromJson,
-    body: {'category': category.code, 'title': title, 'body': body},
+    body: {
+      'category': category.code,
+      'title': title,
+      'body': body,
+      if (updateImage)
+        'imageBase64': image == null ? null : base64Encode(image),
+    },
   );
 
   Future<void> remove(int id) =>
