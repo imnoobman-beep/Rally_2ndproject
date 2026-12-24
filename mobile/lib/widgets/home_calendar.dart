@@ -36,12 +36,7 @@ extension on CalendarKind {
 }
 
 class RallyCalendarPanel extends StatefulWidget {
-  const RallyCalendarPanel({
-    super.key,
-    required this.calendar,
-    this.matchOnly = false,
-  });
-  final bool matchOnly;
+  const RallyCalendarPanel({super.key, required this.calendar});
 
   final RallyCalendar calendar;
 
@@ -50,9 +45,7 @@ class RallyCalendarPanel extends StatefulWidget {
 }
 
 class _RallyCalendarPanelState extends State<RallyCalendarPanel> {
-  late Future<void> _attendance = widget.matchOnly
-      ? Future<void>.value()
-      : widget.calendar.loadAttendance();
+  late Future<void> _attendance = widget.calendar.loadAttendance();
   late Future<Box<dynamic>> _myPageStore = openMyPageStore(
     widget.calendar.practiceMemberId,
   );
@@ -60,10 +53,8 @@ class _RallyCalendarPanelState extends State<RallyCalendarPanel> {
   List<CalendarEntry> _myPageEntries(Box<dynamic> box) {
     final entries = <CalendarEntry>[];
     for (final (kind, key) in [
-      if (!widget.matchOnly) ...[
-        (CalendarKind.practice, 'practice'),
-        (CalendarKind.plan, 'plans'),
-      ],
+      (CalendarKind.practice, 'practice'),
+      (CalendarKind.plan, 'plans'),
       (CalendarKind.tournament, 'events'),
     ]) {
       final rows = box.get(key, defaultValue: const []) as List;
@@ -126,15 +117,6 @@ class _RallyCalendarPanelState extends State<RallyCalendarPanel> {
                 calendar: widget.calendar,
                 attendance: widget.calendar.attendance,
                 practice: practice,
-                showAttendance: !widget.matchOnly,
-                kinds: widget.matchOnly
-                    ? const {
-                        CalendarKind.hosted,
-                        CalendarKind.joined,
-                        CalendarKind.tournament,
-                      }
-                    : null,
-                newKind: widget.matchOnly ? null : CalendarKind.memo,
                 onAttend:
                     snapshot.connectionState == ConnectionState.done &&
                         !snapshot.hasError &&
