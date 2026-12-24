@@ -1,20 +1,30 @@
 import 'package:material_ui/material_ui.dart';
+import 'package:hive_flutter/hive_flutter.dart';
+
+import '../services/mypage_store.dart';
 
 import '../services/rally_calendar.dart';
 
 const _forest = Color(0xff123e2c);
 
 extension on CalendarKind {
+  bool get isMyPageEntry =>
+      this == CalendarKind.practice || this == CalendarKind.plan;
+
   Color get color => switch (this) {
     CalendarKind.hosted => _forest,
     CalendarKind.joined => const Color(0xff236987),
     CalendarKind.memo => const Color(0xff965717),
+    CalendarKind.practice => const Color(0xff246582),
+    CalendarKind.plan => const Color(0xff814883),
   };
 
   IconData get icon => switch (this) {
     CalendarKind.hosted => Icons.sports_tennis,
     CalendarKind.joined => Icons.group_outlined,
     CalendarKind.memo => Icons.sticky_note_2_outlined,
+    CalendarKind.practice => Icons.edit_note,
+    CalendarKind.plan => Icons.flag_outlined,
   };
 }
 
@@ -29,6 +39,45 @@ class RallyCalendarPanel extends StatefulWidget {
 
 class _RallyCalendarPanelState extends State<RallyCalendarPanel> {
   late Future<void> _attendance = widget.calendar.loadAttendance();
+  late Future<Box<dynamic>> _myPageStore = openMyPageStore(
+    widget.calendar.practiceMemberId,
+  );
+
+  List<CalendarEntry> _myPageEntries(Box<dynamic> box) {
+    final entries = <CalendarEntry>[];
+    for (final kind in [CalendarKind.practice, CalendarKind.plan]) {
+      final key = kind == CalendarKind.practice ? 'practice' : 'plans';
+      final rows = box.get(key, defaultValue: const []) as List;
+      if (rows.isEmpty) continue;
+      for (final (index, row) in rows.whereType<Map>().indexed) {
+        final date = DateTime.tryParse('${row['date'] ?? ''}');
+        if (date == null) continue;
+        final title = '${row['title'] ?? ''}'.trim();
+        final drill = '${row['drill'] ?? ''}'.trim();
+        entries.add(
+          CalendarEntry(
+            id: '$key:${row['id'] ?? index}',
+            kind: kind,
+            day: date,
+            title: title.isNotEmpty
+                ? title
+                : drill.isNotEmpty
+                ? drill
+                : kind.label,
+            details: [
+              if (title.isNotEmpty && drill.isNotEmpty) drill,
+              if (row['minutes'] != null) '${row['minutes']}분',
+              if (kind == CalendarKind.plan && row['planType'] != null)
+                '${row['planType']}',
+              if (kind == CalendarKind.plan && row['done'] == true) '완료',
+            ].join(' · '),
+            note: '${row['memo'] ?? ''}',
+          ),
+        );
+      }
+    }
+    return entries;
+  }
 
   Future<void> _attendToday() async {
     try {
@@ -49,15 +98,42 @@ class _RallyCalendarPanelState extends State<RallyCalendarPanel> {
       builder: (context, _) => Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          HomeCalendar(
-            calendar: widget.calendar,
-            attendance: widget.calendar.attendance,
-            onAttend:
-                snapshot.connectionState == ConnectionState.done &&
-                    !snapshot.hasError &&
-                    !widget.calendar.savingAttendance
-                ? _attendToday
-                : null,
+          FutureBuilder<Box<dynamic>>(
+            future: _myPageStore,
+            builder: (context, practiceSnapshot) {
+              Widget calendar(List<CalendarEntry> practice) => HomeCalendar(
+                calendar: widget.calendar,
+                attendance: widget.calendar.attendance,
+                practice: practice,
+                onAttend:
+                    snapshot.connectionState == ConnectionState.done &&
+                        !snapshot.hasError &&
+                        !widget.calendar.savingAttendance
+                    ? _attendToday
+                    : null,
+              );
+              final box = practiceSnapshot.data;
+              if (box != null) {
+                return ValueListenableBuilder(
+                  valueListenable: box.listenable(keys: ['practice', 'plans']),
+                  builder: (context, box, _) => calendar(_myPageEntries(box)),
+                );
+              }
+              return Column(
+                children: [
+                  calendar(const []),
+                  if (practiceSnapshot.hasError)
+                    TextButton(
+                      onPressed: () => setState(
+                        () => _myPageStore = openMyPageStore(
+                          widget.calendar.practiceMemberId,
+                        ),
+                      ),
+                      child: const Text('마이페이지 기록을 읽지 못했어요. 다시 시도'),
+                    ),
+                ],
+              );
+            },
           ),
           if (snapshot.hasError)
             TextButton(
@@ -78,10 +154,12 @@ class HomeCalendar extends StatefulWidget {
     required this.calendar,
     required this.attendance,
     required this.onAttend,
+    this.practice = const [],
   });
 
   final RallyCalendar calendar;
   final Set<String> attendance;
+  final List<CalendarEntry> practice;
   final Future<void> Function()? onAttend;
 
   @override
@@ -237,6 +315,29 @@ class _HomeCalendarState extends State<HomeCalendar> {
                   },
                 ),
                 const SizedBox(height: 9),
+                Wrap(
+                  spacing: 12,
+                  runSpacing: 4,
+                  children: [
+                    for (final kind in [
+                      CalendarKind.practice,
+                      CalendarKind.plan,
+                    ])
+                      Text.rich(
+                        TextSpan(
+                          style: TextStyle(
+                            color: kind.color,
+                            fontWeight: FontWeight.w700,
+                          ),
+                          children: [
+                            const TextSpan(text: '● '),
+                            TextSpan(text: kind.label),
+                          ],
+                        ),
+                      ),
+                  ],
+                ),
+                const SizedBox(height: 9),
                 SizedBox(
                   width: double.infinity,
                   child: OutlinedButton.icon(
@@ -363,6 +464,14 @@ class _HomeCalendarState extends State<HomeCalendar> {
                 ),
               ],
             ),
+            if (widget.attendance.contains(calendarDayKey(_selected)))
+              const Align(
+                alignment: Alignment.centerLeft,
+                child: Chip(
+                  avatar: Icon(Icons.check_circle_outline, color: _forest),
+                  label: Text('출석 완료'),
+                ),
+              ),
             if (entries.isEmpty)
               const Padding(
                 padding: EdgeInsets.symmetric(vertical: 12),
@@ -379,22 +488,20 @@ class _HomeCalendarState extends State<HomeCalendar> {
                       borderRadius: BorderRadius.circular(12),
                     ),
                     leading: Icon(entry.kind.icon, color: entry.kind.color),
-                    title: Text(
-                      entry.title,
-                      maxLines: 2,
-                      overflow: TextOverflow.ellipsis,
-                    ),
+                    title: Text(entry.title),
                     subtitle: Text(
                       [
-                        entry.kind.label,
-                        entry.details,
-                        entry.note,
-                      ].where((part) => part.isNotEmpty).join(' · '),
-                      maxLines: 2,
-                      overflow: TextOverflow.ellipsis,
+                        [
+                          entry.kind.label,
+                          entry.details,
+                        ].where((part) => part.isNotEmpty).join(' · '),
+                        if (entry.note.isNotEmpty) entry.note,
+                      ].join('\n'),
                     ),
-                    trailing: const Icon(Icons.chevron_right),
-                    onTap: () => _edit(entry),
+                    trailing: entry.kind.isMyPageEntry
+                        ? null
+                        : const Icon(Icons.chevron_right),
+                    onTap: entry.kind.isMyPageEntry ? null : () => _edit(entry),
                   ),
                 ),
               ),
@@ -422,7 +529,10 @@ class _HomeCalendarState extends State<HomeCalendar> {
         builder: (context, _) {
           final today = DateUtils.dateOnly(DateTime.now());
           final days = <String, List<CalendarEntry>>{};
-          for (final entry in widget.calendar.entries) {
+          for (final entry in [
+            ...widget.calendar.entries,
+            ...widget.practice,
+          ]) {
             (days[calendarDayKey(entry.day)] ??= []).add(entry);
           }
           return Column(

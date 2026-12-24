@@ -9,7 +9,9 @@ import 'home_platform.dart'
 enum CalendarKind {
   hosted('등록 경기'),
   joined('참가 경기'),
-  memo('메모');
+  memo('메모'),
+  practice('개인 연습'),
+  plan('목표·참가 예정');
 
   const CalendarKind(this.label);
   final String label;
@@ -55,11 +57,13 @@ class CalendarEntry {
 
 class RallyCalendar extends ChangeNotifier {
   RallyCalendar({required bool guest, required String memberId})
-    : _key = guest ? 'rally.calendar.guest' : 'rally.calendar.member.$memberId',
+    : practiceMemberId = guest ? '' : memberId,
+      _key = guest ? 'rally.calendar.guest' : 'rally.calendar.member.$memberId',
       _attendanceKey = guest
           ? 'rally.guest.attendance'
           : 'rally.attendance.$memberId';
 
+  final String practiceMemberId;
   final String _key;
   final String _attendanceKey;
   final Set<String> _attendance = {};
