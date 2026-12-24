@@ -1840,13 +1840,20 @@ class _RecordCalendar extends StatelessWidget {
   final ValueChanged<DateTime> onDaySelected;
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context) => LayoutBuilder(
+    builder: (context, constraints) =>
+        _buildCard(context, compact: constraints.maxWidth < 400),
+  );
+
+  Widget _buildCard(BuildContext context, {required bool compact}) {
     final start = _weekStart(selectedDay);
     final end = DateUtils.addDaysToDate(start, 6);
     final title = switch (view) {
       _CalendarView.month => '${selectedDay.year}년 ${selectedDay.month}월',
       _CalendarView.week =>
-        start.year == end.year
+        compact
+            ? '${start.month}/${start.day} ~ ${end.month}/${end.day}'
+            : start.year == end.year
             ? '${_koreanDate(start)} ~ ${end.month}월 ${end.day}일'
             : '${_koreanDate(start)} ~ ${_koreanDate(end)}',
       _CalendarView.day => _koreanDate(selectedDay),
@@ -1867,7 +1874,7 @@ class _RecordCalendar extends StatelessWidget {
         ],
       ),
       child: Container(
-        padding: const EdgeInsets.all(12),
+        padding: EdgeInsets.all(compact ? 8 : 12),
         decoration: BoxDecoration(
           borderRadius: radius,
           border: Border.all(color: const Color(0xffe9dfc6)),
@@ -1878,6 +1885,7 @@ class _RecordCalendar extends StatelessWidget {
           ),
         ),
         child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             Wrap(
               alignment: WrapAlignment.center,
@@ -1885,7 +1893,12 @@ class _RecordCalendar extends StatelessWidget {
               children: [
                 for (final option in _CalendarView.values)
                   ChoiceChip(
-                    label: Text(option.label),
+                    label: Text(
+                      compact && option == _CalendarView.week
+                          ? '주간'
+                          : option.label,
+                      semanticsLabel: option.label,
+                    ),
                     selected: view == option,
                     selectedColor: _lime,
                     backgroundColor: _cream,
@@ -1917,29 +1930,29 @@ class _RecordCalendar extends StatelessWidget {
                 ),
               ],
             ),
-            AnimatedSwitcher(
+            TweenAnimationBuilder<double>(
+              key: ValueKey(view),
+              tween: Tween(begin: 0.0, end: 1.0),
               duration: MediaQuery.disableAnimationsOf(context)
                   ? Duration.zero
-                  : const Duration(milliseconds: 200),
-              transitionBuilder: (child, animation) => AnimatedBuilder(
-                animation: animation,
-                child: FadeTransition(opacity: animation, child: child),
-                builder: (context, child) => Transform(
-                  alignment: Alignment.topCenter,
-                  transform: Matrix4.identity()
-                    ..setEntry(3, 2, 0.001)
-                    ..rotateX(0.18 * (1 - animation.value)),
-                  child: child,
-                ),
+                  : const Duration(milliseconds: 180),
+              builder: (context, value, child) => Opacity(
+                opacity: value,
+                child: compact
+                    ? child
+                    : Transform(
+                        alignment: Alignment.topCenter,
+                        transform: Matrix4.identity()
+                          ..setEntry(3, 2, 0.001)
+                          ..rotateX(0.18 * (1 - value)),
+                        child: child,
+                      ),
               ),
-              child: KeyedSubtree(
-                key: ValueKey(view),
-                child: switch (view) {
-                  _CalendarView.month => _month(),
-                  _CalendarView.week => _week(start),
-                  _CalendarView.day => _day(),
-                },
-              ),
+              child: switch (view) {
+                _CalendarView.month => _month(),
+                _CalendarView.week => _week(start, compact: compact),
+                _CalendarView.day => _day(),
+              },
             ),
           ],
         ),
@@ -1977,13 +1990,14 @@ class _RecordCalendar extends StatelessWidget {
       ? const SizedBox(height: 44)
       : _cell(DateTime(first.year, first.month, day));
 
-  Widget _week(DateTime start) => Row(
+  Widget _week(DateTime start, {required bool compact}) => Row(
     children: [
       for (var index = 0; index < _weekdays.length; index++)
         Expanded(
           child: _cell(
             DateUtils.addDaysToDate(start, index),
             weekday: _weekdays[index],
+            compact: compact,
           ),
         ),
     ],
@@ -2010,7 +2024,7 @@ class _RecordCalendar extends StatelessWidget {
     ),
   );
 
-  Widget _cell(DateTime date, {String? weekday}) {
+  Widget _cell(DateTime date, {String? weekday, bool compact = false}) {
     final selected = DateUtils.isSameDay(date, selectedDay);
     final today = DateUtils.isSameDay(date, DateTime.now());
     final count = counts[_dateText(date)] ?? 0;
@@ -2019,7 +2033,7 @@ class _RecordCalendar extends StatelessWidget {
       label: '${_koreanDate(date)}, 기록 $count건${today ? ', 오늘' : ''}',
       selected: selected,
       child: Padding(
-        padding: const EdgeInsets.all(2),
+        padding: EdgeInsets.symmetric(horizontal: compact ? 1 : 2, vertical: 2),
         child: TextButton(
           style: TextButton.styleFrom(
             padding: const EdgeInsets.symmetric(vertical: 5),
@@ -2044,10 +2058,16 @@ class _RecordCalendar extends StatelessWidget {
               mainAxisSize: MainAxisSize.min,
               children: [
                 if (weekday != null)
-                  Text(weekday, style: const TextStyle(fontSize: 11)),
-                Text(
-                  '${date.day}',
-                  style: const TextStyle(fontWeight: FontWeight.w700),
+                  FittedBox(
+                    fit: BoxFit.scaleDown,
+                    child: Text(weekday, style: const TextStyle(fontSize: 11)),
+                  ),
+                FittedBox(
+                  fit: BoxFit.scaleDown,
+                  child: Text(
+                    '${date.day}',
+                    style: const TextStyle(fontWeight: FontWeight.w700),
+                  ),
                 ),
                 SizedBox(
                   height: 7,
