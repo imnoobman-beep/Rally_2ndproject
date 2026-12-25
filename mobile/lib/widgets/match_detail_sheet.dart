@@ -1,10 +1,10 @@
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
-import 'score_photo_input.dart';
-
 import '../services/match_api.dart';
+import '../services/match_score.dart';
 import '../services/rally_calendar.dart';
+import 'score_board.dart';
 
 class MatchDetailSheet extends StatefulWidget {
   final Color forestColor;
@@ -15,6 +15,11 @@ class MatchDetailSheet extends StatefulWidget {
   final bool isHost;
   final bool canAddToCalendar;
   final RallyCalendar? calendar;
+  final String userId;
+  final bool isParticipant;
+  final VoidCallback onScoreTap;
+  final VoidCallback onActivityTap;
+  final VoidCallback onSelfReviewTap;
   final VoidCallback onReviewTap;
   final VoidCallback onChanged;
 
@@ -28,6 +33,11 @@ class MatchDetailSheet extends StatefulWidget {
     required this.isHost,
     required this.canAddToCalendar,
     this.calendar,
+    required this.userId,
+    required this.isParticipant,
+    required this.onScoreTap,
+    required this.onActivityTap,
+    required this.onSelfReviewTap,
     required this.onReviewTap,
     required this.onChanged,
   });
@@ -37,8 +47,6 @@ class MatchDetailSheet extends StatefulWidget {
 }
 
 class _MatchDetailSheetState extends State<MatchDetailSheet> {
-  late final TextEditingController _myScoreCtrl;
-  late final TextEditingController _oppScoreCtrl;
   bool _calendarBusy = false;
   bool _deleting = false;
 
@@ -68,6 +76,7 @@ class _MatchDetailSheetState extends State<MatchDetailSheet> {
       context: context,
       builder: (context) => AlertDialog(
         title: const Text('등록한 경기를 삭제할까요?'),
+        content: const Text('점수와 함께 모든 참여자가 쓴 활동 기록과 리뷰도 삭제돼요.'),
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(context),
@@ -102,24 +111,6 @@ class _MatchDetailSheetState extends State<MatchDetailSheet> {
     }
   }
 
-  @override
-  void initState() {
-    super.initState();
-    _myScoreCtrl = TextEditingController(
-      text: (widget.match['myScore'] ?? 0).toString(),
-    );
-    _oppScoreCtrl = TextEditingController(
-      text: (widget.match['opponentScore'] ?? 0).toString(),
-    );
-  }
-
-  @override
-  void dispose() {
-    _myScoreCtrl.dispose();
-    _oppScoreCtrl.dispose();
-    super.dispose();
-  }
-
   void _copyKakaoMapUrl() {
     final name = Uri.encodeComponent(
       (widget.match['locationName'] ?? '').toString(),
@@ -133,6 +124,23 @@ class _MatchDetailSheetState extends State<MatchDetailSheet> {
     ScaffoldMessenger.of(context)
         .showSnackBar(SnackBar(content: Text('카카오맵 링크가 복사되었습니다!\n$url')));
   }
+
+  Widget _action(String label, IconData icon, VoidCallback onTap) => Padding(
+    padding: const EdgeInsets.only(bottom: 8),
+    child: OutlinedButton.icon(
+      style: OutlinedButton.styleFrom(
+        foregroundColor: widget.forestColor,
+        backgroundColor: Colors.white,
+        minimumSize: const Size(0, 46),
+      ),
+      onPressed: () {
+        Navigator.pop(context);
+        onTap();
+      },
+      icon: Icon(icon, size: 19),
+      label: Text(label, style: const TextStyle(fontWeight: FontWeight.w800)),
+    ),
+  );
 
   Widget _infoRow(IconData icon, String label, String value) {
     return Row(
@@ -157,19 +165,20 @@ class _MatchDetailSheetState extends State<MatchDetailSheet> {
   @override
   Widget build(BuildContext context) {
     final forest = widget.forestColor;
-    final int myScore = (widget.match['myScore'] as num?)?.toInt() ?? 0;
-    final int oppScore = (widget.match['opponentScore'] as num?)?.toInt() ?? 0;
+    final score = MatchScore.fromMatch(widget.match);
+    final labels = matchSideLabels(widget.match, widget.userId);
+    // 보는 사람이 이겼으면 양수, 졌으면 음수. 어느 팀인지 모르면 0.
+    final outcome =
+        score.winner * -matchViewerSide(widget.match, widget.userId);
     final int matchId = (widget.match['id'] as num).toInt();
 
     String resultBadge = '예정된 경기';
     if (widget.isCompleted) {
-      if (myScore > oppScore) {
-        resultBadge = '승리 · WIN';
-      } else if (myScore < oppScore) {
-        resultBadge = '패배 · LOSE';
-      } else {
-        resultBadge = '경기 완료';
-      }
+      resultBadge = switch (outcome) {
+        > 0 => '승리 · WIN',
+        < 0 => '패배 · LOSE',
+        _ => '경기 완료',
+      };
     }
 
     return SafeArea(
@@ -193,7 +202,7 @@ class _MatchDetailSheetState extends State<MatchDetailSheet> {
                     vertical: 4,
                   ),
                   decoration: BoxDecoration(
-                    color: widget.isCompleted && myScore > oppScore
+                    color: widget.isCompleted && outcome > 0
                         ? widget.limeColor
                         : forest,
                     borderRadius: BorderRadius.circular(20),
@@ -203,7 +212,7 @@ class _MatchDetailSheetState extends State<MatchDetailSheet> {
                     style: TextStyle(
                       fontSize: 12,
                       fontWeight: FontWeight.w800,
-                      color: widget.isCompleted && myScore > oppScore
+                      color: widget.isCompleted && outcome > 0
                           ? forest
                           : Colors.white,
                     ),
@@ -273,60 +282,44 @@ class _MatchDetailSheetState extends State<MatchDetailSheet> {
                 ),
               ),
               const SizedBox(height: 16),
-              if (widget.isCompleted) ...[
-                Card(
-                  color: widget.sandColor,
-                  elevation: 0,
-                  shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(14),
-                    side: BorderSide(color: forest.withValues(alpha: 0.25)),
-                  ),
-                  child: Padding(
-                    padding: const EdgeInsets.symmetric(
-                      vertical: 16,
-                      horizontal: 14,
-                    ),
-                    child: Row(
-                      mainAxisAlignment: MainAxisAlignment.center,
-                      children: [
-                        Text(
-                          '최종 스코어   나 ',
-                          style: TextStyle(
-                            fontSize: 16,
-                            fontWeight: FontWeight.w700,
-                            color: forest,
-                          ),
-                        ),
-                        Container(
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: 12,
-                            vertical: 4,
-                          ),
-                          decoration: BoxDecoration(
-                            color: widget.limeColor,
-                            borderRadius: BorderRadius.circular(10),
-                          ),
-                          child: Text(
-                            '$myScore  :  $oppScore',
-                            style: TextStyle(
-                              fontSize: 20,
-                              fontWeight: FontWeight.w900,
-                              color: forest,
-                            ),
-                          ),
-                        ),
-                        Text(
-                          '  상대',
-                          style: TextStyle(
-                            fontSize: 16,
-                            fontWeight: FontWeight.w700,
-                            color: forest,
-                          ),
-                        ),
-                      ],
+              if (widget.isCompleted || !score.isEmpty) ...[
+                ScoreBoard(score: score, labels: labels),
+                if (score.sets.isNotEmpty)
+                  Padding(
+                    padding: const EdgeInsets.only(top: 8),
+                    child: Text(
+                      [
+                        for (final (i, set) in score.sets.indexed)
+                          '${i + 1}세트 ${set.$1}:${set.$2}',
+                      ].join('  /  '),
+                      textAlign: TextAlign.center,
                     ),
                   ),
+                const SizedBox(height: 10),
+              ],
+              if (widget.isParticipant)
+                _action(
+                  widget.isCompleted ? '점수 수정하기' : '점수판 열기',
+                  Icons.scoreboard_outlined,
+                  widget.onScoreTap,
                 ),
+              if (widget.isCompleted) ...[
+                if (widget.isParticipant) ...[
+                  _action(
+                    widget.match['activityWritten'] == true
+                        ? '활동 기록 보기·수정'
+                        : '활동 쓰기',
+                    Icons.edit_note,
+                    widget.onActivityTap,
+                  ),
+                  _action(
+                    widget.match['selfReviewed'] == true
+                        ? '내 자기 리뷰 수정'
+                        : '자기 리뷰 쓰기',
+                    Icons.rate_review_outlined,
+                    widget.onSelfReviewTap,
+                  ),
+                ],
                 if (widget.match['canReview'] == true) ...[
                   const SizedBox(height: 10),
                   FilledButton.icon(
@@ -346,81 +339,6 @@ class _MatchDetailSheetState extends State<MatchDetailSheet> {
                     ),
                   ),
                 ],
-              ],
-              if (widget.match['status'] != 'COMPLETED') ...[
-                Text(
-                  '경기 결과(스코어) 기록하기',
-                  style: TextStyle(fontWeight: FontWeight.w800, color: forest),
-                ),
-                ScorePhotoInput(
-                  maxPairs: 1,
-                  onRead: (pairs) {
-                    final (my, opponent) = pairs.single;
-                    _myScoreCtrl.text = '$my';
-                    _oppScoreCtrl.text = '$opponent';
-                  },
-                ),
-                const SizedBox(height: 8),
-                Row(
-                  children: [
-                    Expanded(
-                      child: TextField(
-                        controller: _myScoreCtrl,
-                        keyboardType: TextInputType.number,
-                        decoration: const InputDecoration(
-                          labelText: '내 점수',
-                          filled: true,
-                          fillColor: Colors.white,
-                          border: OutlineInputBorder(),
-                        ),
-                      ),
-                    ),
-                    Padding(
-                      padding: const EdgeInsets.symmetric(horizontal: 10),
-                      child: Text(
-                        ':',
-                        style: TextStyle(
-                          fontSize: 20,
-                          fontWeight: FontWeight.w800,
-                          color: forest,
-                        ),
-                      ),
-                    ),
-                    Expanded(
-                      child: TextField(
-                        controller: _oppScoreCtrl,
-                        keyboardType: TextInputType.number,
-                        decoration: const InputDecoration(
-                          labelText: '상대 점수',
-                          filled: true,
-                          fillColor: Colors.white,
-                          border: OutlineInputBorder(),
-                        ),
-                      ),
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 12),
-                FilledButton(
-                  style: FilledButton.styleFrom(
-                    backgroundColor: widget.limeColor,
-                    foregroundColor: forest,
-                    padding: const EdgeInsets.symmetric(vertical: 14),
-                  ),
-                  onPressed: () async {
-                    final my = int.tryParse(_myScoreCtrl.text) ?? 0;
-                    final opp = int.tryParse(_oppScoreCtrl.text) ?? 0;
-                    final ok = await MatchApi.finishMatch(matchId, my, opp);
-                    if (ok && context.mounted) {
-                      Navigator.pop(context);
-                      widget.onChanged();
-                    }
-                  },
-                  child: const Text(
-                    '스코어 저장하고 완료 처리',
-                    style: TextStyle(fontWeight: FontWeight.w800),
-                  ),
-                ),
               ],
               if (widget.canAddToCalendar && widget.calendar != null)
                 OutlinedButton.icon(

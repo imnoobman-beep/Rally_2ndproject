@@ -23,6 +23,7 @@ class MyClubCard extends StatelessWidget {
     final colors = Theme.of(context).colorScheme;
     final next = club.nextEventAt;
     final role = switch (club.membership) {
+      _ when club.closed => '운영 종료',
       ClubMembership.owner => '운영자',
       ClubMembership.member => '회원',
       _ => club.membership.label,

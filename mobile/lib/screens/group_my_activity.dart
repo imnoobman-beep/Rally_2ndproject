@@ -217,7 +217,7 @@ class _GroupMyActivityState extends State<GroupMyActivity> {
   Widget _clubTile(Club club) => ListTile(
     contentPadding: EdgeInsets.zero,
     title: Text(club.name),
-    subtitle: Text(club.membership.label),
+    subtitle: Text('${club.membership.label}${club.closed ? ' · 운영 종료' : ''}'),
     trailing: const Icon(Icons.chevron_right),
     onTap: () =>
         _open(ClubDetailScreen(id: club.id, recruitmentApi: widget.api)),

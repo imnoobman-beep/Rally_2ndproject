@@ -2,6 +2,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../services/club_api.dart';
 import '../services/rally_calendar.dart';
+import '../services/group_personal_api.dart';
 import '../services/recruitment_api.dart';
 import 'club_directory.dart';
 import 'club_proximity_screen.dart';
@@ -33,6 +34,24 @@ class GroupTab extends StatefulWidget {
 class _GroupTabState extends State<GroupTab> {
   int _tab = 0;
   int _refresh = 0;
+  int _unread = 0;
+
+  @override
+  void initState() {
+    super.initState();
+    _countUnread();
+  }
+
+  Future<void> _countUnread() async {
+    if (widget.api.guest) return;
+    try {
+      final count = await GroupPersonalApi(widget.api.transport).unread();
+      if (mounted) setState(() => _unread = count);
+    } catch (_) {
+      // 개수를 못 읽어도 모임 탭은 그대로 쓸 수 있으므로 표시만 유지합니다.
+    }
+  }
+
   final Set<int> _visited = {0};
 
   void _select(int index) {
@@ -42,6 +61,7 @@ class _GroupTabState extends State<GroupTab> {
       _tab = index;
       _visited.add(index);
     });
+    _countUnread();
     final scroll = Scrollable.maybeOf(context)?.position;
     if (scroll != null && scroll.hasPixels) scroll.jumpTo(0);
   }
@@ -49,7 +69,9 @@ class _GroupTabState extends State<GroupTab> {
   Future<void> _open(Widget page) async {
     await Navigator.of(context)
         .push<void>(MaterialPageRoute(builder: (_) => page));
-    if (mounted) setState(() => _refresh++);
+    if (!mounted) return;
+    setState(() => _refresh++);
+    _countUnread();
   }
 
   @override
@@ -106,7 +128,14 @@ class _GroupTabState extends State<GroupTab> {
           ),
           TextButton.icon(
             onPressed: () => _open(GroupInboxScreen(api: widget.api)),
-            icon: const Icon(Icons.notifications_none),
+            icon: Badge(
+              isLabelVisible: _unread > 0,
+              label: Text(
+                _unread > 99 ? '99+' : '$_unread',
+                semanticsLabel: '안 읽은 알림 $_unread개',
+              ),
+              child: const Icon(Icons.notifications_none),
+            ),
             label: const Text('알림'),
           ),
         ],
@@ -313,14 +342,14 @@ class _RecruitmentListState extends State<_RecruitmentList> {
         onChanged: (value) => setState(() => _nearby = value),
       ),
       ExpansionTile(
+        // 없으면 바깥 목록이 저장한 스크롤 위치를 펼침 상태로 잘못 읽습니다.
+        key: const PageStorageKey('recruitment-filters'),
         tilePadding: EdgeInsets.zero,
         title: const Text('일정 및 참가비 필터'),
         children: [
           if (_date case final date?)
             InputChip(
-              label: Text(
-                MaterialLocalizations.of(context).formatCompactDate(date),
-              ),
+              label: Text(groupDay(date)),
               onDeleted: () => setState(() => _date = null),
             )
           else
@@ -361,13 +390,18 @@ class _RecruitmentListState extends State<_RecruitmentList> {
                         .contains(_query),
               )
               .toList();
-          if (nearby != null) {
-            filtered.sort(
-              (a, b) => a.venueInfo!
-                  .distanceKm(nearby.origin)
-                  .compareTo(b.venueInfo!.distanceKm(nearby.origin)),
-            );
-          }
+          // 신청할 수 있는 글을 먼저 보여주고, 그 안에서 거리나 날짜순으로 둡니다.
+          int closed(Recruitment post) =>
+              post.state == RecruitmentState.open ? 0 : 1;
+          filtered.sort((a, b) {
+            final byState = closed(a).compareTo(closed(b));
+            if (byState != 0) return byState;
+            return nearby == null
+                ? a.startsAt.compareTo(b.startsAt)
+                : a.venueInfo!
+                      .distanceKm(nearby.origin)
+                      .compareTo(b.venueInfo!.distanceKm(nearby.origin));
+          });
           if (filtered.isEmpty) {
             return Column(
               children: [

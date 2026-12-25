@@ -19,6 +19,11 @@ final class GroupInput {
         return cleaned;
     }
 
+    static String applicationMessage(String value) {
+        String message = text(value, "신청 메시지", 200, false);
+        return message.isEmpty() ? null : message;
+    }
+
     static VenueInfo venue(VenueInfo info, String name) {
         if (info == null) return null;
         info.name = text(info.name, "장소명", 120, true);

@@ -50,6 +50,7 @@ public class ClubProximityService {
     public Lease start(long clubId, String actor) {
         return transactions.execute(tx -> {
             lockMember(clubId, actor);
+            if (clubs.closed(clubId)) throw conflict("운영이 종료된 동호회입니다.");
             long now = clock.millis();
             dao.stopActive(clubId, actor, now);
             String token;

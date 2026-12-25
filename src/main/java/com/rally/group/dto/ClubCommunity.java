@@ -19,6 +19,9 @@ public final class ClubCommunity {
     }
 
     public final boolean signedIn;
+    public boolean closed;
+    /** The viewer helps the owner run the club. */
+    public boolean staff;
     public final Membership membership;
     public final List<MemberRequest> requests;
     public final List<String> members;
@@ -27,6 +30,8 @@ public final class ClubCommunity {
         public final String name;
         public final boolean owner;
         public final Long id;
+        public boolean staff;
+        public String level;
         public MemberProfile(String name, boolean owner) {
             this(name, owner, null);
         }
@@ -51,9 +56,11 @@ public final class ClubCommunity {
 
     public static class MemberRequest {
         public final long id;
-        public final String name;
+        public final String name, message;
+        public String level;
 
-        public MemberRequest(long id, String name) {
+        public MemberRequest(long id, String name, String message) {
+            this.message = message;
             this.id = id;
             this.name = name;
         }
@@ -61,9 +68,11 @@ public final class ClubCommunity {
 
     public static class Notice {
         public final long id;
-        public final String title, body;
+        public final String title, body, createdAt, editedAt;
 
-        public Notice(long id, String title, String body) {
+        public Notice(long id, String title, String body, String createdAt, String editedAt) {
+            this.createdAt = createdAt;
+            this.editedAt = editedAt;
             this.id = id;
             this.title = title;
             this.body = body;
@@ -82,6 +91,8 @@ public final class ClubCommunity {
         public final String title, startsAt, deadline, venue;
         public VenueInfo venueInfo;
         public String endsAt;
+        /** Everyone waiting for a place, and the viewer's turn starting at 1 (0 when not waiting). */
+        public int waitlist, waitingPosition;
         public final EventType type;
         public final Integer capacity;
         public final int attendees, fee;

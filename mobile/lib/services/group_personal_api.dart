@@ -76,6 +76,12 @@ class GroupPersonalApi {
     query: {if (before != null) 'before': '$before'},
   );
 
+  Future<int> unread() => transport.request('GET', [
+    'mine',
+    'alerts',
+    'unread',
+  ], (value) => GroupClient.object(value)['count'] as int);
+
   Future<void> read([int? id]) => transport.request('PUT', [
     'mine',
     'alerts',

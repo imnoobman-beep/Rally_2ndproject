@@ -12,11 +12,13 @@ class ScorePhotoInput extends StatefulWidget {
     required this.maxPairs,
     required this.onRead,
     this.enabled = true,
+    this.sideLabels = ('내 점수', '상대 점수'),
   });
 
   final int maxPairs;
   final ValueChanged<List<(int, int)>> onRead;
   final bool enabled;
+  final (String, String) sideLabels;
 
   @override
   State<ScorePhotoInput> createState() => _ScorePhotoInputState();
@@ -81,7 +83,7 @@ class _ScorePhotoInputState extends State<ScorePhotoInput> {
           title: const Text('인식한 점수 확인'),
           content: Text(
             '${scores.map((pair) => '${pair.$1} : ${pair.$2}').join('\n')}'
-            '\n\n왼쪽은 내 점수, 오른쪽은 상대 점수로 입력됩니다.',
+            '\n\n왼쪽은 ${widget.sideLabels.$1}, 오른쪽은 ${widget.sideLabels.$2} 순서입니다.',
           ),
           actions: [
             TextButton(

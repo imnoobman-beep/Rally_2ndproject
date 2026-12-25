@@ -5,7 +5,7 @@ import 'package:material_ui/material_ui.dart';
 import '../widgets/shuttle_icon.dart';
 
 const _forest = Color(0xff123e2c);
-const _lime = Color(0xffd5f347);
+const _sand = Color(0xfff1ead7);
 
 class ShuttleDraw extends StatefulWidget {
   const ShuttleDraw({super.key});
@@ -145,29 +145,31 @@ class _ShuttleDrawState extends State<ShuttleDraw>
                 ),
               Center(
                 child: SizedBox.square(
-                  dimension: 292,
+                  dimension: 300,
                   child: Stack(
                     alignment: Alignment.center,
                     children: [
                       Positioned.fill(
-                        child: CustomPaint(painter: _CourtWheel(_count)),
+                        child: ShuttleWheel(count: _count, winner: _server),
                       ),
                       for (int i = 0; i < _count; i++)
-                        Align(
-                          alignment: Alignment(
-                            .96 * sin(2 * pi * i / _count),
-                            -.85 * cos(2 * pi * i / _count),
+                        Transform.translate(
+                          offset: Offset.fromDirection(
+                            2 * pi * i / _count - pi / 2,
+                            108,
                           ),
                           child: SizedBox(
-                            width: 64,
+                            width: 56,
                             child: Text(
                               _name(i),
                               maxLines: 1,
                               overflow: TextOverflow.ellipsis,
                               textAlign: TextAlign.center,
-                              style: const TextStyle(
-                                color: Colors.white,
-                                fontWeight: FontWeight.w700,
+                              style: TextStyle(
+                                color: i == _server
+                                    ? const Color(0xffeaff7a)
+                                    : Colors.white,
+                                fontWeight: FontWeight.w800,
                               ),
                             ),
                           ),
@@ -183,7 +185,7 @@ class _ShuttleDrawState extends State<ShuttleDraw>
                             child: child,
                           );
                         },
-                        child: const ShuttleIcon(size: 172),
+                        child: const ShuttleIcon(size: 162),
                       ),
                     ],
                   ),
@@ -191,13 +193,25 @@ class _ShuttleDrawState extends State<ShuttleDraw>
               ),
               const SizedBox(height: 14),
               if (_teams.isNotEmpty)
-                Row(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    _team('A팀', _teams.take(_count ~/ 2)),
-                    const Text('VS'),
-                    _team('B팀', _teams.skip(_count ~/ 2)),
-                  ],
+                Container(
+                  padding: const EdgeInsets.all(14),
+                  decoration: BoxDecoration(
+                    color: _sand,
+                    borderRadius: BorderRadius.circular(14),
+                  ),
+                  child: Row(
+                    children: [
+                      _team('A팀', _teams.take(_count ~/ 2)),
+                      const Text(
+                        'VS',
+                        style: TextStyle(
+                          color: _forest,
+                          fontWeight: FontWeight.w900,
+                        ),
+                      ),
+                      _team('B팀', _teams.skip(_count ~/ 2)),
+                    ],
+                  ),
                 ),
               Padding(
                 padding: const EdgeInsets.symmetric(vertical: 14),
@@ -218,6 +232,10 @@ class _ShuttleDrawState extends State<ShuttleDraw>
                 ),
               ),
               FilledButton(
+                style: FilledButton.styleFrom(
+                  backgroundColor: _forest,
+                  minimumSize: const Size(0, 52),
+                ),
                 onPressed: _busy ? null : () => _draw(),
                 child: Text(_teams.isEmpty ? '팀과 첫 서브 뽑기' : '다시 돌리기'),
               ),
@@ -232,34 +250,4 @@ class _ShuttleDrawState extends State<ShuttleDraw>
       ),
     ),
   );
-}
-
-class _CourtWheel extends CustomPainter {
-  final int count;
-  const _CourtWheel(this.count);
-
-  @override
-  void paint(Canvas canvas, Size size) {
-    final rect = (Offset.zero & size).deflate(3);
-    final step = 2 * pi / count;
-    for (int i = 0; i < count; i++) {
-      canvas.drawArc(
-        rect,
-        -pi / 2 - step / 2 + step * i,
-        step,
-        true,
-        Paint()..color = i.isEven ? _forest : const Color(0xff25634e),
-      );
-    }
-    canvas.drawOval(
-      rect,
-      Paint()
-        ..style = PaintingStyle.stroke
-        ..strokeWidth = 4
-        ..color = _lime,
-    );
-  }
-
-  @override
-  bool shouldRepaint(_CourtWheel oldDelegate) => oldDelegate.count != count;
 }

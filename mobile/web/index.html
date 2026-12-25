@@ -207,6 +207,12 @@
               callback(auth.access_token, '', 'KAKAO_TOKEN');
             },
             fail: function(err) {
+              // SDK는 로그인 창을 닫아도 10분간 기다린 뒤 timeout을 보냅니다.
+              // 사용자가 이미 그만둔 요청이므로 알림창 없이 기록만 남깁니다.
+              if (err && err.error === 'timeout') {
+                console.info('카카오 로그인 대기 시간이 끝났습니다.');
+                return;
+              }
               alert('카카오 로그인 오류: ' + JSON.stringify(err));
             }
           });

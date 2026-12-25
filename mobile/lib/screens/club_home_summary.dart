@@ -16,7 +16,9 @@ class ClubHomeSummary extends StatefulWidget {
     required this.clubId,
     required this.onOpenBoard,
     required this.onOpenFinance,
+    this.readOnly = false,
   });
+  final bool readOnly;
   final GroupClient transport;
   final int clubId;
   final VoidCallback onOpenBoard, onOpenFinance;
@@ -45,7 +47,8 @@ class _ClubHomeSummaryState extends State<ClubHomeSummary> {
     await Navigator.of(context).push<void>(
       glassPopupRoute(
         context,
-        builder: (_) => ClubBoardPostScreen(api: _board, id: id),
+        builder: (_) =>
+            ClubBoardPostScreen(api: _board, id: id, readOnly: widget.readOnly),
       ),
     );
     if (mounted) _reloadPosts();

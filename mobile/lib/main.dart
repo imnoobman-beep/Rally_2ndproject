@@ -91,6 +91,8 @@ class _RallyScreenState extends State<RallyScreen>
 
   // [좌우 슬라이드] 버튼과 손가락 스와이프가 동일한 PageView를 이동시킵니다.
   final PageController _pageController = PageController();
+  // 탭 내용이 바깥 목록의 스크롤 위치를 자기 값으로 읽지 않도록 저장소를 나눕니다.
+  final PageStorageBucket _contentStorage = PageStorageBucket();
   bool _swiping = false;
   int _swipeOrigin = 0;
   double _swipePage = 0;
@@ -445,7 +447,8 @@ class _RallyScreenState extends State<RallyScreen>
                       _pageHeading(pageIndex),
                     if (pageIndex != 0 && pageIndex != 3)
                       const SizedBox(height: 14),
-                    ...content(pageIndex),
+                    for (final child in content(pageIndex))
+                      PageStorage(bucket: _contentStorage, child: child),
                   ],
                 ),
               ),

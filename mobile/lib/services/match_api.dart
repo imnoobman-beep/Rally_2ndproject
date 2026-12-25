@@ -2,6 +2,9 @@ import 'dart:async' as async;
 import 'dart:convert';
 
 import 'api_endpoint.dart';
+import 'match_score.dart';
+import 'session_client.dart'
+    if (dart.library.js_interop) 'session_client_web.dart';
 
 import 'package:http/http.dart' as http;
 import 'package:flutter/foundation.dart' show debugPrint;
@@ -9,9 +12,10 @@ import 'package:flutter/foundation.dart' show debugPrint;
 class MatchApi {
   static String get baseUrl => '$rallyApi/matches';
 
-  static async.Future<List<dynamic>> fetchMatches({
+  /// 읽지 못하면 null.
+  static async.Future<List<dynamic>?> fetchMatches({
     String memberId = 'test',
-  }) async => await _readMatches(memberId) ?? [];
+  }) => _readMatches(memberId);
 
   static async.Future<List<dynamic>?> _readMatches(String memberId) async {
     try {
@@ -85,27 +89,96 @@ class MatchApi {
         : null;
   }
 
-  static async.Future<bool> finishMatch(
+  /// 저장에 성공하면 새 version이, 실패하면 이유가 담깁니다.
+  static async.Future<({int? version, bool conflict, String message})>
+  saveScore(
     int id,
-    int myScore,
-    int opponentScore,
+    MatchScore score, {
+    required int version,
+    required bool finish,
+  }) async {
+    final (status, data) = await _put('$id/result', <String, dynamic>{
+      'myScore': score.left,
+      'opponentScore': score.right,
+      'setScores': score.setText,
+      'version': version,
+      'finish': finish,
+    });
+    final next = data is Map ? (data['version'] as num?)?.toInt() : null;
+    return (
+      version: status == 200 ? next : null,
+      conflict: status == 409,
+      message: _saveError(status),
+    );
+  }
+
+  /// 로그인 쿠키를 함께 보내 서버가 참여자인지 확인하게 합니다. 연결 실패는 상태 0입니다.
+  static async.Future<(int, dynamic)> _put(
+    String path,
+    Map<String, dynamic> body,
   ) async {
     try {
-      final res = await http.put(
-        Uri.parse('$baseUrl/$id/result'),
-        headers: <String, String>{
-          'Content-Type': 'application/json; charset=UTF-8',
-        },
-        body: jsonEncode(<String, int>{
-          'myScore': myScore,
-          'opponentScore': opponentScore,
-        }),
+      final res = await sessionClient
+          .put(
+            Uri.parse('$baseUrl/$path'),
+            headers: {'Content-Type': 'application/json; charset=UTF-8'},
+            body: jsonEncode(body),
+          )
+          .timeout(const Duration(seconds: 15));
+      return (
+        res.statusCode,
+        res.statusCode == 200 ? jsonDecode(utf8.decode(res.bodyBytes)) : null,
       );
-      return res.statusCode == 200;
     } catch (e) {
-      debugPrint('스코어 저장 실패: $e');
-      return false;
+      debugPrint('경기 기록 저장 실패: $e');
+      return (0, null);
     }
+  }
+
+  static String _saveError(int status) => switch (status) {
+    401 => '로그인이 끊겼어요. 다시 로그인해 주세요.',
+    403 => '이 경기에 참여한 사람만 저장할 수 있어요.',
+    404 => '경기를 찾을 수 없어요. 삭제되었을 수 있어요.',
+    409 => '경기가 끝난 뒤에 쓸 수 있어요.',
+    _ => '저장하지 못했어요. 인터넷 연결을 확인하고 다시 시도해 주세요.',
+  };
+
+  static async.Future<List<dynamic>?> _readPrivate(String path) async {
+    try {
+      final res = await sessionClient
+          .get(Uri.parse('$baseUrl/$path'))
+          .timeout(const Duration(seconds: 15));
+      if (res.statusCode != 200) return null;
+      final data = jsonDecode(utf8.decode(res.bodyBytes));
+      return data is List ? data : null;
+    } catch (e) {
+      debugPrint('경기 기록 조회 실패: $e');
+      return null;
+    }
+  }
+
+  /// 읽지 못하면 null.
+  static async.Future<List<dynamic>?> fetchActivities(int id) =>
+      _readPrivate('$id/activities');
+  static async.Future<List<dynamic>?> fetchSelfReviews() =>
+      _readPrivate('self-reviews');
+
+  /// 성공하면 null, 실패하면 보여 줄 안내 문구.
+  static async.Future<String?> saveActivity(int id, String content) async {
+    final (status, _) = await _put('$id/activities', {'content': content});
+    return status == 200 ? null : _saveError(status);
+  }
+
+  static async.Future<String?> saveSelfReview(
+    int id,
+    int rating,
+    String content,
+  ) async {
+    final (status, _) = await _put('$id/self-review', {
+      'rating': rating,
+      'content': content,
+    });
+    return status == 200 ? null : _saveError(status);
   }
 
   static async.Future<bool> deleteMatch(int id) async {
@@ -200,7 +273,7 @@ class MatchApi {
     required String content,
   }) async {
     try {
-      final res = await http.post(
+      final res = await sessionClient.post(
         Uri.parse('$baseUrl/$matchId/reviews'),
         headers: <String, String>{
           'Content-Type': 'application/json; charset=UTF-8',
@@ -214,6 +287,9 @@ class MatchApi {
       if (res.statusCode == 200) {
         final data = jsonDecode(utf8.decode(res.bodyBytes));
         if (data is Map<String, dynamic>) return data;
+      }
+      if (res.statusCode == 401) {
+        return {'ok': false, 'message': _saveError(401)};
       }
     } catch (e) {
       debugPrint('리뷰 등록 실패: $e');

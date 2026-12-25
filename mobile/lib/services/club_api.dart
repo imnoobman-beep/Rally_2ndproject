@@ -28,6 +28,7 @@ class Club {
     this.membership = ClubMembership.none,
     this.nextEventAt,
     this.venueInfo,
+    this.closed = false,
   });
 
   factory Club.fromJson(Object? data) {
@@ -53,6 +54,7 @@ class Club {
         joinTerms: fields['joinTerms'] as String? ?? '',
         memberCount: fields['memberCount'] as int? ?? 1,
         recruiting: fields['recruiting'] == true,
+        closed: fields['closed'] == true,
         membership: ClubMembership.parse(
           fields['membership'] as String? ?? 'NONE',
         ),
@@ -73,7 +75,7 @@ class Club {
       activityPeriod,
       joinTerms;
   final int? monthlyFee;
-  final bool recruiting;
+  final bool recruiting, closed;
   final ClubMembership membership;
   final DateTime? nextEventAt;
   final GroupVenue? venueInfo;

@@ -31,6 +31,24 @@ public class GroupAlertDao {
         }
     }
 
+    /** Keeps one alert per conversation, moved to the top, so a busy chat does not flood the inbox. */
+    public void sendTalk(String actor, String title, Long clubId, long recruitmentId) {
+        String key = "TALK:" + recruitmentId;
+        jdbc.update("DELETE FROM group_inbox WHERE actor = ? AND reminder_key = ?", actor, key);
+        jdbc.update("INSERT INTO group_inbox (actor, kind, title, club_id, recruitment_id, reminder_key, created_at) "
+                + "VALUES (?, 'RECRUITMENT', ?, ?, ?, ?, UTC_TIMESTAMP(3))", actor, title, clubId, recruitmentId, key);
+    }
+
+    public void readTalk(String actor, long recruitmentId) {
+        jdbc.update("UPDATE group_inbox SET read_at = UTC_TIMESTAMP(3) WHERE actor = ? AND reminder_key = ? AND read_at IS NULL",
+                actor, "TALK:" + recruitmentId);
+    }
+
+    public int unread(String actor) {
+        return jdbc.queryForObject("SELECT COUNT(*) FROM group_inbox WHERE actor = ? AND kind <> 'COMPETITION' AND read_at IS NULL",
+                Integer.class, actor);
+    }
+
     public void addReminders(String actor) {
         jdbc.update(REMINDER
                 + "SELECT p.actor, 'EVENT', CONCAT('하루 이내 모임 · ', e.title), e.club_id, "

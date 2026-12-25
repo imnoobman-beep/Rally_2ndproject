@@ -9,6 +9,7 @@ public final class ClubDto {
     public final Integer monthlyFee;
     public final boolean recruiting;
     public VenueInfo venueInfo;
+    public boolean closed;
     public final ClubCommunity.Membership membership;
 
     public ClubDto(long id, String name, String region, String venue, String schedule, String description,
