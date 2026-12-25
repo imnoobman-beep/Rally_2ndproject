@@ -16,7 +16,7 @@ import org.springframework.stereotype.Repository;
 
 @Repository
 public class ClubDao {
-    private static final String SELECT = "SELECT c.id, c.name, c.region, c.venue, c.venue_info, c.schedule_label, c.description, "
+    private static final String SELECT = "SELECT c.id, c.name, c.region, c.venue, c.venue_info, c.schedule_label, c.description, c.closed_at IS NOT NULL AS closed, "
             + "p.weekday_mask, p.activity_period, p.monthly_fee, p.join_terms, "
             + "CASE WHEN c.owner = ? THEN 'OWNER' ELSE COALESCE(m.status, 'NONE') END AS membership, "
             + "1 + (SELECT COUNT(*) FROM group_club_member WHERE club_id = c.id AND status = 'MEMBER') AS member_count, "
@@ -39,6 +39,7 @@ public class ClubDao {
                 Objects.toString(row.getString("join_terms"), ""), row.getInt("member_count"), row.getBoolean("recruiting"),
                 membership, next == null || !member ? null : next.toInstant(ZoneOffset.UTC).toString());
         club.venueInfo = VenueInfoStorage.read(row.getString("venue_info"));
+        club.closed = row.getBoolean("closed");
         return club;
     };
 
@@ -53,7 +54,7 @@ public class ClubDao {
         String order = "members".equals(sort) ? "member_count DESC, id DESC"
                 : "newest".equals(sort) ? "id DESC" : "name, id";
         return jdbc.query("SELECT * FROM (" + SELECT + ") clubs "
-                        + "WHERE (LOCATE(?, name) > 0 OR LOCATE(?, venue) > 0 OR LOCATE(?, COALESCE(JSON_UNQUOTE(JSON_EXTRACT(venue_info, '$.address')), '')) > 0 OR ? = '') "
+                        + "WHERE closed = FALSE AND (LOCATE(?, name) > 0 OR LOCATE(?, venue) > 0 OR LOCATE(?, COALESCE(JSON_UNQUOTE(JSON_EXTRACT(venue_info, '$.address')), '')) > 0 OR ? = '') "
                         + "AND (? = '' OR LOCATE(?, region) > 0) "
                         + "AND (? = 0 OR (weekday_mask & ?) <> 0) AND (? = '' OR activity_period = ?) "
                         + "AND (? IS NULL OR monthly_fee <= ?) AND (? = FALSE OR recruiting) ORDER BY " + order,
@@ -66,7 +67,7 @@ public class ClubDao {
     }
 
     public List<ClubDto> saved(String actor) {
-        return jdbc.query(SELECT + " JOIN group_saved_club s ON s.club_id = c.id AND s.actor = ? ORDER BY c.name, c.id",
+        return jdbc.query(SELECT + " JOIN group_saved_club s ON s.club_id = c.id AND s.actor = ? WHERE c.closed_at IS NULL ORDER BY c.name, c.id",
                 MAP, actor, actor, actor);
     }
 
@@ -75,9 +76,22 @@ public class ClubDao {
                 .stream().findFirst();
     }
 
+    public boolean closed(long id) {
+        return Boolean.TRUE.equals(jdbc.queryForObject(
+                "SELECT EXISTS (SELECT 1 FROM group_club WHERE id = ? AND closed_at IS NOT NULL)", Boolean.class, id));
+    }
+
+    public void close(long id) {
+        jdbc.update("UPDATE group_club SET closed_at = UTC_TIMESTAMP(3) WHERE id = ?", id);
+    }
+
+    public void changeOwner(long id, String actor) {
+        jdbc.update("UPDATE group_club SET owner = ? WHERE id = ?", actor, id);
+    }
+
     public List<ClubDto> mine(String actor, boolean applications) {
         String states = applications ? "('PENDING', 'MEMBER', 'REJECTED', 'CANCELLED')" : "('OWNER', 'MEMBER')";
-        return jdbc.query("SELECT * FROM (" + SELECT + ") clubs WHERE membership IN " + states + " ORDER BY name, id",
+        return jdbc.query("SELECT * FROM (" + SELECT + ") clubs WHERE membership IN " + states + " ORDER BY closed, name, id",
                 MAP, actor, actor);
     }
 

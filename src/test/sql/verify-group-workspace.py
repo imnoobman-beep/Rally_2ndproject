@@ -86,10 +86,13 @@ try:
     # Simulate a previous installation only in the verified test directory.
     sql("USE rally; ALTER TABLE group_club_event DROP COLUMN ends_at_utc;"
         "ALTER TABLE group_club_post DROP COLUMN image_data;"
+        "ALTER TABLE group_club DROP COLUMN closed_at;"
+        "ALTER TABLE group_club_notice DROP COLUMN created_at, DROP COLUMN edited_at;"
         "INSERT INTO group_club(name,region,venue,schedule_label,owner)"
         " VALUES('legacy','test','court','weekly','user:legacy');"
         "INSERT INTO group_club_event(club_id,title,starts_at_utc,venue)"
         " VALUES(1,'old event','2030-01-01','court');"
+        "INSERT INTO group_club_notice(club_id,title,body) VALUES(1,'old notice','kept');"
         "INSERT INTO group_club_post(club_id,actor,category,title,body,created_at)"
         " VALUES(1,'user:legacy','GENERAL','old post','legacy text',UTC_TIMESTAMP(3));")
     sql(migration)
@@ -97,7 +100,12 @@ try:
     operations = (resources / "migrations/004-group-operations.sql").read_text(encoding="utf-8")
     sql(operations)
     sql(operations)
+    management = (resources / "migrations/005-group-club-management.sql").read_text(encoding="utf-8")
+    sql(management)
+    sql(management)
     sql(schema)
+    assert sql("USE rally; SELECT CONCAT(n.body,':',n.created_at IS NULL,':',c.closed_at IS NULL)"
+        " FROM group_club_notice n JOIN group_club c ON c.id=n.club_id;") == "kept:1:1"
     actual = sql("USE rally; SELECT CONCAT(title,':',ends_at_utc IS NULL)"
         " FROM group_club_event WHERE id=1;"
         "SELECT CONCAT(body,':',image_data IS NULL) FROM group_club_post WHERE id=1;")

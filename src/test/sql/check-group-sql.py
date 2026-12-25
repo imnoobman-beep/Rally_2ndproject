@@ -27,6 +27,8 @@ for table, definition in tables.items():
 for table in ("group_club", "group_club_event", "group_recruitment"):
     assert "venue_info JSON NULL" in tables[table]
 assert "ends_at_utc DATETIME(3) NULL" in tables["group_club_event"]
+assert "closed_at DATETIME(3) NULL" in tables["group_club"]
+assert "created_at DATETIME(3) NULL" in tables["group_club_notice"]
 assert "image_data MEDIUMBLOB NULL" in tables["group_club_post"]
 assert not re.search(r"\b(?:DROP DATABASE|DROP TABLE|TRUNCATE TABLE|DELETE FROM)\b", schema, re.I)
 for file in sorted((resources / "migrations").glob("*.sql")):

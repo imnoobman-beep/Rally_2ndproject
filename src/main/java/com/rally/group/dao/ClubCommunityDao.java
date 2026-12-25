@@ -7,9 +7,12 @@ import java.sql.Statement;
 import java.time.Instant;
 import java.time.LocalDateTime;
 import java.time.ZoneOffset;
+import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.stream.Collectors;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.core.RowMapper;
 import org.springframework.jdbc.support.GeneratedKeyHolder;
@@ -65,18 +68,33 @@ public class ClubCommunityDao {
     }
 
     public List<String> members(long clubId) {
-        return memberProfiles(clubId, false).stream().map(member -> member.name).collect(java.util.stream.Collectors.toList());
+        return memberProfiles(clubId, false).stream().map(member -> member.name).collect(Collectors.toList());
     }
 
     public List<MemberProfile> memberProfiles(long clubId, boolean manager) {
-        return jdbc.query("SELECT r.manager, r.membership_id, " + MemberNames.name("m") + " AS member_name FROM ("
+        List<String> actors = new ArrayList<>();
+        List<MemberProfile> profiles = jdbc.query("SELECT r.actor, r.manager, r.membership_id, " + MemberNames.name("m") + " AS member_name FROM ("
                         + "SELECT owner AS actor, TRUE AS manager, NULL AS membership_id FROM group_club WHERE id = ? "
                         + "UNION ALL SELECT actor, FALSE AS manager, id FROM group_club_member "
                         + "WHERE club_id = ? AND status = 'MEMBER') r" + MemberNames.join("m", "r.actor")
                         + "ORDER BY r.manager DESC, member_name, r.actor",
-                (row, index) -> new MemberProfile(row.getString("member_name"), row.getBoolean("manager"),
-                        manager ? row.getObject("membership_id", Long.class) : null),
-                clubId, clubId);
+                (row, index) -> {
+                    actors.add(row.getString("actor"));
+                    return new MemberProfile(row.getString("member_name"), row.getBoolean("manager"),
+                            manager ? row.getObject("membership_id", Long.class) : null);
+                }, clubId, clubId);
+        if (!manager) return profiles;
+        // Removing a member or handing over the club must not hit someone with the same nickname.
+        Map<String, Long> sameName = profiles.stream()
+                .collect(Collectors.groupingBy(profile -> profile.name, Collectors.counting()));
+        for (int index = 0; index < profiles.size(); index++) {
+            MemberProfile profile = profiles.get(index);
+            if (sameName.get(profile.name) > 1) {
+                profiles.set(index, new MemberProfile(MemberNames.withHint(profile.name, actors.get(index)),
+                        profile.owner, profile.id));
+            }
+        }
+        return profiles;
     }
 
     public List<String> memberActors(long clubId) {
@@ -128,12 +146,61 @@ public class ClubCommunityDao {
     }
 
     public void addNotice(long clubId, String title, String body) {
-        jdbc.update("INSERT INTO group_club_notice (club_id, title, body) VALUES (?, ?, ?)", clubId, title, body);
+        jdbc.update("INSERT INTO group_club_notice (club_id, title, body, created_at) VALUES (?, ?, ?, UTC_TIMESTAMP(3))", clubId, title, body);
     }
 
     public List<Notice> notices(long clubId) {
-        return jdbc.query("SELECT id, title, body FROM group_club_notice WHERE club_id = ? ORDER BY id DESC",
-                (row, index) -> new Notice(row.getLong("id"), row.getString("title"), row.getString("body")), clubId);
+        return jdbc.query("SELECT id, title, body, created_at, edited_at FROM group_club_notice WHERE club_id = ? ORDER BY id DESC",
+                (row, index) -> new Notice(row.getLong("id"), row.getString("title"), row.getString("body"),
+                        instant(row.getObject("created_at", LocalDateTime.class)),
+                        instant(row.getObject("edited_at", LocalDateTime.class))), clubId);
+    }
+
+    private static String instant(LocalDateTime utc) {
+        return utc == null ? null : utc.toInstant(ZoneOffset.UTC).toString();
+    }
+
+    public boolean editNotice(long clubId, long noticeId, String title, String body) {
+        return jdbc.update("UPDATE group_club_notice SET title = ?, body = ?, edited_at = UTC_TIMESTAMP(3) WHERE club_id = ? AND id = ?",
+                title, body, clubId, noticeId) == 1;
+    }
+
+    public boolean deleteNotice(long clubId, long noticeId) {
+        return jdbc.update("DELETE FROM group_club_notice WHERE club_id = ? AND id = ?", clubId, noticeId) == 1;
+    }
+
+    /** Swaps the member rows around a handover. The owner is never also listed as a member. */
+    public void handOver(long clubId, String from, String to) {
+        // Keep the new owner's approved recruitment application as history before their member row is retired.
+        jdbc.update("INSERT INTO group_membership_past_application (recruitment_id, member_id, status) "
+                + "SELECT s.recruitment_id, s.member_id, 'APPROVED' FROM group_club_member m "
+                + "JOIN group_membership_source s ON s.member_id = m.id WHERE m.club_id = ? AND m.actor = ? "
+                + "ON DUPLICATE KEY UPDATE status = 'APPROVED'", clubId, to);
+        jdbc.update("DELETE s FROM group_membership_source s JOIN group_club_member m ON m.id = s.member_id "
+                + "WHERE m.club_id = ? AND m.actor = ?", clubId, to);
+        jdbc.update("UPDATE group_club_member SET status = 'CANCELLED' WHERE club_id = ? AND actor = ?", clubId, to);
+        jdbc.update("INSERT INTO group_club_member (club_id, actor, status) VALUES (?, ?, 'MEMBER') "
+                + "ON DUPLICATE KEY UPDATE status = 'MEMBER'", clubId, from);
+        // Club posts are managed by their author, so they move along. A finished partner match keeps its two people.
+        jdbc.update("UPDATE group_recruitment_owner o JOIN group_club_recruitment cr ON cr.recruitment_id = o.recruitment_id "
+                + "JOIN group_recruitment p ON p.id = o.recruitment_id SET o.actor = ? WHERE cr.club_id = ? AND o.actor = ? "
+                + "AND NOT (p.recruitment_type = 'PARTNER' AND EXISTS (SELECT 1 FROM group_application a "
+                + "WHERE a.recruitment_id = p.id AND a.actor = ? AND a.status = 'APPROVED'))", to, clubId, from, to);
+    }
+
+    public List<String> pendingActors(long clubId) {
+        return jdbc.query("SELECT actor FROM group_club_member WHERE club_id = ? AND status = 'PENDING'",
+                (row, index) -> row.getString(1), clubId);
+    }
+
+    public void cancelPending(long clubId) {
+        jdbc.update("UPDATE group_club_member SET status = 'CANCELLED' WHERE club_id = ? AND status = 'PENDING'", clubId);
+    }
+
+    public void stopProximity(long clubId) {
+        long now = System.currentTimeMillis();
+        jdbc.update("UPDATE group_proximity_lease SET stopped_at_ms = GREATEST(issued_at_ms, ?) "
+                + "WHERE club_id = ? AND stopped_at_ms IS NULL AND expires_at_ms > ?", now, clubId, now);
     }
 
     public void addEvent(long clubId, String title, LocalDateTime startsAt, LocalDateTime endsAt, String venue, EventType type,

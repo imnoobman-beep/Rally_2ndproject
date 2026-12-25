@@ -16,12 +16,14 @@ class ClubEditor extends StatefulWidget {
     required this.save,
     this.club,
     this.event,
+    this.notice,
     this.venueSearch = const GroupVenueSearch(),
   });
   final ClubEntry entry;
   final Future<void> Function(Map<String, Object?>) save;
   final Club? club;
   final ClubEvent? event;
+  final ClubNotice? notice;
   final GroupVenueSearch venueSearch;
 
   @override
@@ -201,7 +203,7 @@ class _ClubEditorState extends State<ClubEditor> {
     final club = widget.club;
     final title = switch (widget.entry) {
       ClubEntry.club => club == null ? '동호회 개설' : '동호회 정보 수정',
-      ClubEntry.notice => '공지 등록',
+      ClubEntry.notice => widget.notice == null ? '공지 등록' : '공지 수정',
       ClubEntry.event => widget.event == null ? '모임 일정 등록' : '모임 일정 수정',
     };
     return Scaffold(
@@ -273,9 +275,18 @@ class _ClubEditorState extends State<ClubEditor> {
                   optional: true,
                 ),
               ] else
-                _field('title', '제목', initial: widget.event?.title),
+                _field(
+                  'title',
+                  '제목',
+                  initial: widget.event?.title ?? widget.notice?.title,
+                ),
               if (widget.entry == ClubEntry.notice)
-                _field('body', '내용', maxLength: 1000),
+                _field(
+                  'body',
+                  '내용',
+                  initial: widget.notice?.body,
+                  maxLength: 1000,
+                ),
               if (widget.entry == ClubEntry.event) ...[
                 DropdownButtonFormField<ClubEventType>(
                   initialValue: _eventType,

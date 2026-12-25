@@ -80,6 +80,33 @@ public class ClubCommunityController {
         return service.addNotice(id, actors.require(request), body.title, body.body);
     }
 
+    @PutMapping("/{id}/notices/{noticeId}")
+    public ClubCommunity editNotice(@PathVariable("id") long id, @PathVariable("noticeId") long noticeId,
+            @RequestBody NewNotice body, HttpServletRequest request) {
+        return service.editNotice(id, noticeId, actors.require(request), body.title, body.body);
+    }
+
+    @DeleteMapping("/{id}/notices/{noticeId}")
+    public ClubCommunity deleteNotice(@PathVariable("id") long id, @PathVariable("noticeId") long noticeId,
+            HttpServletRequest request) {
+        return service.deleteNotice(id, noticeId, actors.require(request));
+    }
+
+    @PutMapping("/{id}/owner")
+    public ClubCommunity handOver(@PathVariable("id") long id, @RequestBody NewOwner body, HttpServletRequest request) {
+        if (body.memberId == null) throw new GroupActionException(HttpStatus.BAD_REQUEST, "새 운영자를 선택해 주세요.");
+        return service.handOver(id, body.memberId, actors.require(request));
+    }
+
+    @DeleteMapping("/{id}")
+    public ClubCommunity close(@PathVariable("id") long id, HttpServletRequest request) {
+        return service.close(id, actors.require(request));
+    }
+
+    public static class NewOwner {
+        public Long memberId;
+    }
+
     @PostMapping("/{id}/events")
     public ClubCommunity event(@PathVariable("id") long id, @RequestBody ClubCommunity.EventInput body, HttpServletRequest request) {
         return service.addEvent(id, actors.require(request), body);

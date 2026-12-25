@@ -46,6 +46,7 @@ public final class ClubProximityCheck {
     private static class Clubs extends ClubDao {
         Clubs() { super(null); }
         @Override public boolean lock(long id) { return id == 1 || id == 2; }
+        @Override public boolean closed(long id) { return false; }
         @Override public Optional<String> owner(long id) {
             return id == 1 ? Optional.of(A) : id == 2 ? Optional.of(C) : Optional.empty();
         }

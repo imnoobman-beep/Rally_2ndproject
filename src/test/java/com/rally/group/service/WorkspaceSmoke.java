@@ -30,6 +30,132 @@ public final class WorkspaceSmoke {
         catch (GroupActionException ex) { check(ex.status == status, "Wrong status " + ex.status); }
     }
 
+    private static long memberId(ClubCommunityService clubs, long id, String owner, String name) {
+        return clubs.view(id, owner).memberProfiles.stream().filter(m -> m.name.equals(name)).findFirst().orElseThrow().id;
+    }
+
+    private static int alerts(JdbcTemplate jdbc, String actor, String title) {
+        return jdbc.queryForObject("SELECT COUNT(*) FROM group_inbox WHERE actor=? AND title LIKE CONCAT(?, '%')", Integer.class, actor, title);
+    }
+
+    private static void management(JdbcTemplate jdbc, ClubCommunityService clubs, ClubBoardService board,
+            ClubFinanceService finance, TransactionTemplate tx) {
+        String chief = "user:m_chief", next = "user:m_next", twin = "user:m_twin", guest = "user:m_guest", waiting = "user:m_wait";
+        jdbc.update("INSERT INTO member(id,pw,nickname,name) VALUES ('m_chief','x','회장','-'),('m_next','x','민수','-'),('m_twin','x','민수','-'),('m_guest','x','손님','-')");
+        var info = new com.rally.group.dto.ClubDto.Input();
+        info.name = "management"; info.region = "test"; info.venue = "court"; info.schedule = "weekly";
+        long id = clubs.save(null, chief, info).id;
+        var recruitmentDao = new RecruitmentDao(jdbc);
+        var applications = new RecruitmentApplicationDao(jdbc);
+        var posts = new RecruitmentService(recruitmentDao, applications, new ClubCommunityDao(jdbc), clubs, new GroupAlertDao(jdbc), tx);
+        var applying = new RecruitmentApplicationService(posts, applications, clubs, new ClubCommunityDao(jdbc), new GroupAlertDao(jdbc));
+        String soon = Instant.now().plus(5, ChronoUnit.DAYS).toString();
+        var memberPost = new com.rally.group.dto.RecruitmentDto.CreateRequest();
+        memberPost.title = "join us"; memberPost.type = com.rally.group.dto.RecruitmentDto.Type.MEMBER;
+        memberPost.capacity = 5; memberPost.location = "court"; memberPost.startsAt = soon; memberPost.clubId = id;
+        long joinPost = posts.create(memberPost, chief).id;
+        applying.apply(joinPost, next);
+        applying.decide(joinPost, clubs.view(id, chief).requests.get(0).id, chief, com.rally.group.dto.RecruitmentActivity.Status.APPROVED);
+        clubs.join(id, twin);
+        clubs.decide(id, clubs.view(id, chief).requests.get(0).id, chief, true);
+
+        // Notices
+        var noticed = clubs.addNotice(id, chief, "first", "body").notices.get(0);
+        check(noticed.createdAt != null && noticed.editedAt == null, "notice date");
+        rejected(HttpStatus.FORBIDDEN, () -> clubs.editNotice(id, noticed.id, next, "x", "y"));
+        rejected(HttpStatus.FORBIDDEN, () -> clubs.deleteNotice(id, noticed.id, next));
+        rejected(HttpStatus.BAD_REQUEST, () -> clubs.editNotice(id, noticed.id, chief, " ", "y"));
+        var changed = clubs.editNotice(id, noticed.id, chief, "second", "new").notices.get(0);
+        check(changed.id == noticed.id && changed.title.equals("second") && changed.editedAt != null
+                && changed.createdAt.equals(noticed.createdAt), "notice edit");
+        long foreign = jdbc.queryForObject("SELECT MIN(id) FROM group_club_notice", Long.class);
+        check(foreign != noticed.id, "legacy notice belongs to another club");
+        rejected(HttpStatus.NOT_FOUND, () -> clubs.editNotice(id, foreign, chief, "x", "y"));
+        rejected(HttpStatus.NOT_FOUND, () -> clubs.deleteNotice(id, foreign, chief));
+        check(clubs.deleteNotice(id, noticed.id, chief).notices.isEmpty(), "notice delete");
+        rejected(HttpStatus.NOT_FOUND, () -> clubs.deleteNotice(id, noticed.id, chief));
+
+        // Handover. Same nicknames are told apart for the owner only.
+        check(clubs.view(id, twin).memberProfiles.stream().filter(m -> m.name.equals("민수")).count() == 2, "plain names for members");
+        long nextId = memberId(clubs, id, chief, "민수 (m_***t)");
+        memberId(clubs, id, chief, "민수 (m_***n)");
+        rejected(HttpStatus.FORBIDDEN, () -> clubs.handOver(id, nextId, next));
+        rejected(HttpStatus.CONFLICT, () -> clubs.handOver(id, -1, chief));
+        var after = clubs.handOver(id, nextId, chief);
+        check(after.membership == ClubCommunity.Membership.MEMBER && after.memberProfiles.size() == 3, "former owner stays a member");
+        check(clubs.view(id, next).membership == ClubCommunity.Membership.OWNER
+                && clubs.view(id, next).memberProfiles.stream().filter(m -> m.owner).count() == 1, "one new owner");
+        check(jdbc.queryForObject("SELECT COUNT(*) FROM group_club_member WHERE club_id=? AND status='MEMBER'", Integer.class, id) == 2, "no duplicate roster row");
+        check(applying.activity(joinPost, next).owner && !applying.activity(joinPost, chief).owner, "posts follow the owner");
+        check(applying.activity(joinPost, next).applicants.get(0).status == com.rally.group.dto.RecruitmentActivity.Status.APPROVED, "application history kept");
+        rejected(HttpStatus.FORBIDDEN, () -> clubs.addNotice(id, chief, "x", "y"));
+        rejected(HttpStatus.FORBIDDEN, () -> clubs.close(id, chief));
+        check(alerts(jdbc, next, "동호회 운영자로") == 1 && alerts(jdbc, twin, "동호회 운영자가") == 1
+                && alerts(jdbc, next, "동호회 운영자가") == 0 && alerts(jdbc, chief, "동호회 운영자가") == 0, "handover alerts");
+        clubs.handOver(id, memberId(clubs, id, next, "회장"), next);
+        check(clubs.view(id, chief).membership == ClubCommunity.Membership.OWNER
+                && clubs.view(id, next).membership == ClubCommunity.Membership.MEMBER
+                && clubs.view(id, chief).memberProfiles.size() == 3, "handed back");
+
+        // Closing
+        var event = new ClubCommunity.EventInput();
+        event.title = "last game"; event.venue = "court"; event.startsAt = soon; event.capacity = 8;
+        long eventId = clubs.addEvent(id, chief, event).events.get(0).id;
+        clubs.attend(id, eventId, twin, true);
+        jdbc.update("INSERT INTO group_club_event(club_id,title,starts_at_utc,venue) VALUES (?, 'past game', UTC_TIMESTAMP(3) - INTERVAL 1 DAY, 'court')", id);
+        long past = jdbc.queryForObject("SELECT MAX(id) FROM group_club_event", Long.class);
+        jdbc.update("INSERT INTO group_club_attendance(event_id,actor) VALUES (?,?)", past, twin);
+        var guestPost = new com.rally.group.dto.RecruitmentDto.CreateRequest();
+        guestPost.title = "guest wanted"; guestPost.type = com.rally.group.dto.RecruitmentDto.Type.GUEST;
+        guestPost.capacity = 2; guestPost.clubId = id; guestPost.eventId = eventId;
+        long guestId = posts.create(guestPost, chief).id;
+        applying.apply(guestId, guest);
+        clubs.join(id, waiting);
+        clubs.addNotice(id, chief, "kept notice", "body");
+        var write = new ClubBoard.Input(); write.category = ClubBoard.Category.GENERAL; write.title = "kept"; write.body = "text";
+        long postId = board.save(id, null, twin, write).post.id;
+        var charge = new com.rally.group.dto.ClubFinance.ChargeInput();
+        var today = java.time.LocalDate.now(java.time.ZoneId.of("Asia/Seoul"));
+        charge.month = java.time.YearMonth.from(today).toString(); charge.dueOn = today.plusDays(5).toString(); charge.amount = 1000;
+        finance.issue(id, chief, charge);
+        jdbc.update("INSERT INTO group_saved_club(actor,club_id) VALUES (?,?)", guest, id);
+        jdbc.update("INSERT INTO group_proximity_lease(token,club_id,actor,issued_at_ms,expires_at_ms) VALUES ('aaaaaaaaaaaaaaaa',?,?,1,?)",
+                id, twin, System.currentTimeMillis() + 600000);
+        var directory = new ClubDao(jdbc);
+        java.util.function.BooleanSupplier listed = () -> directory.search(guest, "management", "", 0, "", null, false, "").size() == 1;
+        check(listed.getAsBoolean() && directory.saved(guest).size() == 1, "listed before closing");
+        rejected(HttpStatus.FORBIDDEN, () -> clubs.close(id, twin));
+
+        var closed = clubs.close(id, chief);
+        check(closed.closed && closed.events.stream().filter(e -> e.id == eventId).findFirst().orElseThrow().cancelled
+                && !closed.events.stream().filter(e -> e.id == past).findFirst().orElseThrow().cancelled, "only future events cancelled");
+        check(!listed.getAsBoolean() && directory.saved(guest).isEmpty(), "hidden from public lists");
+        check(directory.mine(twin, false).get(0).closed && directory.find(id, guest).orElseThrow().closed, "still in my clubs");
+        check(recruitmentDao.upcoming().stream().noneMatch(p -> p.clubId != null && p.clubId == id), "posts hidden");
+        check(recruitmentDao.findForClub(id).stream().allMatch(p -> p.isCancelled()), "posts cancelled");
+        check(applying.activity(guestId, guest).myStatus == com.rally.group.dto.RecruitmentActivity.Status.CANCELLED, "guest cancelled");
+        check(clubs.view(id, waiting).membership == ClubCommunity.Membership.CANCELLED, "pending join cancelled");
+        check(alerts(jdbc, twin, "동호회 운영 종료") == 1 && alerts(jdbc, waiting, "동호회 운영 종료") == 1
+                && alerts(jdbc, guest, "연결된 일정 취소") == 1 && alerts(jdbc, guest, "모집 신청 취소") == 0
+                && alerts(jdbc, chief, "동호회 운영 종료") == 0, "closing alerts once each");
+        check(jdbc.queryForObject("SELECT COUNT(*) FROM group_proximity_lease WHERE club_id=? AND stopped_at_ms IS NULL", Integer.class, id) == 0, "proximity stopped");
+        check(clubs.view(id, twin).notices.size() == 1 && board.detail(id, postId, twin).post.title.equals("kept"), "records readable");
+        long line = finance.view(id, twin, charge.month).charges.get(0).id;
+        finance.markPaid(id, line, chief, true);
+        check(finance.view(id, twin, charge.month).charges.get(0).paidAt != null, "settlement after closing");
+        rejected(HttpStatus.CONFLICT, () -> clubs.close(id, chief));
+        rejected(HttpStatus.CONFLICT, () -> clubs.join(id, waiting));
+        rejected(HttpStatus.CONFLICT, () -> clubs.save(id, chief, info));
+        rejected(HttpStatus.CONFLICT, () -> clubs.addNotice(id, chief, "x", "y"));
+        rejected(HttpStatus.CONFLICT, () -> clubs.addEvent(id, chief, event));
+        rejected(HttpStatus.CONFLICT, () -> board.save(id, null, twin, write));
+        rejected(HttpStatus.CONFLICT, () -> board.comment(id, postId, twin, "x"));
+        rejected(HttpStatus.CONFLICT, () -> posts.create(memberPost, chief));
+        charge.month = java.time.YearMonth.from(today).plusMonths(1).toString();
+        rejected(HttpStatus.CONFLICT, () -> finance.issue(id, chief, charge));
+        check(clubs.leave(id, twin).membership == ClubCommunity.Membership.CANCELLED, "leave after closing");
+    }
+
     public static void main(String[] args) throws Exception {
         if (args.length != 2 || !args[0].matches("jdbc:mysql://127\\.0\\.0\\.1:[0-9]+/rally\\?.+")) {
             throw new IllegalArgumentException("Isolated JDBC URL and data directory required");
@@ -205,6 +331,8 @@ public final class WorkspaceSmoke {
         long alert = alertDao.inbox(MEMBER, null).get(0).id;
         check(!alertDao.read(OTHER, alert) && alertDao.read(MEMBER, alert) && alertDao.read(MEMBER, alert), "alert scope and repeat");
 
+        management(jdbc, clubs, board, finance, tx);
+        System.out.println("PASS: notices, owner handover, club closing");
         System.out.println("PASS: phase4 membership removal, historical preservation, finance retries, ledger integrity, alert scope");
         System.out.println("PASS: real DB schedule, repeat, edit, attendance, role visibility, image CRUD, authorization and validation");
     }

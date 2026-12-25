@@ -8,6 +8,7 @@ import com.rally.group.dao.RecruitmentDao;
 import com.rally.group.dto.ClubCommunity;
 import com.rally.group.dto.ClubCommunity.*;
 import com.rally.group.dto.ClubDto;
+import com.rally.group.dto.RecruitmentDto;
 import java.time.Instant;
 import java.time.LocalDateTime;
 import java.time.ZoneOffset;
@@ -70,6 +71,7 @@ public class ClubCommunityService {
             } else {
                 lockClub(id);
                 requireOwner(id, actor);
+                requireOpen(id);
                 if (!input.venueInfoProvided && input.venueInfo == null) {
                     ClubDto old = clubs.find(id, actor).orElseThrow();
                     if (old.venue.equals(input.venue)) input.venueInfo = old.venueInfo;
@@ -93,6 +95,7 @@ public class ClubCommunityService {
                     member ? community.members(id) : List.of(),
                     member ? community.notices(id) : List.of(),
                     member ? community.events(id, actor) : List.of());
+            result.closed = club.closed;
             if (member) result.memberProfiles = community.memberProfiles(id, membership == Membership.OWNER);
             return result;
         });
@@ -111,8 +114,9 @@ public class ClubCommunityService {
         clubs.owner(id).ifPresent(owner -> alerts.send(owner, "CLUB", "새 동호회 가입 신청", id, postId));
     }
 
+    // Members may still leave after the club has closed.
     public ClubCommunity leave(long id, String actor) {
-        return change(id, actor, () -> {
+        return changeAny(id, actor, () -> {
             Membership status = status(id, actor);
             if (status != Membership.PENDING && status != Membership.MEMBER) {
                 throw conflict("취소할 가입 신청이나 멤버십이 없습니다.");
@@ -159,6 +163,62 @@ public class ClubCommunityService {
             String topic = text(title, "제목", 120, true);
             community.addNotice(id, topic, text(body, "내용", 1000, true));
             alerts.notifyOthers(community.memberActors(id), actor, "CLUB", "새 공지 · " + topic, id, null);
+        });
+    }
+
+    public ClubCommunity editNotice(long id, long noticeId, String actor, String title, String body) {
+        return change(id, actor, () -> {
+            requireOwner(id, actor);
+            if (!community.editNotice(id, noticeId, text(title, "제목", 120, true), text(body, "내용", 1000, true))) {
+                throw missing("공지를 찾을 수 없습니다.");
+            }
+        });
+    }
+
+    public ClubCommunity deleteNotice(long id, long noticeId, String actor) {
+        return change(id, actor, () -> {
+            requireOwner(id, actor);
+            if (!community.deleteNotice(id, noticeId)) throw missing("공지를 찾을 수 없습니다.");
+        });
+    }
+
+    public ClubCommunity handOver(long id, long memberId, String actor) {
+        return change(id, actor, () -> {
+            requireOwner(id, actor);
+            String next = community.activeMemberActor(id, memberId)
+                    .orElseThrow(() -> conflict("현재 동호회 회원을 찾을 수 없습니다."));
+            if (next.equals(actor)) throw conflict("이미 동호회 운영자입니다.");
+            clubs.changeOwner(id, next);
+            community.handOver(id, actor, next);
+            alerts.send(next, "CLUB", "동호회 운영자로 지정되었습니다", id, null);
+            List<String> others = community.memberActors(id);
+            others.remove(next);
+            alerts.notifyOthers(others, actor, "CLUB", "동호회 운영자가 변경되었습니다", id, null);
+        });
+    }
+
+    /** Ends the club: everything still ahead is cancelled, while past activity, posts and finances stay readable. */
+    public ClubCommunity close(long id, String actor) {
+        return change(id, actor, () -> {
+            requireOwner(id, actor);
+            String name = clubs.find(id, actor).orElseThrow().name;
+            Instant now = Instant.now();
+            for (Event event : community.events(id, actor)) {
+                if (!event.cancelled && Instant.parse(event.startsAt).isAfter(now)) cancel(id, event, actor, community.memberActors(id));
+            }
+            for (RecruitmentDto post : posts.findForClub(id)) {
+                if (post.isCancelled() || !Instant.parse(post.startsAt).isAfter(now)) continue;
+                posts.changeLifecycle(post, RecruitmentDto.Lifecycle.CANCELLED);
+                if (post.type == RecruitmentDto.Type.MEMBER) continue;
+                alerts.notifyOthers(applications.unresolvedActors(post.id, true), actor, "RECRUITMENT",
+                        "모집 신청 취소 · " + post.title, id, post.id);
+                applications.cancelApplications(post.id, true);
+            }
+            alerts.notifyOthers(community.pendingActors(id), actor, "CLUB", "동호회 운영 종료로 가입 신청 취소 · " + name, id, null);
+            community.cancelPending(id);
+            alerts.notifyOthers(community.memberActors(id), actor, "CLUB", "동호회 운영 종료 · " + name, id, null);
+            community.stopProximity(id);
+            clubs.close(id);
         });
     }
 
@@ -260,15 +320,19 @@ public class ClubCommunityService {
             if (!Instant.parse(event.startsAt).isAfter(Instant.now())) throw conflict("이미 시작한 일정입니다.");
             List<String> members = community.memberActors(id);
             alerts.notifyOthers(members, actor, "EVENT_CANCELLED", "모임 일정 취소 · " + event.title, id, null);
-            if (event.guestRecruitmentId != null) {
-                var guests = applications.unresolvedActors(event.guestRecruitmentId, true);
-                guests.removeAll(members);
-                alerts.notifyOthers(guests, actor, "RECRUITMENT", "연결된 일정 취소 · " + event.title,
-                        id, event.guestRecruitmentId);
-            }
-            community.cancelEvent(event);
-            if (event.guestRecruitmentId != null) applications.cancelApplications(event.guestRecruitmentId, true);
+            cancel(id, event, actor, members);
         });
+    }
+
+    private void cancel(long id, Event event, String actor, List<String> members) {
+        if (event.guestRecruitmentId != null) {
+            var guests = applications.unresolvedActors(event.guestRecruitmentId, true);
+            guests.removeAll(members);
+            alerts.notifyOthers(guests, actor, "RECRUITMENT", "연결된 일정 취소 · " + event.title,
+                    id, event.guestRecruitmentId);
+        }
+        community.cancelEvent(event);
+        if (event.guestRecruitmentId != null) applications.cancelApplications(event.guestRecruitmentId, true);
     }
 
     public ClubCommunity attend(long id, long eventId, String actor, boolean attending) {
@@ -297,6 +361,7 @@ public class ClubCommunityService {
         return transactions.execute(transaction -> {
             lockClub(id);
             requireOwner(id, actor);
+            requireOpen(id);
             Event event = event(id, eventId, actor);
             if (event.cancelled || Instant.parse(event.startsAt).isAfter(Instant.now())) {
                 throw conflict("진행 중이거나 종료된 일정에서 출석을 기록할 수 있습니다.");
@@ -315,7 +380,18 @@ public class ClubCommunityService {
         if (!clubs.lock(id)) throw missing("동호회를 찾을 수 없습니다.");
     }
 
+    void requireOpen(long id) {
+        if (clubs.closed(id)) throw conflict("운영이 종료된 동호회입니다.");
+    }
+
     private ClubCommunity change(long id, String actor, Runnable action) {
+        return changeAny(id, actor, () -> {
+            requireOpen(id);
+            action.run();
+        });
+    }
+
+    private ClubCommunity changeAny(long id, String actor, Runnable action) {
         return transactions.execute(transaction -> {
             lockClub(id);
             action.run();

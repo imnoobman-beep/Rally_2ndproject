@@ -75,6 +75,7 @@ class ClubCommunity {
     this.events,
     this.members, {
     this.memberProfiles = const [],
+    this.closed = false,
   });
 
   factory ClubCommunity.fromJson(Object? data) {
@@ -92,6 +93,7 @@ class ClubCommunity {
         GroupClient.listOf(notices, ClubNotice.fromJson),
         GroupClient.listOf(events, ClubEvent.fromJson),
         List<String>.from((data as Map)['members'] as List? ?? const []),
+        closed: data['closed'] == true,
         memberProfiles: GroupClient.listOf(
           data['memberProfiles'] ?? const [],
           ClubMemberProfile.fromJson,
@@ -103,9 +105,13 @@ class ClubCommunity {
 
   final bool signedIn;
   final ClubMembership membership;
-  bool get canManage => signedIn && membership == ClubMembership.owner;
+
+  /// 운영이 종료되면 기록 조회와 정산만 가능합니다.
+  final bool closed;
+  bool get isOwner => signedIn && membership == ClubMembership.owner;
+  bool get canManage => isOwner && !closed;
   bool get canEnter =>
-      canManage || (signedIn && membership == ClubMembership.member);
+      isOwner || (signedIn && membership == ClubMembership.member);
   final List<MemberRequest> requests;
   final List<ClubNotice> notices;
   final List<ClubEvent> events;
@@ -129,14 +135,33 @@ class MemberRequest {
 }
 
 class ClubNotice {
-  const ClubNotice(this.title, this.body);
+  const ClubNotice(
+    this.title,
+    this.body, {
+    this.id,
+    this.createdAt,
+    this.edited = false,
+  });
   factory ClubNotice.fromJson(Object? data) {
     if (data case {'title': final String title, 'body': final String body}) {
-      return ClubNotice(title, body);
+      final fields = data as Map;
+      return ClubNotice(
+        title,
+        body,
+        id: fields['id'] as int?,
+        createdAt: DateTime.tryParse(fields['createdAt'] as String? ?? '')
+            ?.toLocal(),
+        edited: fields['editedAt'] != null,
+      );
     }
     throw const FormatException('Invalid club notice');
   }
   final String title, body;
+  final int? id;
+
+  /// 작성 시각을 저장하기 전에 등록된 공지는 null입니다.
+  final DateTime? createdAt;
+  final bool edited;
 }
 
 enum ClubEventStatus {
@@ -291,6 +316,13 @@ class ClubCommunityApi {
       _request('PUT', ['memberships', '$memberId'], {'approved': approved});
   Future<ClubCommunity> addNotice(Map<String, Object?> notice) =>
       _request('POST', ['notices'], notice);
+  Future<ClubCommunity> editNotice(int id, Map<String, Object?> notice) =>
+      _request('PUT', ['notices', '$id'], notice);
+  Future<ClubCommunity> removeNotice(int id) =>
+      _request('DELETE', ['notices', '$id']);
+  Future<ClubCommunity> handOver(int memberId) =>
+      _request('PUT', ['owner'], {'memberId': memberId});
+  Future<ClubCommunity> close() => _request('DELETE', const []);
   Future<ClubCommunity> addEvent(Map<String, Object?> event) =>
       _request('POST', ['events'], event);
   Future<ClubCommunity> editEvent(int eventId, Map<String, Object?> event) =>

@@ -63,6 +63,7 @@ public class RecruitmentService {
             if (input.clubId != null) {
                 clubs.lockClub(input.clubId);
                 clubs.requireOwner(input.clubId, actor);
+                clubs.requireOpen(input.clubId);
             }
             Instant startsAt = validateDetails(input, actor, null);
             Instant deadline = deadline(input, startsAt);

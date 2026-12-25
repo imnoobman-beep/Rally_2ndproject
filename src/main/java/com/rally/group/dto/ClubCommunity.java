@@ -19,6 +19,7 @@ public final class ClubCommunity {
     }
 
     public final boolean signedIn;
+    public boolean closed;
     public final Membership membership;
     public final List<MemberRequest> requests;
     public final List<String> members;
@@ -61,9 +62,11 @@ public final class ClubCommunity {
 
     public static class Notice {
         public final long id;
-        public final String title, body;
+        public final String title, body, createdAt, editedAt;
 
-        public Notice(long id, String title, String body) {
+        public Notice(long id, String title, String body, String createdAt, String editedAt) {
+            this.createdAt = createdAt;
+            this.editedAt = editedAt;
             this.id = id;
             this.title = title;
             this.body = body;

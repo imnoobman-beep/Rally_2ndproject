@@ -36,7 +36,8 @@ CREATE TABLE IF NOT EXISTS group_club (
     venue_info JSON NULL,
     schedule_label VARCHAR(120) NOT NULL,
     description VARCHAR(1000) NOT NULL DEFAULT '',
-    owner VARCHAR(191) COLLATE utf8mb4_bin NOT NULL
+    owner VARCHAR(191) COLLATE utf8mb4_bin NOT NULL,
+    closed_at DATETIME(3) NULL
 ) ENGINE=InnoDB DEFAULT CHARACTER SET utf8mb4;
 
 CREATE TABLE IF NOT EXISTS group_club_recruitment (
@@ -83,6 +84,8 @@ CREATE TABLE IF NOT EXISTS group_club_notice (
     club_id BIGINT NOT NULL,
     title VARCHAR(120) NOT NULL,
     body VARCHAR(1000) NOT NULL,
+    created_at DATETIME(3) NULL,
+    edited_at DATETIME(3) NULL,
     FOREIGN KEY (club_id) REFERENCES group_club(id)
 ) ENGINE=InnoDB DEFAULT CHARACTER SET utf8mb4;
 
@@ -459,3 +462,25 @@ END$$
 DELIMITER ;
 CALL rally_upgrade_group_workspace();
 DROP PROCEDURE rally_upgrade_group_workspace;
+
+-- 005: 공지 작성·수정 시각과 동호회 운영 종료 시각. 기존 공지의 작성 시각은 알 수 없으므로 NULL로 둡니다.
+DROP PROCEDURE IF EXISTS rally_upgrade_group_club_management;
+DELIMITER $$
+CREATE PROCEDURE rally_upgrade_group_club_management()
+BEGIN
+    IF NOT EXISTS (SELECT 1 FROM information_schema.COLUMNS
+        WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'group_club_notice' AND COLUMN_NAME = 'created_at') THEN
+        ALTER TABLE group_club_notice ADD COLUMN created_at DATETIME(3) NULL;
+    END IF;
+    IF NOT EXISTS (SELECT 1 FROM information_schema.COLUMNS
+        WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'group_club_notice' AND COLUMN_NAME = 'edited_at') THEN
+        ALTER TABLE group_club_notice ADD COLUMN edited_at DATETIME(3) NULL;
+    END IF;
+    IF NOT EXISTS (SELECT 1 FROM information_schema.COLUMNS
+        WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'group_club' AND COLUMN_NAME = 'closed_at') THEN
+        ALTER TABLE group_club ADD COLUMN closed_at DATETIME(3) NULL;
+    END IF;
+END$$
+DELIMITER ;
+CALL rally_upgrade_group_club_management();
+DROP PROCEDURE rally_upgrade_group_club_management;
