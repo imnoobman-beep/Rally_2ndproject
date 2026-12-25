@@ -2,6 +2,7 @@ import 'court_screen.dart';
 
 import 'package:material_ui/material_ui.dart';
 import 'package:video_player/video_player.dart';
+import '../theme.dart';
 
 class LocalDetection extends StatelessWidget {
   const LocalDetection({
@@ -23,8 +24,8 @@ class LocalDetection extends StatelessWidget {
           final value = controller.value;
           Navigator.push(
             context,
-            MaterialPageRoute(
-              builder: (_) => CourtScreen(
+            rallyNightRoute<void>(
+              (_) => CourtScreen(
                 path: path,
                 ms: value.position.inMilliseconds,
                 duration: value.duration.inMilliseconds,

@@ -1,6 +1,7 @@
 import 'dart:convert';
 
 import '../services/api_endpoint.dart';
+import '../theme.dart';
 import 'shuttle_icon.dart';
 
 import 'package:http/http.dart' as http;
@@ -18,7 +19,8 @@ class HomeNews extends StatefulWidget {
 }
 
 class _HomeNewsState extends State<HomeNews> {
-  static const forest = Color(0xff123e2c);
+  static const forest = RallyColors.ink;
+  static const _initialCount = 3;
   static const viewsKey = 'rally.news.views.v1';
   static const guides = <Map<String, String>>[
     {
@@ -53,6 +55,7 @@ class _HomeNewsState extends State<HomeNews> {
   final views = <String, int>{};
   List<Map<String, String>> articles = const [];
   bool popular = false;
+  bool _expanded = false;
   bool loading = true;
   bool refreshFailed = false;
   late final Future<void> savedViews;
@@ -263,8 +266,8 @@ class _HomeNewsState extends State<HomeNews> {
                 '최근 소식',
                 style: TextStyle(
                   color: forest,
-                  fontSize: 21,
-                  fontWeight: FontWeight.w800,
+                  fontSize: 18,
+                  fontWeight: FontWeight.w700,
                 ),
               ),
             ),
@@ -313,10 +316,17 @@ class _HomeNewsState extends State<HomeNews> {
             child: Text('이 기기에서 상세를 많이 열어본 순'),
           ),
         const SizedBox(height: 8),
-        for (final (index, item) in items.indexed)
-          Padding(
-            padding: const EdgeInsets.only(bottom: 24),
-            child: _articlePost(item, index),
+        for (final (index, item)
+            in items
+                .take(_expanded ? items.length : _initialCount)
+                .indexed) ...[
+          if (index > 0) const Divider(height: 1),
+          _articlePost(item, index),
+        ],
+        if (!_expanded && items.length > _initialCount)
+          TextButton(
+            onPressed: () => setState(() => _expanded = true),
+            child: const Text('소식 더 보기'),
           ),
       ],
     );
@@ -324,117 +334,53 @@ class _HomeNewsState extends State<HomeNews> {
 
   Widget _articlePost(Map<String, String> item, int index) {
     final date = item['date'] ?? '';
-    final source = item['source'] ?? 'Rally';
-    final category = item['category'] ?? '배드민턴';
-    return Material(
-      color: Colors.transparent,
-      child: InkWell(
-        borderRadius: BorderRadius.circular(18),
-        onTap: () => showDetail(item),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
+    return InkWell(
+      borderRadius: BorderRadius.circular(14),
+      onTap: () => showDetail(item),
+      child: Padding(
+        padding: const EdgeInsets.symmetric(vertical: 12),
+        child: Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Padding(
-              padding: const EdgeInsets.fromLTRB(2, 0, 2, 10),
-              child: Row(
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Expanded(
-                    child: Text(
-                      source,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: const TextStyle(
-                        color: forest,
-                        fontSize: 15,
-                        fontWeight: FontWeight.bold,
-                      ),
+                  Text(
+                    item['title']!,
+                    maxLines: 2,
+                    overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(
+                      fontSize: 16,
+                      height: 1.4,
+                      fontWeight: FontWeight.w600,
                     ),
                   ),
+                  const SizedBox(height: 5),
                   Text(
-                    date.length >= 16
-                        ? date.substring(5, 16).replaceFirst('-', '.')
-                        : date,
-                    style: const TextStyle(color: Colors.black54, fontSize: 12),
+                    [
+                      item['source'] ?? 'Rally',
+                      if (date.length >= 10)
+                        date.substring(5, 10).replaceFirst('-', '.')
+                      else if (date.isNotEmpty)
+                        date,
+                    ].join(', '),
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(
+                      color: RallyColors.muted,
+                      fontSize: 13,
+                    ),
                   ),
                 ],
               ),
             ),
-            AspectRatio(
-              aspectRatio: 1,
-              child: ClipRRect(
-                borderRadius: BorderRadius.circular(18),
-                child: Stack(
-                  fit: StackFit.expand,
-                  children: [
-                    _NewsArt(index: index),
-                    const DecoratedBox(
-                      decoration: BoxDecoration(
-                        gradient: LinearGradient(
-                          begin: Alignment.topCenter,
-                          end: Alignment.bottomCenter,
-                          colors: [
-                            Color(0x00051612),
-                            Color(0x66051612),
-                            Color(0xf5051612),
-                          ],
-                          stops: [0.18, 0.48, 1],
-                        ),
-                      ),
-                    ),
-                    Padding(
-                      padding: const EdgeInsets.all(20),
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        mainAxisAlignment: MainAxisAlignment.end,
-                        children: [
-                          Text(
-                            category,
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: const TextStyle(
-                              color: Color(0xffd5f347),
-                              fontWeight: FontWeight.bold,
-                            ),
-                          ),
-                          const SizedBox(height: 8),
-                          Flexible(
-                            flex: 2,
-                            fit: FlexFit.loose,
-                            child: Text(
-                              item['title']!,
-                              maxLines: 4,
-                              overflow: TextOverflow.ellipsis,
-                              style: const TextStyle(
-                                fontSize: 22,
-                                height: 1.3,
-                                color: Colors.white,
-                                fontWeight: FontWeight.w800,
-                              ),
-                            ),
-                          ),
-                          const SizedBox(height: 14),
-                          const Row(
-                            children: [
-                              Text(
-                                '상세 보기',
-                                style: TextStyle(
-                                  color: Colors.white,
-                                  fontSize: 13,
-                                ),
-                              ),
-                              SizedBox(width: 6),
-                              Icon(
-                                Icons.arrow_forward,
-                                color: Colors.white,
-                                size: 16,
-                              ),
-                            ],
-                          ),
-                        ],
-                      ),
-                    ),
-                  ],
-                ),
+            const SizedBox(width: 14),
+            ClipRRect(
+              borderRadius: BorderRadius.circular(12),
+              child: SizedBox.square(
+                dimension: 72,
+                child: _NewsArt(index: index),
               ),
             ),
           ],
@@ -469,10 +415,10 @@ class _NewsArt extends StatelessWidget {
             ),
           ),
           Align(
-            alignment: Alignment(index.isEven ? .55 : -.55, -.72),
+            alignment: Alignment.center,
             child: Transform.rotate(
               angle: index * .67 + .4,
-              child: const ShuttleIcon(size: 122),
+              child: const ShuttleIcon(size: 44),
             ),
           ),
         ],
@@ -486,7 +432,7 @@ class _CourtLines extends CustomPainter {
   void paint(Canvas canvas, Size size) {
     final paint = Paint()
       ..color = const Color(0x55ffffff)
-      ..strokeWidth = 2;
+      ..strokeWidth = 1;
     final width = size.width;
     final height = size.height;
     for (final x in [.15, .21, .79, .85]) {

@@ -6,6 +6,7 @@ import 'package:material_ui/material_ui.dart';
 import '../services/auth_service.dart';
 import 'join_screen.dart';
 import 'admin_member_screen.dart';
+import '../theme.dart';
 
 class LoginScreen extends StatefulWidget {
   final WidgetBuilder homeBuilder;
@@ -18,8 +19,8 @@ class LoginScreen extends StatefulWidget {
 }
 
 class _LoginScreenState extends State<LoginScreen> {
-  static const Color _forest = Color(0xff123e2c);
-  static const Color _cream = Color(0xfffff9ec);
+  static const Color _forest = RallyColors.ink;
+  static const Color _cream = RallyColors.ground;
 
   final TextEditingController _idCtrl = TextEditingController();
   final TextEditingController _pwCtrl = TextEditingController();
@@ -178,7 +179,7 @@ class _LoginScreenState extends State<LoginScreen> {
                     height: 50,
                     child: ElevatedButton(
                       style: ElevatedButton.styleFrom(
-                        backgroundColor: _forest,
+                        backgroundColor: RallyColors.accent,
                         foregroundColor: Colors.white,
                         shape: RoundedRectangleBorder(
                           borderRadius: BorderRadius.circular(12),

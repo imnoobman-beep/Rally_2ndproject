@@ -3,8 +3,9 @@ import 'dart:math' as math;
 import 'package:material_ui/material_ui.dart';
 
 import '../services/rally_calendar.dart' show calendarDayKey;
+import '../theme.dart';
 
-const _forest = Color(0xff123e2c);
+const _forest = RallyColors.ink;
 const _weekdays = ['일', '월', '화', '수', '목', '금', '토'];
 
 enum RallyCalendarView {
@@ -105,13 +106,13 @@ class RallyDateCalendar extends StatelessWidget {
     return Card(
       margin: EdgeInsets.zero,
       elevation: 5,
-      shadowColor: const Color(0x55304f3c),
-      color: const Color(0xfffffcf4),
+      shadowColor: const Color(0x1f1c1d1f),
+      color: RallyColors.surface,
       surfaceTintColor: Colors.transparent,
       clipBehavior: Clip.antiAlias,
       shape: RoundedRectangleBorder(
         borderRadius: BorderRadius.circular(22),
-        side: const BorderSide(color: Color(0xffe5dfce)),
+        side: const BorderSide(color: RallyColors.line),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -121,7 +122,7 @@ class RallyDateCalendar extends StatelessWidget {
               gradient: LinearGradient(
                 begin: Alignment.topLeft,
                 end: Alignment.bottomRight,
-                colors: [Color(0xff286347), Color(0xff0d3021)],
+                colors: [Color(0xff2d2f33), RallyColors.ink],
               ),
             ),
             child: Padding(
@@ -137,9 +138,10 @@ class RallyDateCalendar extends StatelessWidget {
                           ChoiceChip(
                             label: Text(option.label),
                             selected: option == view,
-                            selectedColor: const Color(0xffd5f347),
-                            backgroundColor: const Color(0xfffffcf4),
+                            selectedColor: RallyColors.accentSoft,
+                            backgroundColor: RallyColors.surface,
                             labelStyle: const TextStyle(color: _forest),
+                            checkmarkColor: _forest,
                             onSelected: (selected) {
                               if (selected) onViewSelected?.call(option);
                             },
@@ -174,7 +176,7 @@ class RallyDateCalendar extends StatelessWidget {
                               Text(
                                 attendanceLabel,
                                 style: const TextStyle(
-                                  color: Color(0xffdfedce),
+                                  color: Color(0xffd5d7dc),
                                 ),
                               ),
                           ],
@@ -273,7 +275,7 @@ class RallyDateCalendar extends StatelessWidget {
     final inRange = date.year >= 1900 && date.year <= 2200;
     final border = RoundedRectangleBorder(
       borderRadius: BorderRadius.circular(9),
-      side: BorderSide(color: isToday ? _forest : const Color(0xffece7d9)),
+      side: BorderSide(color: isToday ? _forest : RallyColors.line),
     );
     void select() => onDaySelected(date);
     return Semantics(
@@ -285,9 +287,9 @@ class RallyDateCalendar extends StatelessWidget {
       onTap: inRange ? select : null,
       excludeSemantics: true,
       child: Material(
-        color: selected ? const Color(0xffd5f347) : Colors.white,
+        color: selected ? RallyColors.accentSoft : Colors.white,
         elevation: selected ? 3 : 1,
-        shadowColor: const Color(0x55304f3c),
+        shadowColor: const Color(0x1f1c1d1f),
         shape: border,
         child: InkWell(
           key: ValueKey('calendar-day-${date.year}-${date.month}-${date.day}'),

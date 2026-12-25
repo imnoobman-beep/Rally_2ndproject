@@ -12,6 +12,7 @@ import '../widgets/map_search_dialog.dart';
 import '../widgets/match_detail_sheet.dart';
 import '../widgets/match_form_sheet.dart';
 import '../widgets/venue_review_sheet.dart';
+import '../theme.dart';
 
 class MatchTab extends StatefulWidget {
   final bool guest;
@@ -24,9 +25,9 @@ class MatchTab extends StatefulWidget {
   const MatchTab({
     super.key,
     this.guest = false,
-    this.forestColor = const Color(0xff123e2c),
-    this.limeColor = const Color(0xffd5f347),
-    this.sandColor = const Color(0xfff1ead7),
+    this.forestColor = RallyColors.ink,
+    this.limeColor = RallyColors.accentSoft,
+    this.sandColor = RallyColors.surface,
     this.currentUserId,
     this.calendar,
   });
@@ -144,7 +145,7 @@ class _MatchTabState extends State<MatchTab> {
       isScrollControlled: true,
       enableDrag: false,
       isDismissible: false,
-      backgroundColor: const Color(0xfff7f6f0),
+      backgroundColor: RallyColors.ground,
       builder: (_) => MatchFormSheet(
         calendar: widget.calendar,
         forestColor: widget.forestColor,
@@ -169,7 +170,7 @@ class _MatchTabState extends State<MatchTab> {
       context: context,
       isScrollControlled: true,
       showDragHandle: true,
-      backgroundColor: const Color(0xfff7f6f0),
+      backgroundColor: RallyColors.ground,
       builder: (_) => VenueReviewWriterSheet(
         forestColor: widget.forestColor,
         match: match,
@@ -193,7 +194,7 @@ class _MatchTabState extends State<MatchTab> {
       context: context,
       isScrollControlled: true,
       showDragHandle: true,
-      backgroundColor: const Color(0xfff7f6f0),
+      backgroundColor: RallyColors.ground,
       builder: (_) => MatchDetailSheet(
         forestColor: widget.forestColor,
         limeColor: widget.limeColor,
@@ -386,9 +387,11 @@ class _MatchTabState extends State<MatchTab> {
               const SizedBox(height: 6),
               FilledButton(
                 style: FilledButton.styleFrom(
-                  backgroundColor: joined ? Colors.white : widget.forestColor,
+                  backgroundColor: joined ? Colors.white : RallyColors.accent,
                   foregroundColor: joined ? widget.forestColor : Colors.white,
-                  side: BorderSide(color: widget.forestColor),
+                  side: BorderSide(
+                    color: joined ? RallyColors.line : RallyColors.accent,
+                  ),
                 ),
                 onPressed:
                     _changingParticipation.contains(
@@ -580,7 +583,7 @@ class _MatchTabState extends State<MatchTab> {
                   style: FilledButton.styleFrom(
                     minimumSize: const Size(0, 48),
                     padding: const EdgeInsets.symmetric(horizontal: 6),
-                    backgroundColor: widget.forestColor,
+                    backgroundColor: RallyColors.accent,
                   ),
                   onPressed: widget.guest ? _loginNotice : _openMatchFormSheet,
                   icon: const Icon(Icons.add, size: 20),

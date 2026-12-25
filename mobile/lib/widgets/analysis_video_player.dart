@@ -162,7 +162,7 @@ class _AnalysisVideoPlayerState extends State<AnalysisVideoPlayer> {
 
                           child: Icon(
                             Icons.play_arrow_rounded,
-                            color: widget.lime,
+                            color: Colors.white,
                             size: 42,
                           ),
                         ),
@@ -198,9 +198,13 @@ class _AnalysisVideoPlayerState extends State<AnalysisVideoPlayer> {
                     allowScrubbing: true,
 
                     colors: VideoProgressColors(
-                      playedColor: widget.forest,
-                      bufferedColor: Colors.grey.shade400,
-                      backgroundColor: Colors.grey.shade300,
+                      playedColor: widget.lime,
+                      bufferedColor: Theme.of(context)
+                          .colorScheme
+                          .outline,
+                      backgroundColor: Theme.of(context)
+                          .colorScheme
+                          .surfaceContainerHighest,
                     ),
                   ),
                 ),

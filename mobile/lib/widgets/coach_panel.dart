@@ -8,6 +8,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../services/gemini_coach.dart';
 import '../services/movement_coach.dart';
+import '../theme.dart';
 
 class CoachPanel extends StatefulWidget {
   final MovementCoach coach;
@@ -90,8 +91,8 @@ class _CoachPanelState extends State<CoachPanel> {
                       widget.onChat?.call();
                       Navigator.push(
                         context,
-                        MaterialPageRoute(
-                          builder: (_) => CoachConversation(
+                        rallyNightRoute<void>(
+                          (_) => CoachConversation(
                             chat: chat,
                             scope: widget.scope,
                           ),

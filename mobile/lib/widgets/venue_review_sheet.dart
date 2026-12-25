@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../services/match_api.dart';
+import '../theme.dart';
 
 class VenueReviewWriterSheet extends StatefulWidget {
   final Color forestColor;
@@ -87,7 +88,7 @@ class _VenueReviewWriterSheetState extends State<VenueReviewWriterSheet> {
             const SizedBox(height: 14),
             FilledButton(
               style: FilledButton.styleFrom(
-                backgroundColor: forest,
+                backgroundColor: RallyColors.accent,
                 foregroundColor: Colors.white,
                 padding: const EdgeInsets.symmetric(vertical: 14),
               ),
@@ -174,7 +175,7 @@ class VenueReviewListSection extends StatelessWidget {
             const SizedBox(width: 8),
             FilledButton(
               style: FilledButton.styleFrom(
-                backgroundColor: forestColor,
+                backgroundColor: RallyColors.accent,
                 foregroundColor: Colors.white,
               ),
               onPressed: onSearch,

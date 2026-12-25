@@ -17,11 +17,13 @@ import 'services/rally_calendar.dart';
 import 'widgets/home_calendar.dart';
 import 'services/social_login.dart'
     if (dart.library.js_interop) 'services/social_login_web.dart';
+import 'theme.dart';
 
-const forest = Color(0xff123e2c);
-const lime = Color(0xffd5f347);
-const cream = Color(0xfffff9ec);
-const sand = Color(0xfff1ead7);
+// 기존 화면들이 인자로 받는 이름입니다. 값은 theme.dart의 공통 색을 따릅니다.
+const forest = RallyColors.ink;
+const lime = RallyColors.accentSoft;
+const cream = RallyColors.ground;
+const sand = RallyColors.surface;
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -38,10 +40,7 @@ class MyApp extends StatelessWidget {
   Widget build(BuildContext context) => MaterialApp(
     title: 'RALLY',
     debugShowCheckedModeBanner: false,
-    theme: ThemeData(
-      colorScheme: ColorScheme.fromSeed(seedColor: forest, primary: forest),
-      scaffoldBackgroundColor: cream,
-    ),
+    theme: rallyTheme,
     builder: (context, child) => Localizations(
       locale: const Locale('en', 'US'),
       delegates: const [
@@ -83,6 +82,7 @@ class _RallyScreenState extends State<RallyScreen>
     Icons.groups_outlined,
     Icons.person_outline,
   ];
+  static const _analysisTab = 2;
   int tab = 0;
   late final RallyCalendar _calendar = RallyCalendar(
     guest: widget.guest,
@@ -282,15 +282,19 @@ class _RallyScreenState extends State<RallyScreen>
     );
   }
 
+  // 영상분석 탭에 가까워질수록 상단과 하단 메뉴도 함께 어두워집니다.
+  Color _shade(Color day, Color night) =>
+      Color.lerp(day, night, _menuWeight(_analysisTab))!;
+
   Widget _pageHeading(int pageIndex) => Row(
     mainAxisAlignment: MainAxisAlignment.spaceBetween,
     children: [
       Text(
         labels[pageIndex],
-        style: const TextStyle(
-          color: forest,
-          fontSize: 30,
-          fontWeight: FontWeight.w900,
+        style: TextStyle(
+          color: pageIndex == _analysisTab ? RallyNight.ink : forest,
+          fontSize: 26,
+          fontWeight: FontWeight.w800,
         ),
       ),
       if (pageIndex == 1)
@@ -309,7 +313,15 @@ class _RallyScreenState extends State<RallyScreen>
   List<Widget> content(int pageIndex) {
     switch (pageIndex) {
       case 0:
-        return [HomeTab(guest: widget.guest, calendar: _calendar)];
+        return [
+          HomeTab(
+            guest: widget.guest,
+            active: tab == 0,
+            calendar: _calendar,
+            onOpenTab: select,
+            onOpenCalendar: _openCalendar,
+          ),
+        ];
       case 1:
         return [
           MatchTab(
@@ -325,9 +337,9 @@ class _RallyScreenState extends State<RallyScreen>
         return [
           AnalysisTab(
             guest: widget.guest,
-            forest: forest,
-            lime: lime,
-            sand: sand,
+            forest: RallyNight.ink,
+            lime: RallyNight.accent,
+            sand: RallyNight.surface,
           ),
         ];
       case 3:
@@ -348,14 +360,14 @@ class _RallyScreenState extends State<RallyScreen>
     return Scaffold(
       extendBody: true,
       appBar: AppBar(
-        backgroundColor: cream,
-        foregroundColor: forest,
+        backgroundColor: _shade(cream, RallyNight.ground),
+        foregroundColor: _shade(forest, RallyNight.ink),
         title: const Text(
           'RALLY',
           style: TextStyle(
             fontWeight: FontWeight.w900,
             fontStyle: FontStyle.italic,
-            fontSize: 30,
+            fontSize: 25,
           ),
         ),
         actions: [
@@ -412,6 +424,7 @@ class _RallyScreenState extends State<RallyScreen>
           itemCount: labels.length,
           itemBuilder: (context, pageIndex) => _RallyTabPage(
             key: ValueKey('rally-page-$pageIndex'),
+            night: pageIndex == _analysisTab,
             child: Center(
               child: ConstrainedBox(
                 constraints: const BoxConstraints(maxWidth: 560),
@@ -450,10 +463,10 @@ class _RallyScreenState extends State<RallyScreen>
               children: [
                 Material(
                   key: const ValueKey('rally-floating-nav'),
-                  color: forest,
-                  elevation: 12,
-                  shadowColor: const Color(0x660d3022),
-                  borderRadius: BorderRadius.circular(30),
+                  color: _shade(RallyColors.surface, RallyNight.surface),
+                  elevation: 10,
+                  shadowColor: const Color(0x331c1d1f),
+                  borderRadius: BorderRadius.circular(24),
                   clipBehavior: Clip.antiAlias,
                   child: Padding(
                     padding: const EdgeInsets.symmetric(
@@ -487,10 +500,8 @@ class _RallyScreenState extends State<RallyScreen>
                                       height: 36,
                                       decoration: BoxDecoration(
                                         color: Color.lerp(
-                                          index == 2
-                                              ? const Color(0x26d5f347)
-                                              : Colors.transparent,
-                                          lime,
+                                          Colors.transparent,
+                                          _shade(lime, RallyNight.raised),
                                           _menuWeight(index),
                                         ),
                                         borderRadius: BorderRadius.circular(18),
@@ -506,8 +517,14 @@ class _RallyScreenState extends State<RallyScreen>
                                           icons[index],
                                           size: 23,
                                           color: Color.lerp(
-                                            index == 2 ? lime : Colors.white70,
-                                            forest,
+                                            _shade(
+                                              RallyColors.muted,
+                                              RallyNight.muted,
+                                            ),
+                                            _shade(
+                                              RallyColors.accent,
+                                              RallyNight.ink,
+                                            ),
                                             _menuWeight(index),
                                           ),
                                         ),
@@ -519,10 +536,16 @@ class _RallyScreenState extends State<RallyScreen>
                                       child: Text(
                                         labels[index],
                                         style: TextStyle(
-                                          fontSize: 11,
+                                          fontSize: 12,
                                           color: Color.lerp(
-                                            Colors.white70,
-                                            lime,
+                                            _shade(
+                                              RallyColors.muted,
+                                              RallyNight.muted,
+                                            ),
+                                            _shade(
+                                              RallyColors.ink,
+                                              RallyNight.ink,
+                                            ),
                                             _menuWeight(index),
                                           ),
                                           fontWeight: _menuWeight(index) >= 0.5
@@ -597,9 +620,14 @@ class _RallyScreenState extends State<RallyScreen>
 
 // [페이지 상태 유지] 탭을 다시 방문할 때 기존 화면 입력값과 상태를 유지합니다.
 class _RallyTabPage extends StatefulWidget {
-  const _RallyTabPage({super.key, required this.child});
+  const _RallyTabPage({
+    super.key,
+    required this.child,
+    this.night = false,
+  });
 
   final Widget child;
+  final bool night;
 
   @override
   State<_RallyTabPage> createState() => _RallyTabPageState();
@@ -613,7 +641,11 @@ class _RallyTabPageState extends State<_RallyTabPage>
   @override
   Widget build(BuildContext context) {
     super.build(context);
-    return widget.child;
+    if (!widget.night) return widget.child;
+    return Theme(
+      data: rallyNightTheme,
+      child: Material(color: RallyNight.ground, child: widget.child),
+    );
   }
 }
 
@@ -667,7 +699,7 @@ class _ShuttleFlightPainter extends CustomPainter {
         center,
         16 + landing * 19,
         Paint()
-          ..color = lime.withValues(alpha: (1 - landing) * 0.85)
+          ..color = RallyColors.accent.withValues(alpha: (1 - landing) * 0.85)
           ..style = PaintingStyle.stroke
           ..strokeWidth = 2.5 * (1 - landing),
       );
@@ -689,7 +721,7 @@ class _ShuttleFlightPainter extends CustomPainter {
         start,
         end,
         Paint()
-          ..color = forest.withValues(alpha: (7 - i) * 0.065)
+          ..color = Colors.white.withValues(alpha: (7 - i) * 0.065)
           ..strokeCap = StrokeCap.round
           ..strokeWidth = 2.5 + (7 - i) * 0.3,
       );
@@ -697,7 +729,7 @@ class _ShuttleFlightPainter extends CustomPainter {
         start,
         end,
         Paint()
-          ..color = lime.withValues(alpha: (7 - i) * 0.115)
+          ..color = RallyColors.accent.withValues(alpha: (7 - i) * 0.115)
           ..strokeCap = StrokeCap.round
           ..strokeWidth = 1.5 + (7 - i) * 0.28,
       );
@@ -725,18 +757,18 @@ class _ShuttleFlightPainter extends CustomPainter {
       ..strokeWidth = 1.15
       ..strokeJoin = StrokeJoin.round;
 
-    canvas.drawPath(feathers, Paint()..color = cream);
+    canvas.drawPath(feathers, Paint()..color = Colors.white);
     canvas.drawPath(feathers, outline);
     for (final rib in [-5.5, 0.0, 5.5]) {
       canvas.drawLine(
         Offset(-12.5, rib),
         Offset(0, rib * 0.28),
         Paint()
-          ..color = const Color(0xff9cae9d)
+          ..color = const Color(0xffa9abb0)
           ..strokeWidth = 0.9,
       );
     }
-    canvas.drawRRect(cork, Paint()..color = lime);
+    canvas.drawRRect(cork, Paint()..color = RallyColors.accent);
     canvas.drawRRect(cork, outline);
     canvas.drawLine(
       const Offset(0, -4.6),

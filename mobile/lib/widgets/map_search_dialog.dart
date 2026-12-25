@@ -4,6 +4,7 @@ import 'package:geolocator/geolocator.dart';
 import 'package:latlong2/latlong.dart';
 
 import '../services/match_api.dart';
+import '../theme.dart';
 
 class MapSearchDialog extends StatefulWidget {
   final Color forestColor;
@@ -16,8 +17,8 @@ class MapSearchDialog extends StatefulWidget {
 
   const MapSearchDialog({
     super.key,
-    this.forestColor = const Color(0xff123e2c),
-    this.limeColor = const Color(0xffd5f347),
+    this.forestColor = RallyColors.ink,
+    this.limeColor = RallyColors.accentSoft,
     this.initialVenueType = '전체',
     this.preview = false,
     this.search,
@@ -215,7 +216,6 @@ class _MapSearchDialogState extends State<MapSearchDialog> {
   @override
   Widget build(BuildContext context) {
     final forest = widget.forestColor;
-    final lime = widget.limeColor;
 
     return Dialog(
       insetPadding: const EdgeInsets.all(16),
@@ -277,7 +277,6 @@ class _MapSearchDialogState extends State<MapSearchDialog> {
                         child: ChoiceChip(
                           label: Text(type),
                           selected: _venueType == type,
-                          selectedColor: lime,
                           onSelected: (_) {
                             if (_venueType == type) return;
                             setState(() => _venueType = type);
@@ -293,7 +292,6 @@ class _MapSearchDialogState extends State<MapSearchDialog> {
                   FilterChip(
                     label: const Text('배드민턴장'),
                     selected: _badmintonOnly,
-                    selectedColor: lime,
                     onSelected: (val) {
                       setState(() => _badmintonOnly = val);
                       _runSearch(moveMap: false);
@@ -445,7 +443,7 @@ class _MapSearchDialogState extends State<MapSearchDialog> {
                 ),
               if (_picked != null)
                 Card(
-                  color: const Color(0x55d5f347),
+                  color: RallyColors.accentSoft,
                   elevation: 0,
                   child: ListTile(
                     dense: true,
@@ -460,7 +458,7 @@ class _MapSearchDialogState extends State<MapSearchDialog> {
               const SizedBox(height: 6),
               FilledButton(
                 style: FilledButton.styleFrom(
-                  backgroundColor: forest,
+                  backgroundColor: RallyColors.accent,
                   foregroundColor: Colors.white,
                 ),
                 onPressed: widget.preview

@@ -5,8 +5,9 @@ import '../services/mypage_store.dart';
 
 import '../services/rally_calendar.dart';
 import 'rally_date_calendar.dart';
+import '../theme.dart';
 
-const _forest = Color(0xff123e2c);
+const _forest = RallyColors.ink;
 
 extension on CalendarKind {
   bool get isMyPageEntry =>

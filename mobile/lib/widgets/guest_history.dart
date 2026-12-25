@@ -7,6 +7,7 @@ import '../services/guest_records.dart';
 import '../services/court_tracking.dart';
 import 'track_results.dart';
 import 'growth_panel.dart';
+import '../theme.dart';
 
 class SaveGuestRecord extends StatefulWidget {
   final CourtTracker tracker;
@@ -143,8 +144,8 @@ class _GuestHistoryState extends State<GuestHistory> {
       if (!mounted) return;
       await Navigator.push(
         context,
-        MaterialPageRoute(
-          builder: (_) => Scaffold(
+        rallyNightRoute<void>(
+          (_) => Scaffold(
             appBar: AppBar(title: Text(title)),
             body: SafeArea(
               child: SingleChildScrollView(

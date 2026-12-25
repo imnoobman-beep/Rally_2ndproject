@@ -42,10 +42,7 @@ class CourtGuide extends StatelessWidget {
                 ? '${placed + 1}번 · ${order[placed]}'
                 : '네 점을 드래그해 위치를 조절할 수 있어요.',
             textAlign: TextAlign.center,
-            style: const TextStyle(
-              fontWeight: FontWeight.w800,
-              color: Color(0xff123e2c),
-            ),
+            style: const TextStyle(fontWeight: FontWeight.w800),
           ),
         ),
       ],

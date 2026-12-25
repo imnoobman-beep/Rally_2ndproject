@@ -19,11 +19,12 @@ import '../services/rally_calendar.dart';
 import '../widgets/home_calendar.dart';
 import '../widgets/rally_date_calendar.dart';
 import '../widgets/web_growth_card.dart';
+import '../theme.dart';
 
-const _forest = Color(0xff123e2c);
-const _lime = Color(0xffd5f347);
-const _cream = Color(0xfffff9ec);
-const _sand = Color(0xfff1ead7);
+const _forest = RallyColors.ink;
+const _lime = RallyColors.accentSoft;
+const _cream = RallyColors.ground;
+const _sand = RallyColors.surface;
 const _grades = ['왕초심', '초심', 'D', 'C', 'B', 'A', '준자강', '자강'];
 
 // 프로필의 지역/전국 선택 항목은 여기서 각각 바꿉니다. 대회 출전 급수는 _grades를 사용합니다.
@@ -42,10 +43,7 @@ void main() {
   runApp(
     MaterialApp(
       debugShowCheckedModeBanner: false,
-      theme: ThemeData(
-        colorScheme: ColorScheme.fromSeed(seedColor: _forest, primary: _forest),
-        scaffoldBackgroundColor: _cream,
-      ),
+      theme: rallyTheme,
       home: Scaffold(
         appBar: AppBar(title: const Text('마이페이지')),
         body: Center(
@@ -257,7 +255,7 @@ class _MyPageTabState extends State<MyPageTab> with WidgetsBindingObserver {
           ),
         if (due.isNotEmpty)
           Card(
-            color: const Color(0xffeaf5bb),
+            color: RallyColors.accentSoft,
             child: ListTile(
               leading: const Icon(
                 Icons.notifications_active_outlined,
@@ -773,7 +771,7 @@ class _RecordsPageState extends State<_RecordsPage> {
         children: [
           if (kind == _RecordKind.event) ...[
             Card(
-              color: const Color(0xffeaf5bb),
+              color: RallyColors.accentSoft,
               child: ListTile(
                 title: Text('경기 승률 ${_rate(wins, wins + losses)}'),
                 subtitle: Text('$wins승 $losses패 · 대회 ${visible.length}회'),

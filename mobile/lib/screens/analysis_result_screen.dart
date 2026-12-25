@@ -50,13 +50,18 @@ class _ResultState extends State<AnalysisResultScreen> {
   Widget metric(String name, String value) => Column(
     crossAxisAlignment: CrossAxisAlignment.start,
     children: [
-      Text(name, style: const TextStyle(color: Colors.white)),
+      Text(
+        name,
+        style: TextStyle(
+          color: Theme.of(context).colorScheme.onSurfaceVariant,
+        ),
+      ),
       const SizedBox(height: 6),
       Text(
         value,
         style: TextStyle(
-          fontSize: 22,
-          color: widget.lime,
+          fontSize: 24,
+          color: widget.forest,
           fontWeight: FontWeight.bold,
         ),
       ),
@@ -71,8 +76,10 @@ class _ResultState extends State<AnalysisResultScreen> {
           child: LinearProgressIndicator(
             value: value is num ? (value / 100).clamp(0, 1).toDouble() : 0,
             minHeight: 9,
-            color: widget.forest,
-            backgroundColor: widget.sand,
+            color: widget.lime,
+            backgroundColor: Theme.of(context)
+                .colorScheme
+                .surfaceContainerHighest,
           ),
         ),
         SizedBox(
@@ -125,7 +132,6 @@ class _ResultState extends State<AnalysisResultScreen> {
               ChoiceChip(
                 label: Text(label(ids[i], players[ids[i]])),
                 selected: i == selected,
-                selectedColor: widget.lime,
                 onSelected: (_) => setState(() => selected = i),
               ),
           ],
@@ -134,8 +140,8 @@ class _ResultState extends State<AnalysisResultScreen> {
         Container(
           padding: const EdgeInsets.all(20),
           decoration: BoxDecoration(
-            color: widget.forest,
-            borderRadius: BorderRadius.circular(20),
+            color: widget.sand,
+            borderRadius: BorderRadius.circular(16),
           ),
           child: Wrap(
             spacing: 32,

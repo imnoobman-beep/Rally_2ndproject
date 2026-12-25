@@ -4,6 +4,7 @@ import '../services/match_api.dart';
 import '../services/rally_calendar.dart';
 import 'calendar_prompt.dart';
 import 'map_search_dialog.dart';
+import '../theme.dart';
 
 class MatchFormSheet extends StatefulWidget {
   final Color forestColor;
@@ -274,14 +275,12 @@ class _MatchFormSheetState extends State<MatchFormSheet> {
                     ChoiceChip(
                       label: const Text('단식'),
                       selected: _matchType == '단식',
-                      selectedColor: widget.limeColor,
                       onSelected: (_) => setState(() => _matchType = '단식'),
                     ),
                     const SizedBox(width: 8),
                     ChoiceChip(
                       label: const Text('복식'),
                       selected: _matchType == '복식',
-                      selectedColor: widget.limeColor,
                       onSelected: (_) => setState(() => _matchType = '복식'),
                     ),
                   ],
@@ -313,7 +312,6 @@ class _MatchFormSheetState extends State<MatchFormSheet> {
                       ChoiceChip(
                         label: Text(vType),
                         selected: _selectedVenueType == vType,
-                        selectedColor: widget.limeColor,
                         onSelected: (_) {
                           setState(() {
                             if (_placeQueryCtrl.text == _selectedPlaceName) {
@@ -449,7 +447,7 @@ class _MatchFormSheetState extends State<MatchFormSheet> {
                   const SizedBox(width: 8),
                   FilledButton(
                     style: FilledButton.styleFrom(
-                      backgroundColor: forest,
+                      backgroundColor: RallyColors.accent,
                       foregroundColor: Colors.white,
                       padding: const EdgeInsets.symmetric(
                         horizontal: 16,
@@ -578,7 +576,7 @@ class _MatchFormSheetState extends State<MatchFormSheet> {
               const SizedBox(height: 18),
               FilledButton(
                 style: FilledButton.styleFrom(
-                  backgroundColor: forest,
+                  backgroundColor: RallyColors.accent,
                   foregroundColor: Colors.white,
                   padding: const EdgeInsets.symmetric(vertical: 14),
                 ),

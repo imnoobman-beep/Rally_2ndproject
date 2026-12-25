@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../services/auth_service.dart';
+import '../theme.dart';
 
 class JoinScreen extends StatefulWidget {
   const JoinScreen({super.key});
@@ -10,10 +11,9 @@ class JoinScreen extends StatefulWidget {
 }
 
 class _JoinScreenState extends State<JoinScreen> {
-  static const Color forest = Color(0xff123e2c);
-  static const Color lime = Color(0xffd5f347);
-  static const Color cream = Color(0xfffff9ec);
-  static const Color sand = Color(0xfff1ead7);
+  static const Color forest = RallyColors.ink;
+  static const Color cream = RallyColors.ground;
+  static const Color sand = RallyColors.surface;
 
   // 필수 입력 컨트롤러
   final TextEditingController _idCtrl = TextEditingController();
@@ -275,12 +275,10 @@ class _JoinScreenState extends State<JoinScreen> {
                         label: Text(
                           item,
                           style: TextStyle(
-                            color: forest,
                             fontWeight: selected ? FontWeight.w800 : FontWeight.w500,
                           ),
                         ),
                         selected: selected,
-                        selectedColor: lime,
                         backgroundColor: sand,
                         onSelected: (val) {
                           setState(() {
@@ -305,7 +303,7 @@ class _JoinScreenState extends State<JoinScreen> {
                     height: 50,
                     child: ElevatedButton(
                       style: ElevatedButton.styleFrom(
-                        backgroundColor: forest,
+                        backgroundColor: RallyColors.accent,
                         foregroundColor: Colors.white,
                         shape: RoundedRectangleBorder(
                           borderRadius: BorderRadius.circular(12),

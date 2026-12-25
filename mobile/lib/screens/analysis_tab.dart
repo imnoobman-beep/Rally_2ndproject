@@ -8,6 +8,7 @@ import 'package:image_picker/image_picker.dart';
 import '../widgets/analysis_video_player.dart';
 import '../models/analysis_model.dart';
 import '../services/analysis_api.dart';
+import '../theme.dart';
 
 class AnalysisTab extends StatefulWidget {
   final bool guest;
@@ -281,17 +282,20 @@ class _AnalysisTabState extends State<AnalysisTab> {
   Widget heroIntro() => Card(
     color: sand,
     elevation: 0,
-    child: Padding(
-      padding: const EdgeInsets.all(24),
+    margin: EdgeInsets.zero,
+    clipBehavior: Clip.antiAlias,
+    child: Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        if (selectedVideo == null) _heroPhoto(),
+        Padding(
+      padding: const EdgeInsets.fromLTRB(20, 16, 20, 20),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Icon(Icons.video_library_outlined, size: 46, color: forest),
-          const SizedBox(height: 12),
           const Text(
             '경기 영상 분석',
-            textAlign: TextAlign.center,
-            style: TextStyle(fontSize: 22, fontWeight: FontWeight.w800),
+            style: TextStyle(fontSize: 21, fontWeight: FontWeight.w700),
           ),
           const SizedBox(height: 16),
           if (!widget.guest && _supportsLocal) ...[
@@ -347,10 +351,6 @@ class _AnalysisTabState extends State<AnalysisTab> {
             else
             FilledButton.icon(
               onPressed: isUploading ? null : startAnalysis,
-              style: FilledButton.styleFrom(
-                backgroundColor: lime,
-                foregroundColor: forest,
-              ),
               icon: isUploading
                   ? const SizedBox(
                       width: 18,
@@ -377,8 +377,29 @@ class _AnalysisTabState extends State<AnalysisTab> {
           ],
         ],
       ),
+        ),
+      ],
     ),
   );
+
+  // 분석 결과가 어떤 모습인지 영상을 고르기 전에 보여줍니다.
+  Widget _heroPhoto() => ExcludeSemantics(
+    child: SizedBox(
+      height: 210,
+      child: ClipRect(
+        child: Transform.scale(
+          scale: 1.12,
+          alignment: Alignment.topRight,
+          child: Image.asset(
+            'assets/rally-hero.png',
+            fit: BoxFit.cover,
+            alignment: const Alignment(0, -.75),
+          ),
+        ),
+      ),
+    ),
+  );
+
   // 영상 삭제 처리
   Future<void> deleteAnalysis(AnalysisModel analysis) async {
     // 중복 삭제 방지
@@ -499,9 +520,9 @@ class _AnalysisTabState extends State<AnalysisTab> {
                 child: Text(
                   'NEW',
                   style: TextStyle(
-                    color: forest,
-                    fontSize: 11,
-                    fontWeight: FontWeight.w900,
+                    color: Theme.of(context).colorScheme.onSecondary,
+                    fontSize: 12,
+                    fontWeight: FontWeight.w700,
                   ),
                 ),
               ),
@@ -540,8 +561,12 @@ class _AnalysisTabState extends State<AnalysisTab> {
               child: LinearProgressIndicator(
                 value: analysis.progress / 100,
                 minHeight: 7,
-                backgroundColor: Colors.black12,
-                color: analysis.status == 'FAILED' ? Colors.red : lime,
+                backgroundColor: Theme.of(context)
+                    .colorScheme
+                    .surfaceContainerHighest,
+                color: analysis.status == 'FAILED'
+                    ? Theme.of(context).colorScheme.error
+                    : lime,
               ),
             ),
 
@@ -584,8 +609,8 @@ class _AnalysisTabState extends State<AnalysisTab> {
                 icon: const Icon(Icons.insights),
                 label: const Text('분석 결과 보기'),
                 onPressed: () => Navigator.of(context).push(
-                  MaterialPageRoute(
-                    builder: (_) => AnalysisResultScreen(
+                  rallyNightRoute<void>(
+                    (_) => AnalysisResultScreen(
                       videoId: analysis.videoId,
                       title: analysis.title,
                       forest: forest,
@@ -614,7 +639,9 @@ class _AnalysisTabState extends State<AnalysisTab> {
                   deletingIds.contains(analysis.videoId) ? '삭제 중...' : '삭제',
                 ),
 
-                style: TextButton.styleFrom(foregroundColor: Colors.red),
+                style: TextButton.styleFrom(
+                  foregroundColor: Theme.of(context).colorScheme.error,
+                ),
               ),
             ),
           ),
@@ -694,7 +721,7 @@ class _AnalysisTabState extends State<AnalysisTab> {
             child: Center(
               child: Text(
                 '아직 분석한 영상이 없습니다.',
-                style: TextStyle(color: Colors.grey),
+                style: TextStyle(color: RallyNight.muted),
               ),
             ),
           )
