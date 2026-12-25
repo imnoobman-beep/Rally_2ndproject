@@ -2,6 +2,11 @@ package com.example.rally_mobile
 
 import android.content.Intent
 import android.os.Build
+import android.net.Uri
+import com.google.mlkit.vision.common.InputImage
+import com.google.mlkit.vision.text.TextRecognition
+import com.google.mlkit.vision.text.latin.TextRecognizerOptions
+import java.io.File
 import io.flutter.embedding.android.FlutterActivity
 
 import io.flutter.embedding.engine.FlutterEngine
@@ -30,6 +35,28 @@ class MainActivity : FlutterActivity() {
     override fun configureFlutterEngine(engine: FlutterEngine) {
         super.configureFlutterEngine(engine)
         NaverLoginBridge(this, engine.dartExecutor.binaryMessenger)
+        MethodChannel(engine.dartExecutor.binaryMessenger, "rally/score_photo").setMethodCallHandler { call, result ->
+            if (call.method != "recognize") {
+                result.notImplemented()
+                return@setMethodCallHandler
+            }
+            val path = call.arguments as? String
+            if (path.isNullOrBlank()) {
+                result.error("image", "Missing score photo", null)
+                return@setMethodCallHandler
+            }
+            try {
+                val image = InputImage.fromFilePath(applicationContext, Uri.fromFile(File(path)))
+                val recognizer = TextRecognition.getClient(TextRecognizerOptions.DEFAULT_OPTIONS)
+                recognizer.process(image).addOnCompleteListener { task ->
+                    recognizer.close()
+                    if (task.isSuccessful) result.success(task.result.text)
+                    else result.error("ocr", task.exception?.message, null)
+                }
+            } catch (error: Exception) {
+                result.error("image", error.message, null)
+            }
+        }
         MethodChannel(engine.dartExecutor.binaryMessenger, "rally/club_proximity").setMethodCallHandler { call, result ->
             when (call.method) {
                 "androidSdk" -> result.success(Build.VERSION.SDK_INT)

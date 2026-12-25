@@ -11,7 +11,7 @@ import 'screens/match_tab.dart';
 import 'screens/login_screen.dart';
 import 'screens/splash_screen.dart';
 import 'screens/admin_member_screen.dart';
-import 'screens/mypage_tab.dart' show MyPageTab;
+import 'screens/mypage_tab.dart' show MyPageTab, openTournamentRecords;
 import 'services/auth_service.dart';
 import 'services/rally_calendar.dart';
 import 'widgets/home_calendar.dart';
@@ -275,7 +275,17 @@ class _RallyScreenState extends State<RallyScreen>
               18,
               MediaQuery.paddingOf(context).bottom + 16,
             ),
-            children: [RallyCalendarPanel(calendar: _calendar)],
+            children: [
+              OutlinedButton.icon(
+                onPressed: () {
+                  Navigator.pop(context);
+                  openTournamentRecords(this.context, _calendar);
+                },
+                icon: const Icon(Icons.emoji_events_outlined),
+                label: const Text('대회 참가 기록'),
+              ),
+              RallyCalendarPanel(calendar: _calendar),
+            ],
           ),
         ),
       ),
@@ -333,11 +343,16 @@ class _RallyScreenState extends State<RallyScreen>
       case 3:
         return [
           widget.guest
-              ? const GroupTab(api: GuestGroupApi(), forest: forest, sand: sand)
-              : const GroupTab(forest: forest, sand: sand),
+              ? GroupTab(
+                  api: const GuestGroupApi(),
+                  forest: forest,
+                  sand: sand,
+                  calendar: _calendar,
+                )
+              : GroupTab(forest: forest, sand: sand, calendar: _calendar),
         ];
       case 4:
-        return [MyPageTab(calendar: _calendar)];
+        return [MyPageTab(calendar: _calendar, guest: widget.guest)];
       default:
         return [];
     }

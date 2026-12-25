@@ -1,11 +1,14 @@
 import 'package:flutter/foundation.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../widgets/glass_popup.dart';
+
 import '../services/club_api.dart';
 import '../services/club_community_api.dart';
 import '../services/group_venue.dart';
 import '../services/proximity/club_proximity_api.dart';
 import '../services/recruitment_api.dart';
+import '../services/rally_calendar.dart';
 import 'club_detail.dart';
 import 'club_directory_card.dart';
 import 'club_directory_map.dart';
@@ -21,10 +24,12 @@ class ClubDirectory extends StatefulWidget {
     super.key,
     required this.recruitmentApi,
     required this.mine,
+    this.calendar,
     this.active = true,
     this.refresh = 0,
   });
   final RecruitmentApi recruitmentApi;
+  final RallyCalendar? calendar;
   final bool mine, active;
   final int refresh;
 
@@ -97,7 +102,8 @@ class _ClubDirectoryState extends State<ClubDirectory> {
 
   Future<void> _open(int id, {bool schedule = false}) async {
     await Navigator.of(context).push<void>(
-      MaterialPageRoute(
+      glassPopupRoute(
+        context,
         builder: (_) => ClubDetailScreen(
           id: id,
           recruitmentApi: widget.recruitmentApi,
@@ -112,7 +118,8 @@ class _ClubDirectoryState extends State<ClubDirectory> {
   Future<void> _create() async {
     Club? created;
     final saved = await Navigator.of(context).push<bool>(
-      MaterialPageRoute(
+      glassPopupRoute(
+        context,
         builder: (_) => ClubEditor(
           entry: ClubEntry.club,
           venueSearch: GroupVenueSearch(
@@ -135,8 +142,12 @@ class _ClubDirectoryState extends State<ClubDirectory> {
 
   Future<void> _openMyActivity() async {
     await Navigator.of(context).push<void>(
-      MaterialPageRoute(
-        builder: (_) => GroupMyActivity(api: widget.recruitmentApi),
+      glassPopupRoute(
+        context,
+        builder: (_) => GroupMyActivity(
+          api: widget.recruitmentApi,
+          calendar: widget.calendar,
+        ),
       ),
     );
     if (mounted) _reload();
@@ -144,7 +155,8 @@ class _ClubDirectoryState extends State<ClubDirectory> {
 
   Future<void> _openProximity(Club club) async {
     await Navigator.of(context).push<void>(
-      MaterialPageRoute(
+      glassPopupRoute(
+        context,
         builder: (_) => ClubProximityScreen(
           api: ClubProximityApi(widget.recruitmentApi.transport, club.id),
           clubName: club.name,
@@ -160,7 +172,8 @@ class _ClubDirectoryState extends State<ClubDirectory> {
         excludeClubIds: excludeClubIds,
         onOpen: (owner) async {
           await Navigator.of(context).push<void>(
-            MaterialPageRoute(
+            glassPopupRoute(
+              context,
               builder: (_) =>
                   ClubProximityScreen(api: owner.api, clubName: owner.clubName),
             ),
@@ -262,7 +275,8 @@ class _ClubDirectoryState extends State<ClubDirectory> {
                       onPressed: clubs.any((c) => c.venueInfo != null)
                           ? () async {
                               await Navigator.of(context).push<void>(
-                                MaterialPageRoute(
+                                glassPopupRoute(
+                                  context,
                                   builder: (_) => ClubDirectoryMap(
                                     clubs: clubs,
                                     origin: nearby?.origin,

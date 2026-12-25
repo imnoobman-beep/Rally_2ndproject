@@ -1,6 +1,8 @@
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
+import 'score_photo_input.dart';
+
 import '../services/match_api.dart';
 import '../services/rally_calendar.dart';
 
@@ -344,10 +346,19 @@ class _MatchDetailSheetState extends State<MatchDetailSheet> {
                     ),
                   ),
                 ],
-              ] else ...[
+              ],
+              if (widget.match['status'] != 'COMPLETED') ...[
                 Text(
                   '경기 결과(스코어) 기록하기',
                   style: TextStyle(fontWeight: FontWeight.w800, color: forest),
+                ),
+                ScorePhotoInput(
+                  maxPairs: 1,
+                  onRead: (pairs) {
+                    final (my, opponent) = pairs.single;
+                    _myScoreCtrl.text = '$my';
+                    _oppScoreCtrl.text = '$opponent';
+                  },
                 ),
                 const SizedBox(height: 8),
                 Row(

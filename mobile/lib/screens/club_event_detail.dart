@@ -1,6 +1,8 @@
 import 'package:flutter/foundation.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../widgets/glass_popup.dart';
+
 import '../services/club_api.dart';
 import '../services/club_community_api.dart';
 import '../services/group_client.dart';
@@ -65,7 +67,7 @@ class _ClubEventDetailScreenState extends State<ClubEventDetailScreen> {
 
   Future<void> _open(Widget page) async {
     await Navigator.of(context)
-        .push<void>(MaterialPageRoute(builder: (_) => page));
+        .push<void>(glassPopupRoute(context, builder: (_) => page));
     if (mounted) _reload();
   }
 
@@ -124,7 +126,8 @@ class _ClubEventDetailScreenState extends State<ClubEventDetailScreen> {
   }
 
   @override
-  Widget build(BuildContext context) => Scaffold(
+  Widget build(BuildContext context) => glassPopupPage(
+    context,
     appBar: AppBar(
       title: const Text('일정 상세'),
       actions: [
@@ -161,6 +164,7 @@ class _ClubEventDetailScreenState extends State<ClubEventDetailScreen> {
           );
           final postId = event.guestRecruitmentId;
           return ListView(
+            shrinkWrap: isInGlassPopup(context),
             padding: const EdgeInsets.all(20),
             children: [
               Text(
@@ -354,7 +358,8 @@ class _ClubActivityDayScreenState extends State<ClubActivityDayScreen> {
   }
 
   @override
-  Widget build(BuildContext context) => Scaffold(
+  Widget build(BuildContext context) => glassPopupPage(
+    context,
     appBar: AppBar(
       title: const Text('공동 활동 이력'),
       actions: [
@@ -367,6 +372,7 @@ class _ClubActivityDayScreenState extends State<ClubActivityDayScreen> {
     ),
     body: SafeArea(
       child: ListView(
+        shrinkWrap: isInGlassPopup(context),
         padding: const EdgeInsets.all(20),
         children: [
           Row(

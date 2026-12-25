@@ -2,6 +2,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import '../services/group_venue.dart';
+import '../widgets/glass_popup.dart';
 import '../widgets/map_search_dialog.dart';
 
 class GroupVenueField extends StatelessWidget {
@@ -26,43 +27,53 @@ class GroupVenueField extends StatelessWidget {
   Widget build(BuildContext context) => Column(
     crossAxisAlignment: CrossAxisAlignment.stretch,
     children: [
-      TextFormField(
-        controller: controller,
-        enabled: enabled,
-        maxLength: 120,
-        decoration: InputDecoration(labelText: label),
-        validator: (text) =>
-            (text?.trim().isEmpty ?? true) ? '장소를 입력해 주세요.' : null,
-        onChanged: (_) => onChanged(null),
+      glassFormField(
+        context,
+        label: label,
+        builder: (inlineLabel) => TextFormField(
+          controller: controller,
+          enabled: enabled,
+          maxLength: 120,
+          decoration: InputDecoration(labelText: inlineLabel),
+          validator: (text) =>
+              (text?.trim().isEmpty ?? true) ? '장소를 입력해 주세요.' : null,
+          onChanged: (_) => onChanged(null),
+        ),
       ),
       if (enabled)
-        OutlinedButton.icon(
-          icon: const Icon(Icons.map_outlined),
-          label: const Text('배드민턴장 검색'),
-          onPressed: () async {
-            final picked = await showDialog<Map<String, dynamic>>(
-              context: context,
-              builder: (_) => MapSearchDialog(
-                explicitSearch: true,
-                initialQuery: controller.text,
-                search: search.search,
-              ),
-            );
-            if (!context.mounted || picked == null) return;
-            final venue = GroupVenue.parse(picked);
-            if (venue == null ||
-                venue.name.length > 120 ||
-                venue.address.length > 300) {
-              ScaffoldMessenger.of(context).showSnackBar(
-                const SnackBar(
-                  content: Text('장소 정보가 불완전합니다. 직접 입력하거나 다른 장소를 선택해 주세요.'),
-                ),
-              );
-              return;
-            }
-            controller.text = venue.name;
-            onChanged(venue);
-          },
+        Padding(
+          padding: const EdgeInsets.only(top: 6),
+          child: Align(
+            alignment: AlignmentDirectional.centerStart,
+            child: OutlinedButton.icon(
+              icon: const Icon(Icons.map_outlined),
+              label: const Text('배드민턴장 검색'),
+              onPressed: () async {
+                final picked = await showDialog<Map<String, dynamic>>(
+                  context: context,
+                  builder: (_) => MapSearchDialog(
+                    explicitSearch: true,
+                    initialQuery: controller.text,
+                    search: search.search,
+                  ),
+                );
+                if (!context.mounted || picked == null) return;
+                final venue = GroupVenue.parse(picked);
+                if (venue == null ||
+                    venue.name.length > 120 ||
+                    venue.address.length > 300) {
+                  ScaffoldMessenger.of(context).showSnackBar(
+                    const SnackBar(
+                      content: Text('장소 정보가 불완전합니다. 직접 입력하거나 다른 장소를 선택해 주세요.'),
+                    ),
+                  );
+                  return;
+                }
+                controller.text = venue.name;
+                onChanged(venue);
+              },
+            ),
+          ),
         ),
       if (value case final venue?) ...[
         Text(venue.address, style: Theme.of(context).textTheme.bodySmall),

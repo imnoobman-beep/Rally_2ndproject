@@ -1,5 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 
+import '../widgets/glass_popup.dart';
+
 import '../services/club_community_api.dart';
 import '../services/group_client.dart';
 import '../services/group_personal_api.dart';
@@ -59,7 +61,8 @@ class _RecruitmentActivityScreenState extends State<RecruitmentActivityScreen> {
 
   Future<void> _edit(RecruitmentActivity activity) async {
     await Navigator.of(context).push<Recruitment>(
-      MaterialPageRoute(
+      glassPopupRoute(
+        context,
         builder: (_) => RecruitmentForm(
           api: widget.api,
           post: activity.post,
@@ -93,7 +96,8 @@ class _RecruitmentActivityScreenState extends State<RecruitmentActivityScreen> {
   }
 
   @override
-  Widget build(BuildContext context) => Scaffold(
+  Widget build(BuildContext context) => glassPopupPage(
+    context,
     appBar: AppBar(
       title: const Text('모집 글 상세'),
       actions: [
@@ -126,6 +130,7 @@ class _RecruitmentActivityScreenState extends State<RecruitmentActivityScreen> {
         post.state == RecruitmentState.deleted;
     final hasStarted = !post.startsAt.isAfter(DateTime.now());
     return ListView(
+      shrinkWrap: isInGlassPopup(context),
       padding: const EdgeInsets.all(20),
       children: [
         Text('${post.type.label} · ${post.state.label}'),
@@ -168,7 +173,8 @@ class _RecruitmentActivityScreenState extends State<RecruitmentActivityScreen> {
             alignment: Alignment.centerLeft,
             child: TextButton(
               onPressed: () => Navigator.of(context).push<void>(
-                MaterialPageRoute(
+                glassPopupRoute(
+                  context,
                   builder: (_) => ClubCheckInScreen(
                     api: ClubCommunityApi(widget.api.transport, post.clubId!),
                     eventId: post.eventId!,

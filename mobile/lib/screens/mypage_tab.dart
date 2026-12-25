@@ -12,11 +12,17 @@ import 'package:path_provider/path_provider.dart';
 import 'package:video_player/video_player.dart';
 
 import '../services/auth_service.dart';
+import '../services/guest_group_api.dart';
+import '../services/recruitment_api.dart';
+import 'club_directory.dart';
+import 'group_my_activity.dart';
 import '../widgets/guest_history.dart';
 import '../services/mypage_member_api.dart';
 import '../services/mypage_store.dart';
 import '../services/rally_calendar.dart';
+import '../widgets/glass_popup.dart';
 import '../widgets/home_calendar.dart';
+import '../widgets/score_photo_input.dart';
 import '../widgets/rally_date_calendar.dart';
 import '../widgets/web_growth_card.dart';
 
@@ -73,8 +79,31 @@ int _number(_Record record, String key) => (record[key] as int?) ?? 0;
 String _localProfileGrade(_Record profile) =>
     _text(profile, 'localGrade', _text(profile, 'grade')).trim();
 
+Future<void> openTournamentRecords(
+  BuildContext context,
+  RallyCalendar calendar,
+) async {
+  Box<dynamic> box;
+  try {
+    box = await openMyPageStore(calendar.practiceMemberId);
+  } catch (_) {
+    if (context.mounted) _message(context, '대회 기록을 불러오지 못했습니다.');
+    return;
+  }
+  if (!context.mounted) return;
+  await Navigator.of(context).push<void>(
+    glassPopupRoute(
+      context,
+      force: true,
+      builder: (_) =>
+          _RecordsPage(box: box, kind: _RecordKind.event, calendar: calendar),
+    ),
+  );
+}
+
 class MyPageTab extends StatefulWidget {
-  const MyPageTab({super.key, this.calendar});
+  const MyPageTab({super.key, this.calendar, this.guest = false});
+  final bool guest;
   final RallyCalendar? calendar;
 
   @override
@@ -164,8 +193,9 @@ class _MyPageTabState extends State<MyPageTab> with WidgetsBindingObserver {
   }
 
   Future<void> _show(Widget page) async {
-    await Navigator.of(context)
-        .push<void>(MaterialPageRoute(builder: (_) => page));
+    await Navigator.of(
+      context,
+    ).push<void>(glassPopupRoute(context, force: true, builder: (_) => page));
     _refresh();
   }
 
@@ -276,61 +306,78 @@ class _MyPageTabState extends State<MyPageTab> with WidgetsBindingObserver {
               ),
             ),
           ),
-        const SizedBox(height: 8),
-        Card(
-          child: ListTile(
-            leading: const Icon(Icons.groups_outlined, color: _forest),
-            title: const Text('모임'),
-            subtitle: const Text('내 모임 일정 달력'),
-            trailing: const Icon(Icons.chevron_right),
-            onTap: () async {
-              final id = AuthService.currentId;
-              final calendar =
-                  widget.calendar ??
-                  RallyCalendar(guest: id.isEmpty, memberId: id);
-              try {
-                await _show(
-                  Scaffold(
-                    appBar: AppBar(title: const Text('내 모임 일정')),
+        const SizedBox(height: 12),
+        _MyPageMenuGrid(
+          tiles: [
+            _MyPageMenuTile(
+              icon: Icons.groups_outlined,
+              title: '모임',
+              subtitle: '내 모임 활동과 일정',
+              tone: const Color(0xffd0e8df),
+              accent: const Color(0xff226452),
+              onTap: () => _show(
+                GroupMyActivity(
+                  api: widget.guest
+                      ? const GuestGroupApi()
+                      : const RecruitmentApi(),
+                  calendar: widget.calendar,
+                ),
+              ),
+            ),
+            _MyPageMenuTile(
+              icon: Icons.person_outline,
+              title: '동호회',
+              subtitle: '내가 개설하거나 가입한 동호회',
+              tone: const Color(0xffd4e6f5),
+              accent: const Color(0xff235f88),
+              onTap: () => _show(
+                Builder(
+                  builder: (context) => glassPopupPage(
+                    context,
+                    appBar: AppBar(title: const Text('MY 동호회')),
                     body: ListView(
+                      shrinkWrap: true,
                       padding: const EdgeInsets.all(16),
                       children: [
-                        HomeCalendar(
-                          calendar: calendar,
-                          attendance: const {},
-                          onAttend: null,
-                          showAttendance: false,
-                          kinds: const {CalendarKind.group},
-                          newKind: CalendarKind.group,
+                        ClubDirectory(
+                          recruitmentApi: widget.guest
+                              ? const GuestGroupApi()
+                              : const RecruitmentApi(),
+                          mine: true,
+                          calendar: widget.calendar,
                         ),
                       ],
                     ),
                   ),
-                );
-              } finally {
-                if (widget.calendar == null) calendar.dispose();
-              }
-            },
-          ),
-        ),
-        for (final kind in _RecordKind.values)
-          Card(
-            child: ListTile(
-              leading: Icon(kind.icon, color: _forest),
-              title: Text(kind.title),
-              trailing: const Icon(Icons.chevron_right),
-              onTap: () => _show(
-                _RecordsPage(box: box, kind: kind, calendar: widget.calendar),
+                ),
               ),
             ),
-          ),
-        Card(
-          child: ListTile(
-            leading: const Icon(Icons.photo_library_outlined, color: _forest),
-            title: const Text('내 사진과 영상'),
-            trailing: const Icon(Icons.chevron_right),
-            onTap: () => _show(_GalleryPage(box: box)),
-          ),
+            for (final kind in _RecordKind.values)
+              _MyPageMenuTile(
+                icon: kind.icon,
+                title: kind.title,
+                tone: switch (kind) {
+                  _RecordKind.event => const Color(0xffe5dcf4),
+                  _RecordKind.practice => const Color(0xfff3dfd2),
+                  _RecordKind.plan => const Color(0xffd6e8f1),
+                },
+                accent: switch (kind) {
+                  _RecordKind.event => const Color(0xff655092),
+                  _RecordKind.practice => const Color(0xff904923),
+                  _RecordKind.plan => const Color(0xff246582),
+                },
+                onTap: () => _show(
+                  _RecordsPage(box: box, kind: kind, calendar: widget.calendar),
+                ),
+              ),
+            _MyPageMenuTile(
+              icon: Icons.photo_library_outlined,
+              title: '내 사진과 영상',
+              tone: const Color(0xffeadff2),
+              accent: const Color(0xff72498b),
+              onTap: () => _show(_GalleryPage(box: box)),
+            ),
+          ],
         ),
       ],
     );
@@ -347,6 +394,126 @@ class _MyPageTabState extends State<MyPageTab> with WidgetsBindingObserver {
       ],
     ),
   );
+}
+
+class _MyPageMenuGrid extends StatelessWidget {
+  const _MyPageMenuGrid({required this.tiles});
+
+  final List<Widget> tiles;
+
+  @override
+  Widget build(BuildContext context) => LayoutBuilder(
+    builder: (context, constraints) {
+      final scale = MediaQuery.textScalerOf(context).scale(16) / 16;
+      const spacing = 12.0;
+      if (constraints.maxWidth < 290 * scale) {
+        return Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          spacing: spacing,
+          children: tiles,
+        );
+      }
+      return Column(
+        spacing: spacing,
+        children: [
+          for (var index = 0; index < tiles.length; index += 2)
+            IntrinsicHeight(
+              child: Row(
+                spacing: spacing,
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Expanded(child: tiles[index]),
+                  Expanded(child: tiles[index + 1]),
+                ],
+              ),
+            ),
+        ],
+      );
+    },
+  );
+}
+
+class _MyPageMenuTile extends StatelessWidget {
+  const _MyPageMenuTile({
+    required this.icon,
+    required this.title,
+    required this.tone,
+    required this.accent,
+    required this.onTap,
+    this.subtitle,
+  });
+
+  final IconData icon;
+  final String title;
+  final String? subtitle;
+  final Color tone, accent;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    const radius = BorderRadius.all(Radius.circular(18));
+    final type = Theme.of(context).textTheme;
+    return Material(
+      elevation: 3,
+      shadowColor: const Color(0x47213c2e),
+      color: tone,
+      borderRadius: radius,
+      clipBehavior: Clip.antiAlias,
+      child: Ink(
+        decoration: BoxDecoration(
+          borderRadius: radius,
+          border: Border.all(color: const Color(0xc9ffffff)),
+          gradient: LinearGradient(
+            begin: Alignment.topLeft,
+            end: Alignment.bottomRight,
+            colors: [Color.alphaBlend(const Color(0xccffffff), tone), tone],
+          ),
+        ),
+        child: InkWell(
+          onTap: onTap,
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(minHeight: 108),
+            child: Padding(
+              padding: const EdgeInsets.all(13),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  DecoratedBox(
+                    decoration: BoxDecoration(
+                      color: const Color(0x85ffffff),
+                      borderRadius: BorderRadius.circular(9),
+                    ),
+                    child: Padding(
+                      padding: const EdgeInsets.all(5),
+                      child: Icon(icon, size: 21, color: accent),
+                    ),
+                  ),
+                  const SizedBox(height: 7),
+                  Text(
+                    title,
+                    style: type.titleSmall?.copyWith(
+                      color: _forest,
+                      fontWeight: FontWeight.w800,
+                    ),
+                  ),
+                  if (subtitle case final label?) ...[
+                    const SizedBox(height: 3),
+                    Text(
+                      label,
+                      style: type.bodySmall?.copyWith(
+                        color: const Color(0xff40574d),
+                      ),
+                    ),
+                  ],
+                ],
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
 }
 
 String _rate(int successes, int total) =>
@@ -375,7 +542,7 @@ class _ProfilePage extends StatelessWidget {
 
   Future<String?> _askPassword(BuildContext context) {
     var password = '';
-    return showDialog<String>(
+    return showGlassPopupDialog<String>(
       context: context,
       builder: (dialogContext) => AlertDialog(
         title: const Text('회원정보 변경 확인'),
@@ -597,7 +764,9 @@ class _RecordsPageState extends State<_RecordsPage> {
           if (kind == _RecordKind.practice) 'successes': 0,
         };
     await Navigator.of(context).push<void>(
-      MaterialPageRoute(
+      glassPopupRoute(
+        context,
+        force: true,
         builder: (_) => _EntryForm(
           title: row == null ? '${kind.title} 추가' : '${kind.title} 수정',
           initial: initial,
@@ -651,7 +820,7 @@ class _RecordsPageState extends State<_RecordsPage> {
     setState(() => _changingPlan = true);
     try {
       if (delete) {
-        final confirmed = await showDialog<bool>(
+        final confirmed = await showGlassPopupDialog<bool>(
           context: context,
           builder: (dialogContext) => AlertDialog(
             title: const Text('일정 삭제'),
@@ -766,9 +935,11 @@ class _RecordsPageState extends State<_RecordsPage> {
       (value, row) => value + _number(row, 'losses'),
     );
 
-    return Scaffold(
+    return glassPopupPage(
+      context,
       appBar: AppBar(title: Text(kind.title)),
       body: ListView(
+        shrinkWrap: isInGlassPopup(context),
         padding: const EdgeInsets.all(16),
         children: [
           if (kind == _RecordKind.event) ...[
@@ -887,7 +1058,23 @@ class _RecordsPageState extends State<_RecordsPage> {
       if (entry.details.isNotEmpty) entry.details,
       if (entry.note.isNotEmpty) entry.note,
     ].join(' · ');
+    final calendar = widget.calendar;
+    final editable = showKind && calendar != null;
     return ListTile(
+      onTap: !editable
+          ? null
+          : () async {
+              final saved = await showCalendarEditor(
+                context,
+                calendar: calendar,
+                day: entry.day,
+                entry: entry,
+              );
+              if (saved != null && mounted) {
+                setState(() => _selectedDay = saved);
+              }
+            },
+      trailing: editable ? const Icon(Icons.edit_outlined) : null,
       leading: Icon(
         showKind ? Icons.sports_tennis : Icons.sticky_note_2_outlined,
         color: _forest,
@@ -1035,6 +1222,7 @@ class _EntryFormState extends State<_EntryForm> {
   late final Map<String, TextEditingController> _inputs;
   late final _Record _values;
   late final List<List<int?>> _scores;
+  int _scorePhotoVersion = 0;
   bool _saving = false;
   bool _pickingAvatar = false;
 
@@ -1106,7 +1294,7 @@ class _EntryFormState extends State<_EntryForm> {
 
   Future<void> _pickEmoji() async {
     const emojis = ['🏸', '😃', '🔥', '💪', '🏆', '⭐', '🐣', '🎯', '💚', '⚡'];
-    final result = await showDialog<String>(
+    final result = await showGlassPopupDialog<String>(
       context: context,
       builder: (dialogContext) => AlertDialog(
         title: const Text('프로필 이모티콘'),
@@ -1187,12 +1375,25 @@ class _EntryFormState extends State<_EntryForm> {
   }
 
   @override
-  Widget build(BuildContext context) => Scaffold(
-    appBar: AppBar(title: Text(widget.title)),
+  Widget build(BuildContext context) => glassPopupPage(
+    context,
+    appBar: AppBar(
+      automaticallyImplyLeading: false,
+      title: Text(widget.title),
+      actions: [
+        IconButton(
+          tooltip: '닫기',
+          onPressed: _saving ? null : () => Navigator.maybePop(context),
+          icon: const Icon(Icons.close),
+        ),
+        const SizedBox(width: 8),
+      ],
+    ),
     body: Form(
       key: _form,
       child: ListView(
-        padding: const EdgeInsets.all(16),
+        shrinkWrap: isInGlassPopup(context),
+        padding: const EdgeInsets.fromLTRB(18, 12, 18, 8),
         children: [
           for (final field in widget.leadingFields) _paddedInput(field),
           if (widget.editAvatar) ...[
@@ -1239,6 +1440,16 @@ class _EntryFormState extends State<_EntryForm> {
             ),
             const Text('대회 전체 승·패와 별도로, 기록할 경기의 세트 점수를 고르세요.'),
             const SizedBox(height: 10),
+            ScorePhotoInput(
+              maxPairs: _scores.length,
+              enabled: !_saving,
+              onRead: (pairs) => setState(() {
+                for (final (index, pair) in pairs.indexed) {
+                  _scores[index] = [pair.$1, pair.$2];
+                }
+                _scorePhotoVersion++;
+              }),
+            ),
             for (var index = 0; index < _scores.length; index++)
               Padding(
                 padding: const EdgeInsets.only(bottom: 12),
@@ -1255,21 +1466,43 @@ class _EntryFormState extends State<_EntryForm> {
                 ),
               ),
           ],
-          FilledButton(
-            onPressed: _saving || _pickingAvatar ? null : _submit,
-            child: Text(_saving ? '저장 중…' : '저장하기'),
-          ),
         ],
+      ),
+    ),
+    bottomNavigationBar: ColoredBox(
+      color: const Color(0x70f3f5ef),
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(16, 10, 16, 14),
+        child: Row(
+          children: [
+            OutlinedButton(
+              onPressed: _saving ? null : () => Navigator.maybePop(context),
+              child: const Text('취소'),
+            ),
+            const SizedBox(width: 10),
+            Expanded(
+              child: FilledButton(
+                onPressed: _saving || _pickingAvatar ? null : _submit,
+                child: Text(_saving ? '저장 중…' : '저장하기'),
+              ),
+            ),
+          ],
+        ),
       ),
     ),
   );
 
-  Widget _scoreSelect(int index, int side, String label) {
-    return DropdownButtonFormField<int>(
+  Widget _scoreSelect(int index, int side, String label) => glassFormField(
+    context,
+    label: label,
+    maxWidth: 132,
+    builder: (inlineLabel) => DropdownButtonFormField<int>(
+      key: ValueKey((index, side, _scorePhotoVersion)),
       initialValue: _scores[index][side] ?? -1,
       isExpanded: true,
+      menuMaxHeight: 280,
       decoration: InputDecoration(
-        labelText: label,
+        labelText: inlineLabel,
         border: const OutlineInputBorder(),
       ),
       items: [
@@ -1282,15 +1515,22 @@ class _EntryFormState extends State<_EntryForm> {
           : (value) {
               _scores[index][side] = value == -1 ? null : value;
             },
-    );
-  }
+    ),
+  );
 
-  Widget _paddedInput(_Field field) =>
-      Padding(padding: const EdgeInsets.only(bottom: 14), child: _input(field));
+  Widget _paddedInput(_Field field) => Padding(
+    padding: const EdgeInsets.only(bottom: 16),
+    child: glassFormField(
+      context,
+      label: field.label,
+      maxWidth: field.options == null ? null : 192,
+      builder: (label) => _input(field, label),
+    ),
+  );
 
-  Widget _input(_Field field) {
+  Widget _input(_Field field, String? label) {
     final decoration = InputDecoration(
-      labelText: field.label,
+      labelText: label,
       border: const OutlineInputBorder(),
       suffixIcon: field.date ? const Icon(Icons.calendar_today_outlined) : null,
     );
@@ -1299,9 +1539,14 @@ class _EntryFormState extends State<_EntryForm> {
       return DropdownButtonFormField<String>(
         initialValue: options.contains(selected) ? selected : null,
         decoration: decoration,
+        isExpanded: true,
+        menuMaxHeight: 280,
         items: [
           for (final option in options)
-            DropdownMenuItem(value: option, child: Text(option)),
+            DropdownMenuItem(
+              value: option,
+              child: Text(option, overflow: TextOverflow.ellipsis),
+            ),
         ],
         onChanged: _saving
             ? null
@@ -1427,7 +1672,9 @@ class _GalleryPageState extends State<_GalleryPage> {
 
   Future<void> _open(_Record item) async {
     await Navigator.of(context).push<void>(
-      MaterialPageRoute(
+      glassPopupRoute(
+        context,
+        force: true,
         builder: (_) => _MediaDetail(
           title: _text(item, 'name'),
           bytes: item['bytes'] as Uint8List,
@@ -1440,7 +1687,7 @@ class _GalleryPageState extends State<_GalleryPage> {
 
   Future<void> _remove(_Record item) async {
     if (_busy) return;
-    final confirmed = await showDialog<bool>(
+    final confirmed = await showGlassPopupDialog<bool>(
       context: context,
       builder: (dialogContext) => AlertDialog(
         title: const Text('갤러리에서 삭제할까요?'),
@@ -1474,9 +1721,11 @@ class _GalleryPageState extends State<_GalleryPage> {
     final items = _media
         .where((item) => _filter == '전체' || item['kind'] == _filter)
         .toList();
-    return Scaffold(
+    return glassPopupPage(
+      context,
       appBar: AppBar(title: const Text('내 사진과 영상')),
       body: Column(
+        mainAxisSize: items.isEmpty ? MainAxisSize.min : MainAxisSize.max,
         children: [
           Wrap(
             spacing: 8,
@@ -1490,58 +1739,63 @@ class _GalleryPageState extends State<_GalleryPage> {
             ],
           ),
           if (_busy) const LinearProgressIndicator(),
-          Expanded(
-            child: items.isEmpty
-                ? const Center(child: Text('사진, 영상 또는 캡처 이미지가 여기에 표시됩니다.'))
-                : GridView.builder(
-                    padding: const EdgeInsets.all(16),
-                    gridDelegate:
-                        const SliverGridDelegateWithMaxCrossAxisExtent(
-                          maxCrossAxisExtent: 210,
-                          mainAxisSpacing: 8,
-                          crossAxisSpacing: 8,
+          if (items.isEmpty)
+            const Padding(
+              padding: EdgeInsets.symmetric(horizontal: 18, vertical: 22),
+              child: Text(
+                '사진, 영상 또는 캡처 이미지가 여기에 표시됩니다.',
+                textAlign: TextAlign.center,
+              ),
+            )
+          else
+            Expanded(
+              child: GridView.builder(
+                padding: const EdgeInsets.all(16),
+                gridDelegate: const SliverGridDelegateWithMaxCrossAxisExtent(
+                  maxCrossAxisExtent: 210,
+                  mainAxisSpacing: 8,
+                  crossAxisSpacing: 8,
+                ),
+                itemCount: items.length,
+                itemBuilder: (_, index) {
+                  final item = items[index];
+                  return Card(
+                    color: _sand,
+                    clipBehavior: Clip.antiAlias,
+                    child: Stack(
+                      fit: StackFit.expand,
+                      children: [
+                        InkWell(
+                          onTap: () => _open(item),
+                          child: item['kind'] == '영상'
+                              ? const Icon(
+                                  Icons.play_circle_outline,
+                                  size: 46,
+                                  color: _forest,
+                                )
+                              : Image.memory(
+                                  item['bytes'] as Uint8List,
+                                  cacheWidth: 400,
+                                  fit: BoxFit.cover,
+                                  errorBuilder: (_, _, _) =>
+                                      const Icon(Icons.broken_image_outlined),
+                                ),
                         ),
-                    itemCount: items.length,
-                    itemBuilder: (_, index) {
-                      final item = items[index];
-                      return Card(
-                        color: _sand,
-                        clipBehavior: Clip.antiAlias,
-                        child: Stack(
-                          fit: StackFit.expand,
-                          children: [
-                            InkWell(
-                              onTap: () => _open(item),
-                              child: item['kind'] == '영상'
-                                  ? const Icon(
-                                      Icons.play_circle_outline,
-                                      size: 46,
-                                      color: _forest,
-                                    )
-                                  : Image.memory(
-                                      item['bytes'] as Uint8List,
-                                      cacheWidth: 400,
-                                      fit: BoxFit.cover,
-                                      errorBuilder: (_, _, _) => const Icon(
-                                        Icons.broken_image_outlined,
-                                      ),
-                                    ),
-                            ),
-                            Positioned(
-                              top: 2,
-                              right: 2,
-                              child: IconButton.filledTonal(
-                                tooltip: '갤러리에서 삭제',
-                                onPressed: _busy ? null : () => _remove(item),
-                                icon: const Icon(Icons.close),
-                              ),
-                            ),
-                          ],
+                        Positioned(
+                          top: 2,
+                          right: 2,
+                          child: IconButton.filledTonal(
+                            tooltip: '갤러리에서 삭제',
+                            onPressed: _busy ? null : () => _remove(item),
+                            icon: const Icon(Icons.close),
+                          ),
                         ),
-                      );
-                    },
-                  ),
-          ),
+                      ],
+                    ),
+                  );
+                },
+              ),
+            ),
         ],
       ),
       bottomNavigationBar: SafeArea(
@@ -1705,9 +1959,11 @@ class _MediaDetailState extends State<_MediaDetail> {
         },
       );
     }
-    return Scaffold(
+    return glassPopupPage(
+      context,
       appBar: AppBar(title: Text(widget.title)),
       body: Center(
+        heightFactor: 1,
         child: ConstrainedBox(
           constraints: const BoxConstraints(maxWidth: 680),
           child: content,
