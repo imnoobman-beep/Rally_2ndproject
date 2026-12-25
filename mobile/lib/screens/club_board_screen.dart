@@ -14,6 +14,9 @@ class ClubBoardPanel extends StatefulWidget {
     required this.api,
     required this.notices,
     this.onCreateNotice,
+    this.onEditNotice,
+    this.onDeleteNotice,
+    this.readOnly = false,
     this.onAuthorizationFailure,
     this.initialCategory,
     this.onCategoryChanged,
@@ -21,6 +24,8 @@ class ClubBoardPanel extends StatefulWidget {
   final ClubBoardApi api;
   final List<ClubNotice> notices;
   final VoidCallback? onCreateNotice;
+  final ValueChanged<ClubNotice>? onEditNotice, onDeleteNotice;
+  final bool readOnly;
   final VoidCallback? onAuthorizationFailure;
   final BoardCategory? initialCategory;
   final ValueChanged<BoardCategory?>? onCategoryChanged;
@@ -98,7 +103,11 @@ class _ClubBoardPanelState extends State<ClubBoardPanel> {
   Future<void> _open(int id) async {
     await Navigator.of(context).push<void>(
       MaterialPageRoute(
-        builder: (_) => ClubBoardPostScreen(api: widget.api, id: id),
+        builder: (_) => ClubBoardPostScreen(
+          api: widget.api,
+          id: id,
+          readOnly: widget.readOnly,
+        ),
       ),
     );
     if (mounted) _load();
@@ -131,14 +140,15 @@ class _ClubBoardPanelState extends State<ClubBoardPanel> {
           retry: _load,
           builder: (page) => Column(
             children: [
-              Align(
-                alignment: Alignment.centerRight,
-                child: FilledButton.icon(
-                  onPressed: _checking ? null : _create,
-                  icon: const Icon(Icons.edit_outlined),
-                  label: const Text('글쓰기'),
+              if (!widget.readOnly)
+                Align(
+                  alignment: Alignment.centerRight,
+                  child: FilledButton.icon(
+                    onPressed: _checking ? null : _create,
+                    icon: const Icon(Icons.edit_outlined),
+                    label: const Text('글쓰기'),
+                  ),
                 ),
-              ),
               if (page.items.isEmpty) const GroupEmpty('등록된 게시글이 없습니다.'),
               for (final post in page.items)
                 ListTile(
@@ -174,6 +184,11 @@ class _ClubBoardPanelState extends State<ClubBoardPanel> {
           Card(
             child: ExpansionTile(
               title: Text(notice.title),
+              subtitle: notice.createdAt == null
+                  ? null
+                  : Text(
+                      '${groupDate(context, notice.createdAt!)}${notice.edited ? ' · 수정됨' : ''}',
+                    ),
               children: [
                 Padding(
                   padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
@@ -182,6 +197,31 @@ class _ClubBoardPanelState extends State<ClubBoardPanel> {
                     child: Text(notice.body),
                   ),
                 ),
+                if (notice.id != null &&
+                    (widget.onEditNotice != null ||
+                        widget.onDeleteNotice != null))
+                  Align(
+                    alignment: Alignment.centerLeft,
+                    child: Padding(
+                      padding: const EdgeInsets.symmetric(horizontal: 8),
+                      child: Wrap(
+                        children: [
+                          TextButton(
+                            onPressed: widget.onEditNotice == null
+                                ? null
+                                : () => widget.onEditNotice!(notice),
+                            child: const Text('공지 수정'),
+                          ),
+                          TextButton(
+                            onPressed: widget.onDeleteNotice == null
+                                ? null
+                                : () => widget.onDeleteNotice!(notice),
+                            child: const Text('공지 삭제'),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
               ],
             ),
           ),
@@ -191,7 +231,13 @@ class _ClubBoardPanelState extends State<ClubBoardPanel> {
 }
 
 class ClubBoardPostScreen extends StatefulWidget {
-  const ClubBoardPostScreen({super.key, required this.api, required this.id});
+  const ClubBoardPostScreen({
+    super.key,
+    required this.api,
+    required this.id,
+    this.readOnly = false,
+  });
+  final bool readOnly;
   final ClubBoardApi api;
   final int id;
 
@@ -317,10 +363,10 @@ class _PostDetailsState extends State<ClubBoardPostScreen> {
                 _BoardImage(image: image),
               ] else if (post.hasImage)
                 const Text('첨부 이미지를 불러오지 못했습니다.'),
-              if (post.canEdit || post.canDelete)
+              if ((post.canEdit && !widget.readOnly) || post.canDelete)
                 Wrap(
                   children: [
-                    if (post.canEdit)
+                    if (post.canEdit && !widget.readOnly)
                       TextButton(
                         onPressed: _busy ? null : () => _edit(post),
                         child: const Text('글 수정'),
@@ -354,22 +400,24 @@ class _PostDetailsState extends State<ClubBoardPostScreen> {
                         )
                       : null,
                 ),
-              TextField(
-                controller: _comment,
-                enabled: !_busy,
-                maxLength: 500,
-                maxLines: 3,
-                decoration: const InputDecoration(labelText: '댓글 내용'),
-              ),
+              if (!widget.readOnly)
+                TextField(
+                  controller: _comment,
+                  enabled: !_busy,
+                  maxLength: 500,
+                  maxLines: 3,
+                  decoration: const InputDecoration(labelText: '댓글 내용'),
+                ),
               if (_error case final error?)
                 Text(
                   error,
                   style: TextStyle(color: Theme.of(context).colorScheme.error),
                 ),
-              FilledButton(
-                onPressed: _busy ? null : _writeComment,
-                child: const Text('댓글 등록'),
-              ),
+              if (!widget.readOnly)
+                FilledButton(
+                  onPressed: _busy ? null : _writeComment,
+                  child: const Text('댓글 등록'),
+                ),
             ],
           );
         },

@@ -43,6 +43,11 @@ public class GroupPersonalController {
         return personal.inbox(actors.require(request), before);
     }
 
+    @GetMapping("/alerts/unread")
+    public Map<String, Integer> unread(HttpServletRequest request) {
+        return Map.of("count", personal.unread(actors.require(request)));
+    }
+
     @PutMapping("/alerts/{id}/read")
     public Map<String, Boolean> read(@PathVariable("id") long id, HttpServletRequest request) {
         personal.read(actors.require(request), id);

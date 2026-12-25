@@ -13,6 +13,7 @@ public final class RecruitmentActivity {
     public final boolean canApply;
     public final boolean canCancel;
     public final List<Applicant> applicants;
+    public boolean canTalk;
 
     public RecruitmentActivity(RecruitmentDto post, boolean owner, boolean open, int remaining,
             Status myStatus, boolean canApply, boolean canCancel, List<Applicant> applicants) {
@@ -26,12 +27,19 @@ public final class RecruitmentActivity {
         this.applicants = applicants;
     }
 
+    public static final class Input {
+        public String message;
+    }
+
     public static final class Applicant {
         public final long id;
         public final String name;
         public final Status status;
+        public final String message;
+        public String level;
 
-        public Applicant(long id, String name, Status status) {
+        public Applicant(long id, String name, Status status, String message) {
+            this.message = message;
             this.id = id;
             this.name = name;
             this.status = status;

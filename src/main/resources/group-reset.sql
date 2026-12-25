@@ -27,10 +27,12 @@ BEGIN
             'group_club_recruitment',
             'group_recruitment_owner',
             'group_application',
+            'group_recruitment_talk',
             'group_club_member',
             'group_club_notice',
             'group_club_event',
             'group_club_attendance',
+            'group_event_waitlist',
             'group_club_profile',
             'group_club_event_rules',
             'group_recruitment_rules',
@@ -52,7 +54,7 @@ BEGIN
             'group_proximity_observation',
             'group_proximity_lease',
             'group_competition_fixture'
-          )) <> 31 THEN
+          )) <> 33 THEN
         SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'Run group-schema.sql first; all group tables must be InnoDB';
     END IF;
 
@@ -66,10 +68,12 @@ BEGIN
             'group_club_recruitment',
             'group_recruitment_owner',
             'group_application',
+            'group_recruitment_talk',
             'group_club_member',
             'group_club_notice',
             'group_club_event',
             'group_club_attendance',
+            'group_event_waitlist',
             'group_club_profile',
             'group_club_event_rules',
             'group_recruitment_rules',
@@ -99,10 +103,12 @@ BEGIN
             'group_club_recruitment',
             'group_recruitment_owner',
             'group_application',
+            'group_recruitment_talk',
             'group_club_member',
             'group_club_notice',
             'group_club_event',
             'group_club_attendance',
+            'group_event_waitlist',
             'group_club_profile',
             'group_club_event_rules',
             'group_recruitment_rules',
@@ -153,9 +159,11 @@ BEGIN
     DELETE FROM group_club_event_rules;
     DELETE FROM group_club_profile;
     DELETE FROM group_club_attendance;
+    DELETE FROM group_event_waitlist;
     DELETE FROM group_club_event;
     DELETE FROM group_club_notice;
     DELETE FROM group_club_member;
+    DELETE FROM group_recruitment_talk;
     DELETE FROM group_application;
     DELETE FROM group_recruitment_owner;
     DELETE FROM group_club_recruitment;
@@ -186,6 +194,8 @@ SELECT 'group_recruitment_owner' AS table_name, COUNT(*) AS row_count FROM group
 UNION ALL
 SELECT 'group_application' AS table_name, COUNT(*) AS row_count FROM group_application
 UNION ALL
+SELECT 'group_recruitment_talk' AS table_name, COUNT(*) AS row_count FROM group_recruitment_talk
+UNION ALL
 SELECT 'group_club_member' AS table_name, COUNT(*) AS row_count FROM group_club_member
 UNION ALL
 SELECT 'group_club_notice' AS table_name, COUNT(*) AS row_count FROM group_club_notice
@@ -193,6 +203,8 @@ UNION ALL
 SELECT 'group_club_event' AS table_name, COUNT(*) AS row_count FROM group_club_event
 UNION ALL
 SELECT 'group_club_attendance' AS table_name, COUNT(*) AS row_count FROM group_club_attendance
+UNION ALL
+SELECT 'group_event_waitlist' AS table_name, COUNT(*) AS row_count FROM group_event_waitlist
 UNION ALL
 SELECT 'group_club_profile' AS table_name, COUNT(*) AS row_count FROM group_club_profile
 UNION ALL

@@ -152,6 +152,7 @@ class RecruitmentActivity {
     required this.canApply,
     required this.canCancel,
     required this.applicants,
+    this.canTalk = false,
   });
 
   factory RecruitmentActivity.fromJson(Object? value) {
@@ -177,6 +178,7 @@ class RecruitmentActivity {
           applicants,
           RecruitmentApplicant.fromJson,
         ),
+        canTalk: (value as Map)['canTalk'] == true,
       );
     }
     throw const FormatException('Invalid recruitment activity');
@@ -190,10 +192,19 @@ class RecruitmentActivity {
   final bool canApply;
   final bool canCancel;
   final List<RecruitmentApplicant> applicants;
+
+  /// 작성자와 확정된 참가자가 서로 대화할 수 있는지 여부입니다.
+  final bool canTalk;
 }
 
 class RecruitmentApplicant {
-  const RecruitmentApplicant(this.id, this.name, this.status);
+  const RecruitmentApplicant(
+    this.id,
+    this.name,
+    this.status, {
+    this.message,
+    this.level,
+  });
 
   factory RecruitmentApplicant.fromJson(Object? value) {
     if (value case {
@@ -201,13 +212,20 @@ class RecruitmentApplicant {
       'name': final String name,
       'status': final String status,
     }) {
-      return RecruitmentApplicant(id, name, ApplicationStatus.parse(status));
+      return RecruitmentApplicant(
+        id,
+        name,
+        ApplicationStatus.parse(status),
+        message: (value as Map)['message'] as String?,
+        level: value['level'] as String?,
+      );
     }
     throw const FormatException('Invalid recruitment applicant');
   }
 
   final int id;
   final String name;
+  final String? message, level;
   final ApplicationStatus status;
 }
 
@@ -216,6 +234,9 @@ class RecruitmentApi {
 
   final http.Client? client;
   final String? baseUrl;
+
+  /// True when browsing without an account; the server only answers public reads.
+  bool get guest => false;
   GroupClient get transport => GroupClient(client: client, baseUrl: baseUrl);
   static const _resource = 'recruitments';
 
@@ -284,11 +305,13 @@ class RecruitmentApi {
   Future<Recruitment> delete(int id) =>
       transport.request('DELETE', [_resource, '$id'], Recruitment.fromJson);
 
-  Future<RecruitmentActivity> apply(int id) => transport.request('POST', [
-    _resource,
-    '$id',
-    'applications',
-  ], RecruitmentActivity.fromJson);
+  Future<RecruitmentActivity> apply(int id, {String message = ''}) =>
+      transport.request(
+        'POST',
+        [_resource, '$id', 'applications'],
+        RecruitmentActivity.fromJson,
+        body: {'message': message},
+      );
 
   Future<RecruitmentActivity> cancel(int id) => transport.request('DELETE', [
     _resource,

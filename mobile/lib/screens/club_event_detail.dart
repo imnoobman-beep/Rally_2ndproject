@@ -18,17 +18,17 @@ import 'recruitment_activity.dart';
 import 'recruitment_form.dart';
 
 String clubEventTime(BuildContext context, ClubEvent event) =>
-    '${groupDate(context, event.startsAt)}${event.endsAt == null ? ' · 종료 시각 미등록' : ' ~ ${groupDate(context, event.endsAt!)}'}';
+    '${groupDate(context, event.startsAt)}${event.endsAt == null ? ' · 종료 시각 미등록' : ' ~ ${DateUtils.isSameDay(event.startsAt, event.endsAt) ? groupTime(event.endsAt!) : groupDate(context, event.endsAt!)}'}';
 
-String clubEventCount(ClubEvent event) => event.capacity == null
-    ? '${event.attendees}명 참석'
-    : '${event.attendees}/${event.capacity}명 참석';
+String clubEventCount(ClubEvent event) =>
+    '${event.attendees}${event.capacity == null ? '' : '/${event.capacity}'}명 참석${event.waitlist > 0 ? ' · 대기 ${event.waitlist}명' : ''}';
 
 String clubEventAttendance(ClubEvent e, DateTime now) {
   if (e.cancelled) return '취소된 일정';
   if (e.guest) return '게스트 참가 확정';
   if (e.attending) return '참석 신청 완료';
   if (!e.startsAt.isAfter(now)) return '참석 신청 종료';
+  if (e.waiting) return '대기 ${e.waitingPosition}번째';
   if (!e.deadline.isAfter(now)) return '신청 마감';
   if (e.capacity != null && e.attendees >= e.capacity!) return '정원 마감';
   return '참석 신청 가능';
@@ -150,7 +150,8 @@ class _ClubEventDetailScreenState extends State<ClubEventDetailScreen> {
           }
           final now = DateTime.now();
           final status = event.statusAt(now);
-          final owner = data.canManage;
+          final manager = data.canManage;
+          final owner = data.canOwn;
           final upcoming = status == ClubEventStatus.upcoming;
           final commenced = !event.cancelled && !upcoming;
           final android =
@@ -210,7 +211,18 @@ class _ClubEventDetailScreenState extends State<ClubEventDetailScreen> {
                         ),
                   child: Text(event.attending ? '참석 취소' : '참석 신청'),
                 ),
-              if (owner && upcoming) ...[
+              if (event.canChangeWaiting(now)) ...[
+                OutlinedButton(
+                  onPressed: _busy
+                      ? null
+                      : () => _change(
+                          () => widget.api.waitFor(event.id, !event.waiting),
+                        ),
+                  child: Text(event.waiting ? '대기 취소' : '대기 신청'),
+                ),
+                const Text('신청 마감 전에 자리가 나면 순서대로 참석이 확정되고 알림이 옵니다.'),
+              ],
+              if (manager && upcoming) ...[
                 Wrap(
                   spacing: 8,
                   children: [
@@ -266,17 +278,17 @@ class _ClubEventDetailScreenState extends State<ClubEventDetailScreen> {
                   ),
                   title: Text(person),
                 ),
-              if (commenced && (owner || event.attending))
+              if (commenced && (manager || event.attending))
                 OutlinedButton(
                   onPressed: () => _open(
                     ClubCheckInScreen(
                       api: widget.api,
                       eventId: event.id,
                       title: event.title,
-                      manager: owner,
+                      manager: manager,
                     ),
                   ),
-                  child: Text(owner ? '출석 관리' : '내 출석'),
+                  child: Text(manager ? '출석 관리' : '내 출석'),
                 ),
               if (commenced && owner)
                 OutlinedButton(

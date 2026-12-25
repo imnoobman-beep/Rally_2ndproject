@@ -75,7 +75,10 @@ CREATE TABLE IF NOT EXISTS member (
   intro TEXT,
   role VARCHAR(20) NOT NULL DEFAULT 'USER',
   provider VARCHAR(20) NOT NULL DEFAULT 'LOCAL',
-  join_date DATETIME DEFAULT CURRENT_TIMESTAMP
+  join_date DATETIME DEFAULT CURRENT_TIMESTAMP,
+  local_grade VARCHAR(10) NULL,
+  national_grade VARCHAR(10) NULL,
+  playing_since SMALLINT NULL -- 배드민턴 시작 연도
 );
 
 -- 초기 관리자 및 테스트 계정 등록

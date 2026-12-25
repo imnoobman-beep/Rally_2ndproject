@@ -1,6 +1,7 @@
 -- 기존 팀원: 이 파일 전체만 실행 (다른 마이그레이션/초기화/시드 실행 불필요).
 -- 모임 탭 설치/갱신 진입점 (MySQL 8.4). 전체 복사 후 실행 가능.
 -- 기존 데이터 보존. 다른 탭 테이블은 생성하거나 변경하지 않는다.
+-- 예외: 회원 테이블(member)에 급수·구력 열이 없으면 추가한다.
 -- 변경 이력: migrations/README.md. 신규 변경은 번호별 SQL에도 기록한다.
 
 CREATE DATABASE IF NOT EXISTS rally CHARACTER SET utf8mb4;
@@ -36,7 +37,8 @@ CREATE TABLE IF NOT EXISTS group_club (
     venue_info JSON NULL,
     schedule_label VARCHAR(120) NOT NULL,
     description VARCHAR(1000) NOT NULL DEFAULT '',
-    owner VARCHAR(191) COLLATE utf8mb4_bin NOT NULL
+    owner VARCHAR(191) COLLATE utf8mb4_bin NOT NULL,
+    closed_at DATETIME(3) NULL
 ) ENGINE=InnoDB DEFAULT CHARACTER SET utf8mb4;
 
 CREATE TABLE IF NOT EXISTS group_club_recruitment (
@@ -60,6 +62,7 @@ CREATE TABLE IF NOT EXISTS group_application (
     recruitment_id BIGINT NOT NULL,
     actor VARCHAR(191) COLLATE utf8mb4_bin NOT NULL,
     status VARCHAR(16) NOT NULL,
+    message VARCHAR(200) NULL,
     UNIQUE (recruitment_id, actor),
     INDEX (recruitment_id, status),
     INDEX (actor),
@@ -73,6 +76,8 @@ CREATE TABLE IF NOT EXISTS group_club_member (
     club_id BIGINT NOT NULL,
     actor VARCHAR(191) COLLATE utf8mb4_bin NOT NULL,
     status VARCHAR(16) NOT NULL,
+    message VARCHAR(200) NULL,
+    staff BOOLEAN NOT NULL DEFAULT FALSE,
     UNIQUE (club_id, actor),
     INDEX (actor),
     FOREIGN KEY (club_id) REFERENCES group_club(id)
@@ -83,6 +88,8 @@ CREATE TABLE IF NOT EXISTS group_club_notice (
     club_id BIGINT NOT NULL,
     title VARCHAR(120) NOT NULL,
     body VARCHAR(1000) NOT NULL,
+    created_at DATETIME(3) NULL,
+    edited_at DATETIME(3) NULL,
     FOREIGN KEY (club_id) REFERENCES group_club(id)
 ) ENGINE=InnoDB DEFAULT CHARACTER SET utf8mb4;
 
@@ -459,3 +466,93 @@ END$$
 DELIMITER ;
 CALL rally_upgrade_group_workspace();
 DROP PROCEDURE rally_upgrade_group_workspace;
+
+-- 005: 공지 작성·수정 시각과 동호회 운영 종료 시각. 기존 공지의 작성 시각은 알 수 없으므로 NULL로 둡니다.
+DROP PROCEDURE IF EXISTS rally_upgrade_group_club_management;
+DELIMITER $$
+CREATE PROCEDURE rally_upgrade_group_club_management()
+BEGIN
+    IF NOT EXISTS (SELECT 1 FROM information_schema.COLUMNS
+        WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'group_club_notice' AND COLUMN_NAME = 'created_at') THEN
+        ALTER TABLE group_club_notice ADD COLUMN created_at DATETIME(3) NULL;
+    END IF;
+    IF NOT EXISTS (SELECT 1 FROM information_schema.COLUMNS
+        WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'group_club_notice' AND COLUMN_NAME = 'edited_at') THEN
+        ALTER TABLE group_club_notice ADD COLUMN edited_at DATETIME(3) NULL;
+    END IF;
+    IF NOT EXISTS (SELECT 1 FROM information_schema.COLUMNS
+        WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'group_club' AND COLUMN_NAME = 'closed_at') THEN
+        ALTER TABLE group_club ADD COLUMN closed_at DATETIME(3) NULL;
+    END IF;
+END$$
+DELIMITER ;
+CALL rally_upgrade_group_club_management();
+DROP PROCEDURE rally_upgrade_group_club_management;
+
+-- 006: 신청 메시지와 확정자 대화. 기존 신청의 메시지는 NULL로 둡니다.
+CREATE TABLE IF NOT EXISTS group_recruitment_talk (
+    id BIGINT AUTO_INCREMENT PRIMARY KEY,
+    recruitment_id BIGINT NOT NULL,
+    actor VARCHAR(191) COLLATE utf8mb4_bin NOT NULL,
+    body VARCHAR(500) NOT NULL,
+    created_at DATETIME(3) NOT NULL,
+    INDEX (recruitment_id, id),
+    FOREIGN KEY (recruitment_id) REFERENCES group_recruitment(id)
+) ENGINE=InnoDB DEFAULT CHARACTER SET utf8mb4;
+
+DROP PROCEDURE IF EXISTS rally_upgrade_group_application_message;
+DELIMITER $$
+CREATE PROCEDURE rally_upgrade_group_application_message()
+BEGIN
+    IF NOT EXISTS (SELECT 1 FROM information_schema.COLUMNS
+        WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'group_application' AND COLUMN_NAME = 'message') THEN
+        ALTER TABLE group_application ADD COLUMN message VARCHAR(200) NULL;
+    END IF;
+    IF NOT EXISTS (SELECT 1 FROM information_schema.COLUMNS
+        WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'group_club_member' AND COLUMN_NAME = 'message') THEN
+        ALTER TABLE group_club_member ADD COLUMN message VARCHAR(200) NULL;
+    END IF;
+END$$
+DELIMITER ;
+CALL rally_upgrade_group_application_message();
+DROP PROCEDURE rally_upgrade_group_application_message;
+
+-- 007: 회원 급수·구력, 일정 대기 신청, 동호회 운영진.
+CREATE TABLE IF NOT EXISTS group_event_waitlist (
+    id BIGINT AUTO_INCREMENT PRIMARY KEY,
+    event_id BIGINT NOT NULL,
+    actor VARCHAR(191) COLLATE utf8mb4_bin NOT NULL,
+    created_at DATETIME(3) NOT NULL,
+    UNIQUE (event_id, actor),
+    INDEX (actor),
+    FOREIGN KEY (event_id) REFERENCES group_club_event(id)
+) ENGINE=InnoDB DEFAULT CHARACTER SET utf8mb4;
+
+DROP PROCEDURE IF EXISTS rally_upgrade_group_roles_and_levels;
+DELIMITER $$
+CREATE PROCEDURE rally_upgrade_group_roles_and_levels()
+BEGIN
+    IF NOT EXISTS (SELECT 1 FROM information_schema.COLUMNS
+        WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'group_club_member' AND COLUMN_NAME = 'staff') THEN
+        ALTER TABLE group_club_member ADD COLUMN staff BOOLEAN NOT NULL DEFAULT FALSE;
+    END IF;
+    -- 회원 테이블은 rally.sql이 만듭니다. 아직 없으면 rally.sql의 최신 정의에 이 열들이 포함됩니다.
+    IF EXISTS (SELECT 1 FROM information_schema.TABLES
+        WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'member') THEN
+        IF NOT EXISTS (SELECT 1 FROM information_schema.COLUMNS
+            WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'member' AND COLUMN_NAME = 'local_grade') THEN
+            ALTER TABLE member ADD COLUMN local_grade VARCHAR(10) NULL;
+        END IF;
+        IF NOT EXISTS (SELECT 1 FROM information_schema.COLUMNS
+            WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'member' AND COLUMN_NAME = 'national_grade') THEN
+            ALTER TABLE member ADD COLUMN national_grade VARCHAR(10) NULL;
+        END IF;
+        IF NOT EXISTS (SELECT 1 FROM information_schema.COLUMNS
+            WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'member' AND COLUMN_NAME = 'playing_since') THEN
+            ALTER TABLE member ADD COLUMN playing_since SMALLINT NULL;
+        END IF;
+    END IF;
+END$$
+DELIMITER ;
+CALL rally_upgrade_group_roles_and_levels();
+DROP PROCEDURE rally_upgrade_group_roles_and_levels;

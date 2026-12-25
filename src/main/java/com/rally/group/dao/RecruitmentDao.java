@@ -3,7 +3,6 @@ package com.rally.group.dao;
 import com.rally.group.dto.PartnerHome.Match;
 import com.rally.group.dto.RecruitmentDto;
 import com.rally.group.dto.RecruitmentDto.Lifecycle;
-import com.rally.group.security.GroupActor;
 import java.sql.PreparedStatement;
 import java.sql.Statement;
 import java.time.LocalDateTime;
@@ -18,7 +17,7 @@ import org.springframework.stereotype.Repository;
 
 @Repository
 public class RecruitmentDao {
-    private static final String COLUMNS = "p.*, o.actor AS author, cr.club_id, c.name AS club_name, r.event_id, "
+    private static final String COLUMNS = "p.*, o.actor AS author, " + MemberNames.name("om") + " AS author_name, cr.club_id, c.name AS club_name, r.event_id, "
             + "COALESCE(r.deadline_utc, p.starts_at_utc) AS deadline, COALESCE(r.fee, 0) AS fee, "
             + "COALESCE(r.game_format, '') AS game_format, COALESCE(r.court_status, '') AS court_status, r.minimum_players, "
             + "COALESCE(r.lifecycle, 'ACTIVE') AS lifecycle, COALESCE(er.cancelled, FALSE) AS event_cancelled, "
@@ -29,7 +28,8 @@ public class RecruitmentDao {
             + "LEFT JOIN group_club_recruitment cr ON cr.recruitment_id = p.id "
             + "LEFT JOIN group_club c ON c.id = cr.club_id "
             + "LEFT JOIN group_recruitment_rules r ON r.recruitment_id = p.id "
-            + "LEFT JOIN group_club_event_rules er ON er.event_id = r.event_id";
+            + "LEFT JOIN group_club_event_rules er ON er.event_id = r.event_id"
+            + MemberNames.join("om", "o.actor");
     private static final String SELECT = "SELECT " + COLUMNS + FROM;
     private static final String LIST_ORDER = " ORDER BY p.starts_at_utc, p.id DESC";
     private static final RowMapper<RecruitmentDto> MAP = (row, index) -> {
@@ -39,7 +39,7 @@ public class RecruitmentDao {
                 row.getObject("starts_at_utc", LocalDateTime.class).toInstant(ZoneOffset.UTC).toString(),
                 row.getObject("deadline", LocalDateTime.class).toInstant(ZoneOffset.UTC).toString(),
                 row.getString("location_name"), row.getInt("capacity"), row.getString("description"),
-                author == null ? null : GroupActor.publicLabel(author), row.getInt("approved"), row.getInt("fee"),
+                author == null ? null : row.getString("author_name"), row.getInt("approved"), row.getInt("fee"),
                 row.getObject("club_id", Long.class), row.getString("club_name"), row.getObject("event_id", Long.class),
                 Lifecycle.valueOf(row.getString("lifecycle")), row.getBoolean("event_cancelled"), row.getObject("event_remaining", Integer.class),
                 row.getString("game_format"), row.getString("court_status"), row.getObject("minimum_players", Integer.class));
@@ -53,8 +53,10 @@ public class RecruitmentDao {
         this.jdbc = jdbc;
     }
 
-    public List<RecruitmentDto> findAll() {
-        return jdbc.query(SELECT + " WHERE COALESCE(r.lifecycle, 'ACTIVE') <> 'DELETED'" + LIST_ORDER, MAP);
+    /** The public list. Owners and applicants still reach past or cancelled posts through their own activity. */
+    public List<RecruitmentDto> upcoming() {
+        return jdbc.query(SELECT + " WHERE COALESCE(r.lifecycle, 'ACTIVE') IN ('ACTIVE', 'CLOSED') "
+                + "AND COALESCE(er.cancelled, FALSE) = FALSE AND p.starts_at_utc > UTC_TIMESTAMP(3)" + LIST_ORDER, MAP);
     }
 
     public List<RecruitmentDto> availablePartners(String actor) {
@@ -67,12 +69,13 @@ public class RecruitmentDao {
     }
 
     public List<Match> partnerMatches(String actor) {
-        return jdbc.query("SELECT a.actor AS applicant_actor, " + COLUMNS + FROM
-                + " JOIN group_application a ON a.recruitment_id = p.id AND a.status = 'APPROVED' "
+        return jdbc.query("SELECT " + MemberNames.name("am") + " AS applicant_name, " + COLUMNS + FROM
+                + " JOIN group_application a ON a.recruitment_id = p.id AND a.status = 'APPROVED'"
+                + MemberNames.join("am", "a.actor")
                 + "WHERE p.recruitment_type = 'PARTNER' AND o.actor IS NOT NULL AND (o.actor = ? OR a.actor = ?) "
                 + "AND COALESCE(r.lifecycle, 'ACTIVE') <> 'CANCELLED' ORDER BY p.starts_at_utc DESC, a.id DESC",
-                (row, index) -> new Match(MAP.mapRow(row, index), GroupActor.publicLabel(
-                        actor.equals(row.getString("author")) ? row.getString("applicant_actor") : row.getString("author"))),
+                (row, index) -> new Match(MAP.mapRow(row, index),
+                        row.getString(actor.equals(row.getString("author")) ? "applicant_name" : "author_name")),
                 actor, actor);
     }
 

@@ -4,6 +4,7 @@ import com.rally.group.service.ClubCommunityService;
 import com.rally.group.exception.GroupActionException;
 import com.rally.group.dto.ClubCommunity;
 import com.rally.group.dto.ClubDto;
+import com.rally.group.dto.RecruitmentActivity;
 import com.rally.group.security.GroupActor;
 import java.util.List;
 import javax.servlet.http.HttpServletRequest;
@@ -53,8 +54,9 @@ public class ClubCommunityController {
     }
 
     @PostMapping("/{id}/memberships")
-    public ClubCommunity join(@PathVariable("id") long id, HttpServletRequest request) {
-        return service.join(id, actors.require(request));
+    public ClubCommunity join(@PathVariable("id") long id,
+            @RequestBody(required = false) RecruitmentActivity.Input input, HttpServletRequest request) {
+        return service.join(id, actors.require(request), input == null ? null : input.message);
     }
 
     @DeleteMapping("/{id}/memberships/mine")
@@ -78,6 +80,33 @@ public class ClubCommunityController {
     @PostMapping("/{id}/notices")
     public ClubCommunity notice(@PathVariable("id") long id, @RequestBody NewNotice body, HttpServletRequest request) {
         return service.addNotice(id, actors.require(request), body.title, body.body);
+    }
+
+    @PutMapping("/{id}/notices/{noticeId}")
+    public ClubCommunity editNotice(@PathVariable("id") long id, @PathVariable("noticeId") long noticeId,
+            @RequestBody NewNotice body, HttpServletRequest request) {
+        return service.editNotice(id, noticeId, actors.require(request), body.title, body.body);
+    }
+
+    @DeleteMapping("/{id}/notices/{noticeId}")
+    public ClubCommunity deleteNotice(@PathVariable("id") long id, @PathVariable("noticeId") long noticeId,
+            HttpServletRequest request) {
+        return service.deleteNotice(id, noticeId, actors.require(request));
+    }
+
+    @PutMapping("/{id}/owner")
+    public ClubCommunity handOver(@PathVariable("id") long id, @RequestBody NewOwner body, HttpServletRequest request) {
+        if (body.memberId == null) throw new GroupActionException(HttpStatus.BAD_REQUEST, "새 운영자를 선택해 주세요.");
+        return service.handOver(id, body.memberId, actors.require(request));
+    }
+
+    @DeleteMapping("/{id}")
+    public ClubCommunity close(@PathVariable("id") long id, HttpServletRequest request) {
+        return service.close(id, actors.require(request));
+    }
+
+    public static class NewOwner {
+        public Long memberId;
     }
 
     @PostMapping("/{id}/events")
@@ -118,6 +147,28 @@ public class ClubCommunityController {
             @RequestBody Attendance body, HttpServletRequest request) {
         if (body.attending == null) throw new GroupActionException(HttpStatus.BAD_REQUEST, "참석 여부를 입력해 주세요.");
         return service.attend(id, eventId, actors.require(request), body.attending);
+    }
+
+    @PutMapping("/{id}/events/{eventId}/waitlist")
+    public ClubCommunity waitFor(@PathVariable("id") long id, @PathVariable("eventId") long eventId,
+            @RequestBody Waiting body, HttpServletRequest request) {
+        if (body.waiting == null) throw new GroupActionException(HttpStatus.BAD_REQUEST, "대기 여부를 입력해 주세요.");
+        return service.waitFor(id, eventId, actors.require(request), body.waiting);
+    }
+
+    @PutMapping("/{id}/memberships/{memberId}/staff")
+    public ClubCommunity appoint(@PathVariable("id") long id, @PathVariable("memberId") long memberId,
+            @RequestBody Appointment body, HttpServletRequest request) {
+        if (body.staff == null) throw new GroupActionException(HttpStatus.BAD_REQUEST, "운영진 지정 여부를 입력해 주세요.");
+        return service.appoint(id, memberId, actors.require(request), body.staff);
+    }
+
+    public static class Waiting {
+        public Boolean waiting;
+    }
+
+    public static class Appointment {
+        public Boolean staff;
     }
 
     public static class Decision {

@@ -4,11 +4,13 @@ import '../services/club_community_api.dart';
 import '../services/group_client.dart';
 import '../services/group_personal_api.dart';
 import '../services/recruitment_api.dart';
+import '../services/recruitment_talk_api.dart';
 import 'club_checkin_screen.dart';
 import 'group_favorite_button.dart';
 import 'group_widgets.dart';
 import 'group_venue_field.dart';
 import 'recruitment_form.dart';
+import 'recruitment_talk_screen.dart';
 
 class RecruitmentActivityScreen extends StatefulWidget {
   const RecruitmentActivityScreen({
@@ -26,8 +28,27 @@ class RecruitmentActivityScreen extends StatefulWidget {
 
 class _RecruitmentActivityScreenState extends State<RecruitmentActivityScreen> {
   late Future<RecruitmentActivity> _activity = widget.api.activity(widget.id);
+  final _message = TextEditingController();
   bool _saving = false;
   String? _error;
+
+  @override
+  void dispose() {
+    _message.dispose();
+    super.dispose();
+  }
+
+  Future<void> _talk(Recruitment post) async {
+    await Navigator.of(context).push<void>(
+      MaterialPageRoute(
+        builder: (_) => RecruitmentTalkScreen(
+          api: RecruitmentTalkApi(widget.api.transport, post.id),
+          title: post.title,
+        ),
+      ),
+    );
+    if (mounted) _reload();
+  }
 
   void _reload() => setState(() {
     _activity = widget.api.activity(widget.id);
@@ -156,6 +177,8 @@ class _RecruitmentActivityScreenState extends State<RecruitmentActivityScreen> {
           Text(
             member && status == ApplicationStatus.approved
                 ? '가입 승인'
+                : status == ApplicationStatus.pending && full && !member
+                ? '대기 중 · 자리가 나면 작성자가 확정합니다.'
                 : status.label,
           ),
         ],
@@ -185,13 +208,37 @@ class _RecruitmentActivityScreenState extends State<RecruitmentActivityScreen> {
             error,
             style: TextStyle(color: Theme.of(context).colorScheme.error),
           ),
-        if (activity.canApply)
+        if (activity.canTalk)
+          Align(
+            alignment: Alignment.centerLeft,
+            child: OutlinedButton.icon(
+              onPressed: _saving ? null : () => _talk(post),
+              icon: const Icon(Icons.forum_outlined),
+              label: const Text('확정자 대화'),
+            ),
+          ),
+        if (activity.canApply) ...[
+          if (full) const Text('정원이 찼습니다. 대기를 신청하면 자리가 났을 때 작성자가 확정합니다.'),
+          ApplicationMessageField(controller: _message, enabled: !_saving),
           FilledButton(
             onPressed: _saving
                 ? null
-                : () => _change(() => widget.api.apply(post.id)),
-            child: Text(member ? '가입 신청' : '참가 신청'),
+                : () => _change(
+                    () => widget.api.apply(
+                      post.id,
+                      message: _message.text.trim(),
+                    ),
+                  ),
+            child: Text(
+              member
+                  ? '가입 신청'
+                  : full
+                  ? '대기 신청'
+                  : '참가 신청',
+            ),
           ),
+        ],
+        if (widget.api.guest && open) const Text('신청하려면 로그인해 주세요.'),
         if (activity.canCancel)
           OutlinedButton(
             onPressed: _saving
@@ -250,9 +297,13 @@ class _RecruitmentActivityScreenState extends State<RecruitmentActivityScreen> {
               contentPadding: EdgeInsets.zero,
               title: Text(applicant.name),
               subtitle: Text(
-                member && applicant.status == ApplicationStatus.approved
-                    ? '가입 승인'
-                    : applicant.status.label,
+                [
+                  member && applicant.status == ApplicationStatus.approved
+                      ? '가입 승인'
+                      : applicant.status.label,
+                  ?applicant.level,
+                  ?applicant.message,
+                ].join('\n'),
               ),
               trailing:
                   applicant.status != ApplicationStatus.pending || cancelled

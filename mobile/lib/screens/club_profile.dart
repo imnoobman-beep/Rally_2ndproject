@@ -31,7 +31,15 @@ class ClubProfileCard extends StatelessWidget {
               spacing: 8,
               runSpacing: 8,
               children: [
-                Chip(label: Text(club.recruiting ? '회원 모집 중' : '회원 모집 없음')),
+                Chip(
+                  label: Text(
+                    club.closed
+                        ? '운영 종료'
+                        : club.recruiting
+                        ? '회원 모집 중'
+                        : '회원 모집 없음',
+                  ),
+                ),
                 Chip(
                   label: Text(
                     club.monthlyFee == null

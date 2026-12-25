@@ -41,12 +41,4 @@ public class GroupActor {
         }
         return actor;
     }
-
-    public static String label(String actor) {
-        return actor.startsWith("user:") ? actor.substring(5) : "이전 사용자";
-    }
-
-    public static String publicLabel(String actor) {
-        return "랠리 회원";
-    }
 }
