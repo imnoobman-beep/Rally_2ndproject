@@ -1,5 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 
+import '../widgets/glass_popup.dart';
+
 import '../services/club_community_api.dart';
 import '../services/group_personal_api.dart';
 import '../services/recruitment_api.dart';
@@ -24,10 +26,11 @@ class ClubDetailScreen extends StatelessWidget {
   @override
   Widget build(BuildContext context) => ClubProximityFeedback(
     api: ClubProximityApi(recruitmentApi.transport, id),
-    child: _buildDetail(),
+    child: _buildDetail(context),
   );
 
-  Widget _buildDetail() => Scaffold(
+  Widget _buildDetail(BuildContext context) => glassPopupPage(
+    context,
     appBar: AppBar(
       title: const Text('동호회'),
       actions: [
@@ -40,6 +43,7 @@ class ClubDetailScreen extends StatelessWidget {
     ),
     body: SafeArea(
       child: ListView(
+        shrinkWrap: isInGlassPopup(context),
         padding: const EdgeInsets.all(20),
         children: [
           ClubCommunityPanel(

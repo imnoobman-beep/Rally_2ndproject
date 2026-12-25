@@ -1,5 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 
+import '../widgets/glass_popup.dart';
+
 import '../services/club_api.dart';
 import '../services/club_community_api.dart';
 import '../services/group_client.dart';
@@ -16,12 +18,14 @@ class RecruitmentForm extends StatefulWidget {
     this.event,
     this.post,
     this.textOnly = false,
+    this.initialDay,
   });
   final RecruitmentApi api;
   final Club? club;
   final ClubEvent? event;
   final Recruitment? post;
   final bool textOnly;
+  final DateTime? initialDay;
 
   @override
   State<RecruitmentForm> createState() => _RecruitmentFormState();
@@ -57,10 +61,21 @@ class _RecruitmentFormState extends State<RecruitmentForm> {
           : widget.club != null
           ? RecruitmentType.member
           : RecruitmentType.partner);
-  late DateTime? _startsAt = widget.post?.startsAt ?? widget.event?.startsAt;
+  late DateTime? _startsAt =
+      widget.post?.startsAt ?? widget.event?.startsAt ?? _initialStart();
   late DateTime? _deadline = widget.post?.deadline ?? widget.event?.deadline;
   late String _format = widget.post?.format ?? '',
       _courtStatus = widget.post?.courtStatus ?? '';
+  DateTime? _initialStart() {
+    final day = widget.initialDay;
+    if (day == null) return null;
+    final start = DateTime(day.year, day.month, day.day, 19);
+    final now = DateTime.now();
+    if (start.isAfter(now)) return start;
+    if (DateUtils.isSameDay(day, now)) return now.add(const Duration(hours: 1));
+    return null;
+  }
+
   bool _saving = false;
   bool _denied = false;
   String? _error;
@@ -190,15 +205,18 @@ class _RecruitmentFormState extends State<RecruitmentForm> {
         : widget.club == null
         ? [RecruitmentType.partner, RecruitmentType.pickup]
         : [RecruitmentType.member, RecruitmentType.pickup];
-    return Scaffold(
+    return glassPopupPage(
+      context,
       appBar: AppBar(title: Text(post == null ? '모집 글 작성' : '모집 글 수정')),
       body: SafeArea(
         child: Center(
+          heightFactor: isInGlassPopup(context) ? 1 : null,
           child: ConstrainedBox(
             constraints: const BoxConstraints(maxWidth: 560),
             child: Form(
               key: _key,
               child: ListView(
+                shrinkWrap: isInGlassPopup(context),
                 padding: const EdgeInsets.all(20),
                 children: [
                   TextFormField(

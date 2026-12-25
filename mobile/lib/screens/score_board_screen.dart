@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart';
 import '../services/match_api.dart';
 import '../services/match_score.dart';
 import '../widgets/score_board.dart';
+import '../widgets/score_photo_input.dart';
 
 /// 경기 전·중·후에 참여자가 점수를 세고 고치는 화면. 저장하면 true를 돌려줍니다.
 class ScoreBoardScreen extends StatefulWidget {
@@ -275,6 +276,22 @@ class _ScoreBoardScreenState extends State<ScoreBoardScreen> {
                     ),
                   ),
                   const SizedBox(height: 14),
+                  ScorePhotoInput(
+                    maxPairs: _score.sets.isEmpty ? MatchScore.maxSets : 1,
+                    enabled: !_saving,
+                    sideLabels: labels,
+                    onRead: (pairs) {
+                      if (pairs.length > 1) {
+                        _change(MatchScore(sets: pairs));
+                        return;
+                      }
+                      final (left, right) = pairs.single;
+                      _change(
+                        MatchScore(left: left, right: right, sets: _score.sets),
+                      );
+                    },
+                  ),
+                  const SizedBox(height: 8),
                   Row(
                     children: [
                       minus(true),
