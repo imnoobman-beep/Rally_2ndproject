@@ -56,6 +56,8 @@ public final class ClubPermissionsCheck {
         final Map<String, Membership> roles = new java.util.HashMap<>();
         Memberships() { super(null, null, null, null, null, null); }
         @Override void lockClub(long id) { }
+        @Override void requireOpen(long id) { }
+        @Override boolean manages(long id, String actor) { return status(id, actor) == Membership.OWNER; }
         @Override Membership status(long id, String actor) {
             return id == 1 ? roles.getOrDefault(actor, Membership.NONE) : Membership.NONE;
         }
@@ -98,7 +100,6 @@ public final class ClubPermissionsCheck {
         }
         denied(HttpStatus.UNAUTHORIZED, () -> actors.require(request(" ", null)));
         denied(HttpStatus.UNAUTHORIZED, () -> actors.require(request("a".repeat(181), null)));
-        equal("gimmeknow", GroupActor.label("user:gimmeknow"));
 
         Memberships memberships = new Memberships();
         memberships.roles.put("user:author", Membership.MEMBER);

@@ -70,6 +70,8 @@ public class ClubFinanceService {
         transactions.executeWithoutResult(transaction -> {
             clubs.lockClub(clubId);
             clubs.requireOwner(clubId, actor);
+            // Outstanding charges and the ledger can still be settled after closing.
+            clubs.requireOpen(clubId);
             String key;
             String title;
             List<String> recipients;

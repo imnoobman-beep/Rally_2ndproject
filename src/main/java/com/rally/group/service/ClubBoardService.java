@@ -40,6 +40,7 @@ public class ClubBoardService {
         return transactions.execute(transaction -> {
             clubs.lockClub(clubId);
             boolean owner = clubs.requireMember(clubId, actor);
+            clubs.requireOpen(clubId);
             if (input.category == null) throw invalid("게시판 종류를 선택해 주세요.");
             input.title = text(input.title, "제목", 120, true);
             input.body = text(input.body, "내용", 3000, true);
@@ -66,6 +67,7 @@ public class ClubBoardService {
         return transactions.execute(transaction -> {
             clubs.lockClub(clubId);
             post(clubId, postId, actor, clubs.requireMember(clubId, actor));
+            clubs.requireOpen(clubId);
             board.comment(postId, actor, text(body, "댓글", 500, true));
             return detail(clubId, postId, actor);
         });

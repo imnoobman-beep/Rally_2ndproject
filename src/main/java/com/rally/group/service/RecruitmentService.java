@@ -44,7 +44,7 @@ public class RecruitmentService {
     }
 
     public List<RecruitmentDto> list() {
-        return posts.findAll();
+        return posts.upcoming();
     }
 
     public Optional<RecruitmentDto> find(long id) {
@@ -63,6 +63,7 @@ public class RecruitmentService {
             if (input.clubId != null) {
                 clubs.lockClub(input.clubId);
                 clubs.requireOwner(input.clubId, actor);
+                clubs.requireOpen(input.clubId);
             }
             Instant startsAt = validateDetails(input, actor, null);
             Instant deadline = deadline(input, startsAt);
@@ -125,6 +126,7 @@ public class RecruitmentService {
                     community.cancelLinkedRequests(id);
                 } else {
                     applications.cancelApplications(id, cancelApproved);
+                    if (cancelApproved && post.eventId != null) clubs.fillFromWaitlist(post.clubId, post.eventId);
                 }
             }
             return requirePost(id);

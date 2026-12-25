@@ -2,11 +2,21 @@ import 'package:material_ui/material_ui.dart';
 
 import '../services/group_client.dart';
 
-String groupDate(BuildContext context, DateTime value) {
-  final local = MaterialLocalizations.of(context);
-  return '${local.formatCompactDate(value)} · '
-      '${local.formatTimeOfDay(TimeOfDay.fromDateTime(value))}';
+const _weekdays = ['월', '화', '수', '목', '금', '토', '일'];
+
+/// 12월 25일 (금). 올해가 아니면 연도를 붙입니다.
+String groupDay(DateTime value) =>
+    '${value.year == DateTime.now().year ? '' : '${value.year}년 '}'
+    '${value.month}월 ${value.day}일 (${_weekdays[value.weekday - 1]})';
+
+/// 오후 7:05
+String groupTime(DateTime value) {
+  final hour = value.hour % 12 == 0 ? 12 : value.hour % 12;
+  return '${value.hour < 12 ? '오전' : '오후'} $hour:${value.minute.toString().padLeft(2, '0')}';
 }
+
+String groupDate(BuildContext context, DateTime value) =>
+    '${groupDay(value)} ${groupTime(value)}';
 
 String groupFee(int amount) => amount == 0 ? '무료' : groupWon(amount);
 
@@ -63,6 +73,30 @@ Future<bool> confirmGroupAction(
       ),
     ) ??
     false;
+
+/// 신청할 때 함께 남기는 짧은 소개입니다.
+class ApplicationMessageField extends StatelessWidget {
+  const ApplicationMessageField({
+    super.key,
+    required this.controller,
+    required this.enabled,
+  });
+  final TextEditingController controller;
+  final bool enabled;
+
+  @override
+  Widget build(BuildContext context) => TextField(
+    controller: controller,
+    enabled: enabled,
+    maxLength: 200,
+    minLines: 1,
+    maxLines: 3,
+    decoration: const InputDecoration(
+      labelText: '신청 메시지 (선택)',
+      hintText: '실력이나 경력, 인사말을 남겨 보세요.',
+    ),
+  );
+}
 
 class GroupLoad<T> extends StatelessWidget {
   const GroupLoad({

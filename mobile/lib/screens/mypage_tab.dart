@@ -12,6 +12,8 @@ import 'package:path_provider/path_provider.dart';
 import 'package:video_player/video_player.dart';
 
 import '../services/auth_service.dart';
+import '../services/group_client.dart';
+import '../services/member_level_api.dart';
 import '../widgets/guest_history.dart';
 import '../services/mypage_member_api.dart';
 import '../services/mypage_store.dart';
@@ -84,6 +86,8 @@ class MyPageTab extends StatefulWidget {
 class _MyPageTabState extends State<MyPageTab> with WidgetsBindingObserver {
   Box<dynamic>? _box;
   Object? _loadError;
+  // 회원 테이블에 저장된 급수·구력. 아직 읽지 못했으면 null입니다.
+  MemberLevel? _level;
   Timer? _timer;
   String? _storeMemberId;
   int _loadVersion = 0;
@@ -111,11 +115,24 @@ class _MyPageTabState extends State<MyPageTab> with WidgetsBindingObserver {
           _box = box;
           _loadError = null;
         });
+        await _loadLevel(memberId);
       }
     } catch (error) {
       if (mounted && version == _loadVersion) {
         setState(() => _loadError = error);
       }
+    }
+  }
+
+  Future<void> _loadLevel(String memberId) async {
+    if (memberId.isEmpty) return;
+    try {
+      final level = await const MemberLevelApi().view();
+      if (mounted && memberId == AuthService.currentId) {
+        setState(() => _level = level);
+      }
+    } on GroupRequestException {
+      // 서버에 연결하지 못하면 이 기기에 저장된 급수를 보여 줍니다.
     }
   }
 
@@ -141,7 +158,12 @@ class _MyPageTabState extends State<MyPageTab> with WidgetsBindingObserver {
     );
     final user = AuthService.currentUser;
     if (user == null || AuthService.currentId.isEmpty) return local;
-    return {...local, ...MyPageMemberApi.profileFromUser(user)};
+    final level = _level;
+    return {
+      ...local,
+      ...MyPageMemberApi.profileFromUser(user),
+      if (level != null && !level.isEmpty) ...level.toProfile(),
+    };
   }
 
   List<_Record> _records(String key) {
@@ -173,6 +195,7 @@ class _MyPageTabState extends State<MyPageTab> with WidgetsBindingObserver {
   Widget build(BuildContext context) {
     if (_storeMemberId != AuthService.currentId) {
       _box = null;
+      _level = null;
       _loadError = null;
       _storeMemberId = AuthService.currentId;
       WidgetsBinding.instance.addPostFrameCallback((_) {
@@ -216,6 +239,8 @@ class _MyPageTabState extends State<MyPageTab> with WidgetsBindingObserver {
                 box: box,
                 profile: profile,
                 memberId: AuthService.currentId,
+                level: _level,
+                onLevelSaved: (level) => _level = level,
               ),
             ),
             child: const Text('프로필 관리'),
@@ -368,10 +393,14 @@ class _ProfilePage extends StatelessWidget {
     required this.box,
     required this.profile,
     required this.memberId,
+    required this.level,
+    required this.onLevelSaved,
   });
   final Box<dynamic> box;
   final _Record profile;
   final String memberId;
+  final MemberLevel? level;
+  final ValueChanged<MemberLevel> onLevelSaved;
 
   Future<String?> _askPassword(BuildContext context) {
     var password = '';
@@ -402,27 +431,39 @@ class _ProfilePage extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final initial = {
+      ...profile,
+      'localGrade': _localProfileGrade(profile),
+      'nationalGrade': _text(profile, 'nationalGrade', _unsetGrade),
+      'playingSince': _text(profile, 'playingSince', _unsetGrade),
+    };
     return _EntryForm(
       title: '프로필 관리',
-      initial: {
-        ...profile,
-        'localGrade': _localProfileGrade(profile),
-        'nationalGrade': _text(profile, 'nationalGrade', _unsetGrade),
-      },
+      initial: initial,
       editAvatar: true,
       // 프로필 관리에 들어오면 사진과 기본 정보보다 먼저 급수 선택을 표시합니다.
-      leadingFields: const [
-        _Field(
+      leadingFields: [
+        const _Field(
           'localGrade',
           '지역 급수 (구)',
           options: _localProfileGrades,
           requiredValue: false,
         ),
-        _Field(
+        const _Field(
           'nationalGrade',
           '전국 급수',
           options: _nationalProfileGrades,
           requiredValue: false, // 전국 급수가 없으면 '미설정'을 선택할 수 있습니다.
+        ),
+        // 해가 바뀌어도 구력이 맞도록 기간 대신 시작 연도를 저장합니다.
+        _Field(
+          'playingSince',
+          '배드민턴 시작 연도 (모임에 구력으로 표시)',
+          options: [
+            _unsetGrade,
+            for (var year = DateTime.now().year; year >= 1950; year--) '$year',
+          ],
+          requiredValue: false,
         ),
       ],
       fields: const [
@@ -476,6 +517,16 @@ class _ProfilePage extends StatelessWidget {
           final password = await _askPassword(context);
           if (password == null) throw const MyPageProfileCancelled();
           await MyPageMemberApi.save(memberId, password, values, profile);
+        }
+        final nextLevel = MemberLevel.fromProfile(values);
+        if (memberId.isNotEmpty &&
+            AuthService.currentId == memberId &&
+            !nextLevel.sameAs(level ?? MemberLevel.fromProfile(initial))) {
+          try {
+            onLevelSaved(await const MemberLevelApi().save(nextLevel));
+          } on GroupRequestException catch (error) {
+            throw MyPageProfileException('급수·구력을 저장하지 못했습니다. ${error.message}');
+          }
         }
         if (AuthService.currentId != memberId) {
           throw const MyPageProfileException('회원이 변경되었습니다. 마이페이지를 다시 열어 주세요.');

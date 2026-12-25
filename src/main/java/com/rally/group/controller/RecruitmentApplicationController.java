@@ -30,8 +30,9 @@ public class RecruitmentApplicationController {
     }
 
     @PostMapping("/{id}/applications")
-    public RecruitmentActivity apply(@PathVariable("id") long id, HttpServletRequest request) {
-        return service.apply(id, actors.require(request));
+    public RecruitmentActivity apply(@PathVariable("id") long id,
+            @RequestBody(required = false) RecruitmentActivity.Input input, HttpServletRequest request) {
+        return service.apply(id, actors.require(request), input == null ? null : input.message);
     }
 
     @DeleteMapping("/{id}/applications/mine")

@@ -6,6 +6,7 @@ import '../services/proximity/club_proximity_controller.dart';
 import '../services/proximity/club_proximity_history.dart';
 import 'club_proximity_feedback.dart';
 import 'club_proximity_widgets.dart';
+import 'group_widgets.dart';
 
 class ClubProximityScreen extends StatefulWidget {
   final ClubProximityApi api;
@@ -727,13 +728,12 @@ class _ClubProximityScreenState extends State<ClubProximityScreen> {
                           ? from
                           : record.startedAtMs;
                       final end = record.endedAtMs > to ? to : record.endedAtMs;
-                      String clock(int ms) => TimeOfDay.fromDateTime(
-                        DateTime.fromMillisecondsSinceEpoch(ms),
-                      ).format(context);
+                      String clock(int ms) =>
+                          groupTime(DateTime.fromMillisecondsSinceEpoch(ms));
                       return ListTile(
                         title: Text(record.peerName),
                         subtitle: Text(
-                          '${clock(start)} – ${end == to ? "24:00" : clock(end)} · ${_duration(end - start)}',
+                          '${clock(start)} – ${end == to ? "자정" : clock(end)} · ${_duration(end - start)}',
                         ),
                       );
                     },
