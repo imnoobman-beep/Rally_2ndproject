@@ -1,5 +1,4 @@
 import 'dart:async';
-import 'dart:convert';
 import 'dart:io' as io;
 import 'dart:math' as math;
 import 'dart:typed_data';
@@ -11,11 +10,15 @@ import 'package:hive_flutter/hive_flutter.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:path_provider/path_provider.dart';
 import 'package:video_player/video_player.dart';
-import 'package:crypto/crypto.dart';
 
 import '../services/auth_service.dart';
 import '../widgets/guest_history.dart';
 import '../services/mypage_member_api.dart';
+import '../services/mypage_store.dart';
+import '../services/rally_calendar.dart';
+import '../widgets/home_calendar.dart';
+import '../widgets/rally_date_calendar.dart';
+import '../widgets/web_growth_card.dart';
 
 const _forest = Color(0xff123e2c);
 const _lime = Color(0xffd5f347);
@@ -61,19 +64,6 @@ void main() {
 
 typedef _Record = Map<String, dynamic>;
 
-Future<void>? _hiveInit;
-
-Future<Box<dynamic>> _openStore(String memberId) async {
-  await (_hiveInit ??= Hive.initFlutter());
-  final key = memberId.isEmpty
-      ? 'demo'
-      : sha256.convert(utf8.encode(memberId)).toString();
-  final name = 'rally_mypage_v2_$key';
-  return Hive.isBoxOpen(name)
-      ? Hive.box<dynamic>(name)
-      : await Hive.openBox<dynamic>(name);
-}
-
 String _dateText(DateTime date) => date.toIso8601String().substring(0, 10);
 String _text(_Record record, String key, [String fallback = '']) =>
     record[key]?.toString() ?? fallback;
@@ -84,7 +74,8 @@ String _localProfileGrade(_Record profile) =>
     _text(profile, 'localGrade', _text(profile, 'grade')).trim();
 
 class MyPageTab extends StatefulWidget {
-  const MyPageTab({super.key});
+  const MyPageTab({super.key, this.calendar});
+  final RallyCalendar? calendar;
 
   @override
   State<MyPageTab> createState() => _MyPageTabState();
@@ -110,7 +101,9 @@ class _MyPageTabState extends State<MyPageTab> with WidgetsBindingObserver {
     final version = ++_loadVersion;
     _storeMemberId = memberId;
     try {
-      final box = await _openStore(memberId);
+      final box = await openMyPageStore(
+        widget.calendar?.practiceMemberId ?? memberId,
+      );
       if (mounted &&
           version == _loadVersion &&
           memberId == AuthService.currentId) {
@@ -120,9 +113,9 @@ class _MyPageTabState extends State<MyPageTab> with WidgetsBindingObserver {
         });
       }
     } catch (error) {
-      _hiveInit = null;
-      if (mounted && version == _loadVersion)
+      if (mounted && version == _loadVersion) {
         setState(() => _loadError = error);
+      }
     }
   }
 
@@ -241,6 +234,11 @@ class _MyPageTabState extends State<MyPageTab> with WidgetsBindingObserver {
             ),
           ),
         ),
+        if (kIsWeb)
+          WebGrowthCard(
+            key: ValueKey(AuthService.currentId),
+            signedIn: AuthService.isLoggedIn,
+          ),
         if (!kIsWeb && io.Platform.isAndroid)
           Card(
             child: ExpansionTile(
@@ -279,13 +277,51 @@ class _MyPageTabState extends State<MyPageTab> with WidgetsBindingObserver {
             ),
           ),
         const SizedBox(height: 8),
+        Card(
+          child: ListTile(
+            leading: const Icon(Icons.groups_outlined, color: _forest),
+            title: const Text('모임'),
+            subtitle: const Text('내 모임 일정 달력'),
+            trailing: const Icon(Icons.chevron_right),
+            onTap: () async {
+              final id = AuthService.currentId;
+              final calendar =
+                  widget.calendar ??
+                  RallyCalendar(guest: id.isEmpty, memberId: id);
+              try {
+                await _show(
+                  Scaffold(
+                    appBar: AppBar(title: const Text('내 모임 일정')),
+                    body: ListView(
+                      padding: const EdgeInsets.all(16),
+                      children: [
+                        HomeCalendar(
+                          calendar: calendar,
+                          attendance: const {},
+                          onAttend: null,
+                          showAttendance: false,
+                          kinds: const {CalendarKind.group},
+                          newKind: CalendarKind.group,
+                        ),
+                      ],
+                    ),
+                  ),
+                );
+              } finally {
+                if (widget.calendar == null) calendar.dispose();
+              }
+            },
+          ),
+        ),
         for (final kind in _RecordKind.values)
           Card(
             child: ListTile(
               leading: Icon(kind.icon, color: _forest),
               title: Text(kind.title),
               trailing: const Icon(Icons.chevron_right),
-              onTap: () => _show(_RecordsPage(box: box, kind: kind)),
+              onTap: () => _show(
+                _RecordsPage(box: box, kind: kind, calendar: widget.calendar),
+              ),
             ),
           ),
         Card(
@@ -458,7 +494,13 @@ class _ProfilePage extends StatelessWidget {
 }
 
 class _RecordsPage extends StatefulWidget {
-  const _RecordsPage({required this.box, required this.kind, this.initialDate});
+  const _RecordsPage({
+    required this.box,
+    required this.kind,
+    this.initialDate,
+    this.calendar,
+  });
+  final RallyCalendar? calendar;
   final Box<dynamic> box;
   final _RecordKind kind;
   final DateTime? initialDate;
@@ -488,6 +530,7 @@ class _RecordsPageState extends State<_RecordsPage> {
     ),
   ];
   static const _practiceFields = [
+    _Field('title', '연습 제목', requiredValue: false, limit: 60),
     _Field('date', '연습 날짜', date: true),
     _Field('drill', '연습 종류', options: _drills),
     _Field('minutes', '연습 시간(분)', integer: true, minimum: 1),
@@ -504,14 +547,37 @@ class _RecordsPageState extends State<_RecordsPage> {
 
   String _filter = '전체';
   late DateTime _selectedDay;
-  _CalendarView _calendarView = _CalendarView.month;
+  RallyCalendarView _calendarView = RallyCalendarView.month;
   bool _changingPlan = false;
+  RallyCalendar? _practiceCalendar;
+  Future<void>? _calendarLoad;
+
+  Future<void> _loadRecordCalendar() async {
+    await Future.wait<void>([
+      _practiceCalendar!.load(),
+      if (widget.kind == _RecordKind.practice)
+        _practiceCalendar!.loadAttendance(),
+    ]);
+  }
+
+  @override
+  void dispose() {
+    if (widget.calendar == null) _practiceCalendar?.dispose();
+    super.dispose();
+  }
 
   @override
   void initState() {
     super.initState();
     _selectedDay = DateUtils.dateOnly(widget.initialDate ?? DateTime.now());
-    if (widget.initialDate != null) _calendarView = _CalendarView.day;
+    if (widget.initialDate != null) _calendarView = RallyCalendarView.day;
+    if (widget.kind != _RecordKind.plan) {
+      final memberId = AuthService.currentId;
+      _practiceCalendar =
+          widget.calendar ??
+          RallyCalendar(guest: memberId.isEmpty, memberId: memberId);
+      _calendarLoad = _loadRecordCalendar();
+    }
   }
 
   List<_Record> get _items {
@@ -526,9 +592,7 @@ class _RecordsPageState extends State<_RecordsPage> {
     final initial =
         row ??
         <String, dynamic>{
-          'date': _dateText(
-            kind == _RecordKind.event ? DateTime.now() : _selectedDay,
-          ),
+          'date': _dateText(_selectedDay),
           if (kind == _RecordKind.event) ...{'wins': 0, 'losses': 0},
           if (kind == _RecordKind.practice) 'successes': 0,
         };
@@ -568,7 +632,7 @@ class _RecordsPageState extends State<_RecordsPage> {
     if (mounted) {
       setState(() {
         final date = savedDate;
-        if (kind != _RecordKind.event && date != null) {
+        if (date != null) {
           _selectedDay = date;
         }
       });
@@ -580,22 +644,6 @@ class _RecordsPageState extends State<_RecordsPage> {
     return items.indexWhere(
       (item) => id == null ? mapEquals(item, row) : item['id'] == id,
     );
-  }
-
-  void _navigateCalendar(int offset) {
-    final day = _selectedDay;
-    final month = DateTime(day.year, day.month + offset);
-    setState(() {
-      _selectedDay = switch (_calendarView) {
-        _CalendarView.month => DateTime(
-          month.year,
-          month.month,
-          math.min(day.day, DateUtils.getDaysInMonth(month.year, month.month)),
-        ),
-        _CalendarView.week => DateUtils.addDaysToDate(day, 7 * offset),
-        _CalendarView.day => DateUtils.addDaysToDate(day, offset),
-      };
-    });
   }
 
   Future<void> _changePlan(_Record row, {bool delete = false}) async {
@@ -650,32 +698,61 @@ class _RecordsPageState extends State<_RecordsPage> {
 
   @override
   Widget build(BuildContext context) {
+    final calendar = _practiceCalendar;
+    if (calendar == null) return _buildRecords(context);
+    return FutureBuilder<void>(
+      future: _calendarLoad,
+      builder: (context, snapshot) => ListenableBuilder(
+        listenable: calendar,
+        builder: (context, _) =>
+            _buildRecords(context, calendarError: snapshot.hasError),
+      ),
+    );
+  }
+
+  Widget _buildRecords(BuildContext context, {bool calendarError = false}) {
     final kind = widget.kind;
     final items = _items;
-    final start = switch (_calendarView) {
-      _CalendarView.month => DateTime(_selectedDay.year, _selectedDay.month),
-      _CalendarView.week => _weekStart(_selectedDay),
-      _CalendarView.day => _selectedDay,
+    final startText = _dateText(_calendarView.start(_selectedDay));
+    final endText = _dateText(_calendarView.end(_selectedDay));
+    bool inPeriod(String day) =>
+        day.compareTo(startText) >= 0 && day.compareTo(endText) < 0;
+    final attendance = kind == _RecordKind.practice
+        ? _practiceCalendar?.attendance ?? const <String>{}
+        : const <String>{};
+    final linkedEntries = <String, List<CalendarEntry>>{};
+    for (final entry in _practiceCalendar?.entries ?? const <CalendarEntry>[]) {
+      if (kind == _RecordKind.practice && entry.kind == CalendarKind.memo ||
+          kind == _RecordKind.event &&
+              (entry.kind == CalendarKind.hosted ||
+                  entry.kind == CalendarKind.joined)) {
+        (linkedEntries[calendarDayKey(entry.day)] ??= []).add(entry);
+      }
+    }
+    final linkedDays = {
+      ...attendance,
+      ...linkedEntries.keys,
+    }.where(inPeriod).toList()..sort((a, b) => b.compareTo(a));
+    final recordCounts = <String, int>{
+      for (final entry in linkedEntries.entries) entry.key: entry.value.length,
     };
-    final end = switch (_calendarView) {
-      _CalendarView.month => DateTime(start.year, start.month + 1),
-      _CalendarView.week => DateUtils.addDaysToDate(start, 7),
-      _CalendarView.day => DateUtils.addDaysToDate(start, 1),
-    };
-    final startText = _dateText(start);
-    final endText = _dateText(end);
-    final recordCounts = <String, int>{};
     for (final row in items) {
+      if (kind == _RecordKind.event &&
+          _filter != '전체' &&
+          row['division'] != _filter) {
+        continue;
+      }
       final date = _text(row, 'date');
       recordCounts.update(date, (count) => count + 1, ifAbsent: () => 1);
     }
     final visible =
         items
             .where(
-              (row) => kind == _RecordKind.event
-                  ? _filter == '전체' || row['division'] == _filter
-                  : _text(row, 'date').compareTo(startText) >= 0 &&
-                        _text(row, 'date').compareTo(endText) < 0,
+              (row) =>
+                  inPeriod(_text(row, 'date')) &&
+                  (kind != _RecordKind.event ||
+                      _filter == '전체' ||
+                      row['division'] == _filter),
             )
             .toList()
           ..sort(
@@ -714,16 +791,17 @@ class _RecordsPageState extends State<_RecordsPage> {
               ],
             ),
           ],
-          if (kind != _RecordKind.event) ...[
-            _RecordCalendar(
+          ...[
+            RallyDateCalendar(
               view: _calendarView,
               selectedDay: _selectedDay,
               counts: recordCounts,
-              onNavigate: _navigateCalendar,
+              attendance: attendance,
+              onNavigate: (day) => setState(() => _selectedDay = day),
               onViewSelected: (view) => setState(() => _calendarView = view),
               onDaySelected: (date) => setState(() {
                 _selectedDay = date;
-                _calendarView = _CalendarView.day;
+                _calendarView = RallyCalendarView.day;
               }),
             ),
             Padding(
@@ -734,7 +812,13 @@ class _RecordsPageState extends State<_RecordsPage> {
               ),
             ),
           ],
-          if (visible.isEmpty)
+          if (calendarError)
+            TextButton(
+              onPressed: () =>
+                  setState(() => _calendarLoad = _loadRecordCalendar()),
+              child: const Text('연동 달력을 읽지 못했어요. 다시 시도'),
+            ),
+          if (visible.isEmpty && linkedDays.isEmpty)
             Padding(
               padding: const EdgeInsets.all(16),
               child: Text(
@@ -744,6 +828,42 @@ class _RecordsPageState extends State<_RecordsPage> {
               ),
             ),
           for (final row in visible) _recordCard(row),
+          if (linkedDays.isNotEmpty) ...[
+            Padding(
+              padding: const EdgeInsets.fromLTRB(8, 16, 8, 4),
+              child: Text(
+                kind == _RecordKind.event ? '경기 탭에서 추가한 일정' : '홈 달력 출석·메모',
+                style: const TextStyle(fontWeight: FontWeight.bold),
+              ),
+            ),
+            for (final day in linkedDays)
+              Card(
+                color: _sand,
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    ListTile(
+                      title: Text(day),
+                      trailing: attendance.contains(day)
+                          ? const Chip(
+                              avatar: Icon(
+                                Icons.check_circle_outline,
+                                color: _forest,
+                              ),
+                              label: Text('출석 완료'),
+                            )
+                          : null,
+                    ),
+                    for (final entry
+                        in linkedEntries[day] ?? const <CalendarEntry>[])
+                      _linkedRecordTile(
+                        entry,
+                        showKind: kind == _RecordKind.event,
+                      ),
+                  ],
+                ),
+              ),
+          ],
         ],
       ),
       bottomNavigationBar: SafeArea(
@@ -758,6 +878,22 @@ class _RecordsPageState extends State<_RecordsPage> {
           }),
         ),
       ),
+    );
+  }
+
+  Widget _linkedRecordTile(CalendarEntry entry, {required bool showKind}) {
+    final detail = [
+      if (showKind) entry.kind.label,
+      if (entry.details.isNotEmpty) entry.details,
+      if (entry.note.isNotEmpty) entry.note,
+    ].join(' · ');
+    return ListTile(
+      leading: Icon(
+        showKind ? Icons.sports_tennis : Icons.sticky_note_2_outlined,
+        color: _forest,
+      ),
+      title: Text(entry.title),
+      subtitle: detail.isEmpty ? null : Text(detail),
     );
   }
 
@@ -784,11 +920,13 @@ class _RecordsPageState extends State<_RecordsPage> {
             '${sport != '단식' && partner.isNotEmpty ? ' · 파트너 $partner' : ''}'
             '${scores.isEmpty ? '' : '\n세트 점수 · $scores'}';
       case _RecordKind.practice:
-        title = _text(row, 'drill');
+        final drill = _text(row, 'drill');
+        title = _text(row, 'title').trim();
+        if (title.isEmpty) title = drill;
         final attempts = _number(row, 'attempts');
         final successes = _number(row, 'successes');
         summary =
-            '$date · ${_number(row, 'minutes')}분\n'
+            '$date · $drill · ${_number(row, 'minutes')}분\n'
             '$attempts회 중 $successes회 성공 · ${_rate(successes, attempts)}';
       case _RecordKind.plan:
         title = _text(row, 'title');
@@ -1799,270 +1937,6 @@ class _ProfileAvatar extends StatelessWidget {
               ),
             ),
         ],
-      ),
-    );
-  }
-}
-
-enum _CalendarView {
-  month('월간', '달'),
-  week('주간 스트립', '주'),
-  day('일간', '날');
-
-  const _CalendarView(this.label, this.unit);
-
-  final String label;
-  final String unit;
-}
-
-const _weekdays = ['일', '월', '화', '수', '목', '금', '토'];
-
-DateTime _weekStart(DateTime day) =>
-    DateUtils.addDaysToDate(day, -(day.weekday % 7));
-
-String _koreanDate(DateTime day) => '${day.year}년 ${day.month}월 ${day.day}일';
-
-class _RecordCalendar extends StatelessWidget {
-  const _RecordCalendar({
-    required this.view,
-    required this.selectedDay,
-    required this.counts,
-    required this.onViewSelected,
-    required this.onNavigate,
-    required this.onDaySelected,
-  });
-
-  final _CalendarView view;
-  final DateTime selectedDay;
-  final Map<String, int> counts;
-  final ValueChanged<_CalendarView> onViewSelected;
-  final ValueChanged<int> onNavigate;
-  final ValueChanged<DateTime> onDaySelected;
-
-  @override
-  Widget build(BuildContext context) {
-    final start = _weekStart(selectedDay);
-    final end = DateUtils.addDaysToDate(start, 6);
-    final title = switch (view) {
-      _CalendarView.month => '${selectedDay.year}년 ${selectedDay.month}월',
-      _CalendarView.week =>
-        start.year == end.year
-            ? '${_koreanDate(start)} ~ ${end.month}월 ${end.day}일'
-            : '${_koreanDate(start)} ~ ${_koreanDate(end)}',
-      _CalendarView.day => _koreanDate(selectedDay),
-    };
-    final radius = BorderRadius.circular(22);
-    return Container(
-      margin: const EdgeInsets.only(bottom: 10),
-      padding: const EdgeInsets.only(bottom: 5),
-      decoration: BoxDecoration(
-        color: const Color(0xffd9d0b7),
-        borderRadius: radius,
-        boxShadow: const [
-          BoxShadow(
-            color: Color(0x26123e2c),
-            blurRadius: 14,
-            offset: Offset(0, 6),
-          ),
-        ],
-      ),
-      child: Container(
-        padding: const EdgeInsets.all(12),
-        decoration: BoxDecoration(
-          borderRadius: radius,
-          border: Border.all(color: const Color(0xffe9dfc6)),
-          gradient: const LinearGradient(
-            begin: Alignment.topCenter,
-            end: Alignment.bottomCenter,
-            colors: [_cream, _sand],
-          ),
-        ),
-        child: Column(
-          children: [
-            Wrap(
-              alignment: WrapAlignment.center,
-              spacing: 6,
-              children: [
-                for (final option in _CalendarView.values)
-                  ChoiceChip(
-                    label: Text(option.label),
-                    selected: view == option,
-                    selectedColor: _lime,
-                    backgroundColor: _cream,
-                    labelStyle: const TextStyle(color: _forest),
-                    showCheckmark: false,
-                    onSelected: (_) => onViewSelected(option),
-                  ),
-              ],
-            ),
-            Row(
-              children: [
-                IconButton(
-                  tooltip: '이전 ${view.unit}',
-                  onPressed: () => onNavigate(-1),
-                  icon: const Icon(Icons.chevron_left, color: _forest),
-                ),
-                Expanded(
-                  child: Text(
-                    title,
-                    textAlign: TextAlign.center,
-                    style: Theme.of(context).textTheme.titleSmall
-                        ?.copyWith(color: _forest, fontWeight: FontWeight.w800),
-                  ),
-                ),
-                IconButton(
-                  tooltip: '다음 ${view.unit}',
-                  onPressed: () => onNavigate(1),
-                  icon: const Icon(Icons.chevron_right, color: _forest),
-                ),
-              ],
-            ),
-            AnimatedSwitcher(
-              duration: MediaQuery.disableAnimationsOf(context)
-                  ? Duration.zero
-                  : const Duration(milliseconds: 200),
-              transitionBuilder: (child, animation) => AnimatedBuilder(
-                animation: animation,
-                child: FadeTransition(opacity: animation, child: child),
-                builder: (context, child) => Transform(
-                  alignment: Alignment.topCenter,
-                  transform: Matrix4.identity()
-                    ..setEntry(3, 2, 0.001)
-                    ..rotateX(0.18 * (1 - animation.value)),
-                  child: child,
-                ),
-              ),
-              child: KeyedSubtree(
-                key: ValueKey(view),
-                child: switch (view) {
-                  _CalendarView.month => _month(),
-                  _CalendarView.week => _week(start),
-                  _CalendarView.day => _day(),
-                },
-              ),
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-
-  Widget _month() {
-    final first = DateTime(selectedDay.year, selectedDay.month);
-    final offset = first.weekday % 7;
-    final last = DateUtils.getDaysInMonth(first.year, first.month);
-    return Column(
-      children: [
-        Row(
-          children: [
-            for (final name in _weekdays)
-              Expanded(child: Center(child: Text(name))),
-          ],
-        ),
-        const SizedBox(height: 4),
-        for (var row = 0; row < (offset + last + 6) ~/ 7; row++)
-          Row(
-            children: [
-              for (var col = 0; col < 7; col++)
-                Expanded(
-                  child: _monthCell(first, row * 7 + col - offset + 1, last),
-                ),
-            ],
-          ),
-      ],
-    );
-  }
-
-  Widget _monthCell(DateTime first, int day, int last) => day < 1 || day > last
-      ? const SizedBox(height: 44)
-      : _cell(DateTime(first.year, first.month, day));
-
-  Widget _week(DateTime start) => Row(
-    children: [
-      for (var index = 0; index < _weekdays.length; index++)
-        Expanded(
-          child: _cell(
-            DateUtils.addDaysToDate(start, index),
-            weekday: _weekdays[index],
-          ),
-        ),
-    ],
-  );
-
-  Widget _day() => Padding(
-    padding: const EdgeInsets.fromLTRB(0, 5, 0, 10),
-    child: Column(
-      children: [
-        Text(
-          '${selectedDay.day}',
-          style: const TextStyle(
-            color: _forest,
-            fontSize: 44,
-            height: 1.05,
-            fontWeight: FontWeight.w900,
-          ),
-        ),
-        Text(
-          '${_weekdays[selectedDay.weekday % 7]}요일 · ${counts[_dateText(selectedDay)] ?? 0}건',
-          style: const TextStyle(color: _forest),
-        ),
-      ],
-    ),
-  );
-
-  Widget _cell(DateTime date, {String? weekday}) {
-    final selected = DateUtils.isSameDay(date, selectedDay);
-    final today = DateUtils.isSameDay(date, DateTime.now());
-    final count = counts[_dateText(date)] ?? 0;
-    final foreground = selected ? _cream : _forest;
-    return Semantics(
-      label: '${_koreanDate(date)}, 기록 $count건${today ? ', 오늘' : ''}',
-      selected: selected,
-      child: Padding(
-        padding: const EdgeInsets.all(2),
-        child: TextButton(
-          style: TextButton.styleFrom(
-            padding: const EdgeInsets.symmetric(vertical: 5),
-            minimumSize: Size(0, weekday == null ? 44 : 62),
-            tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-            backgroundColor: selected
-                ? _forest
-                : weekday != null
-                ? _cream
-                : null,
-            foregroundColor: foreground,
-            elevation: selected ? 3 : 0,
-            shadowColor: _forest,
-            side: today ? const BorderSide(color: _forest) : null,
-            shape: RoundedRectangleBorder(
-              borderRadius: BorderRadius.circular(12),
-            ),
-          ),
-          onPressed: () => onDaySelected(date),
-          child: ExcludeSemantics(
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                if (weekday != null)
-                  Text(weekday, style: const TextStyle(fontSize: 11)),
-                Text(
-                  '${date.day}',
-                  style: const TextStyle(fontWeight: FontWeight.w700),
-                ),
-                SizedBox(
-                  height: 7,
-                  child: count == 0
-                      ? null
-                      : Icon(
-                          Icons.circle,
-                          size: 5,
-                          color: selected ? _lime : _forest,
-                        ),
-                ),
-              ],
-            ),
-          ),
-        ),
       ),
     );
   }
