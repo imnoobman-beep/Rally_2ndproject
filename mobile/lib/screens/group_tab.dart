@@ -338,6 +338,8 @@ class _RecruitmentListState extends State<_RecruitmentList> {
         onChanged: (value) => setState(() => _nearby = value),
       ),
       ExpansionTile(
+        // 없으면 바깥 목록이 저장한 스크롤 위치를 펼침 상태로 잘못 읽습니다.
+        key: const PageStorageKey('recruitment-filters'),
         tilePadding: EdgeInsets.zero,
         title: const Text('일정 및 참가비 필터'),
         children: [
