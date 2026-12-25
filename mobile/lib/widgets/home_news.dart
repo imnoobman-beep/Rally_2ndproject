@@ -360,7 +360,7 @@ class _HomeNewsState extends State<HomeNews> {
               ),
             ),
             AspectRatio(
-              aspectRatio: 1,
+              aspectRatio: 2, // 정사각형 높이의 절반
               child: ClipRRect(
                 borderRadius: BorderRadius.circular(18),
                 child: Stack(
@@ -382,7 +382,7 @@ class _HomeNewsState extends State<HomeNews> {
                       ),
                     ),
                     Padding(
-                      padding: const EdgeInsets.all(20),
+                      padding: const EdgeInsets.all(16),
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         mainAxisAlignment: MainAxisAlignment.end,
@@ -396,23 +396,23 @@ class _HomeNewsState extends State<HomeNews> {
                               fontWeight: FontWeight.bold,
                             ),
                           ),
-                          const SizedBox(height: 8),
+                          const SizedBox(height: 4),
                           Flexible(
                             flex: 2,
                             fit: FlexFit.loose,
                             child: Text(
                               item['title']!,
-                              maxLines: 4,
+                              maxLines: 2,
                               overflow: TextOverflow.ellipsis,
                               style: const TextStyle(
-                                fontSize: 22,
+                                fontSize: 18,
                                 height: 1.3,
                                 color: Colors.white,
                                 fontWeight: FontWeight.w800,
                               ),
                             ),
                           ),
-                          const SizedBox(height: 14),
+                          const SizedBox(height: 8),
                           const Row(
                             children: [
                               Text(
@@ -469,10 +469,10 @@ class _NewsArt extends StatelessWidget {
             ),
           ),
           Align(
-            alignment: Alignment(index.isEven ? .55 : -.55, -.72),
+            alignment: Alignment(index.isEven ? .85 : .45, -.8),
             child: Transform.rotate(
               angle: index * .67 + .4,
-              child: const ShuttleIcon(size: 122),
+              child: const ShuttleIcon(size: 76),
             ),
           ),
         ],

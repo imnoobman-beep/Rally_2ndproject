@@ -23,6 +23,8 @@ import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.rally.match.dao.MatchDao;
 import com.rally.match.dto.MatchDto;
+import com.rally.match.dto.MatchJournalDto;
+import com.rally.match.dto.MatchScoreDto;
 import com.rally.match.dto.VenueReviewDto;
 
 @Service
@@ -56,8 +58,79 @@ public class MatchService {
         return matchDao.insert(dto);
     }
 
-    public void completeMatch(Long id, int myScore, int opponentScore) {
-        matchDao.updateResult(id, myScore, opponentScore);
+    /** 경기 전·중·후 언제든 참여자가 점수를 저장합니다. 이미 완료된 경기는 완료 상태를 유지합니다. */
+    public int saveScore(Long id, String memberId, MatchScoreDto score) {
+        requireParticipant(id, memberId);
+        if (score.getSetScores() == null) score.setSetScores("");
+        if (score.getVersion() == null || !validPoint(score.getMyScore()) || !validPoint(score.getOpponentScore())
+                || !score.getSetScores().matches("(\\d{1,2}:\\d{1,2}(,\\d{1,2}:\\d{1,2}){0,4})?")) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Invalid score");
+        }
+        if (!matchDao.updateScore(id, score)) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "Score was changed by another participant");
+        }
+        return score.getVersion() + 1;
+    }
+
+    private boolean validPoint(Integer point) {
+        return point != null && point >= 0 && point <= 99;
+    }
+
+    public List<MatchJournalDto> getActivities(Long matchId, String memberId) {
+        requireParticipant(matchId, memberId);
+        return matchDao.findActivities(matchId, memberId);
+    }
+
+    public List<MatchJournalDto> getSelfReviews(String memberId) {
+        return matchDao.findSelfReviews(memberId);
+    }
+
+    public void saveActivity(Long matchId, String memberId, MatchJournalDto entry) {
+        requireFinished(requireParticipant(matchId, memberId));
+        matchDao.saveJournal(matchId, memberId, "ACTIVITY", null, journalText(entry));
+    }
+
+    public void saveSelfReview(Long matchId, String memberId, MatchJournalDto entry) {
+        requireFinished(requireParticipant(matchId, memberId));
+        Integer rating = entry.getRating();
+        if (rating == null || rating < 1 || rating > 5) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Invalid rating");
+        }
+        matchDao.saveJournal(matchId, memberId, "SELF", rating, journalText(entry));
+    }
+
+    private String journalText(MatchJournalDto entry) {
+        String text = entry.getContent() == null ? "" : entry.getContent().trim();
+        if (text.isEmpty() || text.length() > 1000) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Invalid content");
+        }
+        return text;
+    }
+
+    /** 등록자와 참가 신청한 회원만 통과합니다. 단식은 두 사람, 복식은 네 사람이 모두 해당됩니다. */
+    private MatchDto requireParticipant(Long matchId, String memberId) {
+        MatchDto match = matchDao.findById(matchId, memberId);
+        if (match == null) throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Match not found");
+        if (!match.isJoined() && !memberId.equals(match.getHostId())) {
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Participants only");
+        }
+        return match;
+    }
+
+    private boolean isFinished(MatchDto match) {
+        return "COMPLETED".equalsIgnoreCase(match.getStatus())
+                || isMatchTimePassed(match.getMatchDate(), match.getEndTime());
+    }
+
+    private void requireFinished(MatchDto match) {
+        if (!isFinished(match)) throw new ResponseStatusException(HttpStatus.CONFLICT, "Match is not finished");
+    }
+
+    // 끝난 경기의 참여자가 바뀌면 점수·리뷰 권한도 바뀌므로 참가 신청과 취소를 막습니다.
+    private void requireOpen(Long matchId, String memberId) {
+        MatchDto match = matchDao.findById(matchId, memberId);
+        if (match == null) throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Match not found");
+        if (isFinished(match)) throw new ResponseStatusException(HttpStatus.CONFLICT, "Match is finished");
     }
 
     public void deleteMatch(Long id) {
@@ -65,16 +138,17 @@ public class MatchService {
     }
 
     public void joinMatch(Long matchId, String memberId) {
+        requireOpen(matchId, memberId);
         matchDao.joinMatch(matchId, memberId);
     }
 
     public void cancelJoin(Long matchId, String memberId) {
+        requireOpen(matchId, memberId);
         matchDao.cancelJoin(matchId, memberId);
     }
 
-    public Map<String, Object> submitReview(Long matchId, VenueReviewDto review) {
+    public Map<String, Object> submitReview(Long matchId, String userId, VenueReviewDto review) {
         Map<String, Object> res = new HashMap<>();
-        String userId = (review.getMemberId() != null && !review.getMemberId().isEmpty()) ? review.getMemberId() : "test";
         MatchDto match = matchDao.findById(matchId, userId);
 
         if (match == null) {

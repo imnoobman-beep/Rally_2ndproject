@@ -238,6 +238,8 @@ class RallyDateCalendar extends StatelessWidget {
         ? DateUtils.getDaysInMonth(first.year, first.month)
         : 7;
     return GridView.builder(
+      // 접이식 칸의 열림 상태를 스크롤 위치로 잘못 읽지 않게 저장 키를 나눕니다.
+      key: const PageStorageKey('rally-calendar-grid'),
       padding: EdgeInsets.zero,
       shrinkWrap: true,
       primary: false,

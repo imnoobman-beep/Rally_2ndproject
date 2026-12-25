@@ -32,17 +32,23 @@ class MatchFormSheet extends StatefulWidget {
 class _MatchFormSheetState extends State<MatchFormSheet> {
   final TextEditingController _titleCtrl = TextEditingController();
   final TextEditingController _placeQueryCtrl = TextEditingController();
+  final GlobalKey _titleKey = GlobalKey();
+  final GlobalKey _placeKey = GlobalKey();
 
   String _matchType = '복식';
-  late String _selectedVenueType;
-  DateTime _selectedDate = DateTime.now();
+  late String _searchType; // 검색할 때만 쓰는 시설 종류
+  String _selectedVenueType = '체육관'; // 고른 장소의 시설 종류
+  late DateTime _selectedDate;
   TimeOfDay _selectedTime = const TimeOfDay(hour: 19, minute: 0);
   TimeOfDay _endTime = const TimeOfDay(hour: 21, minute: 0);
 
   List<dynamic> _placeResults = [];
   int _request = 0;
   bool _searchingPlace = false;
+  bool _searched = false;
   bool _saving = false;
+  bool _checked = false; // 등록을 한 번 누른 뒤부터 빈 칸을 빨갛게 표시
+  String? _error;
   String _selectedPlaceName = '';
   String _selectedPlaceAddress = '';
   double? _selectedLat;
@@ -51,7 +57,14 @@ class _MatchFormSheetState extends State<MatchFormSheet> {
   @override
   void initState() {
     super.initState();
-    _selectedVenueType = widget.initialVenueFilter;
+    _searchType = widget.initialVenueFilter;
+    // 기본 시작 시간(19시)이 지났으면 내일로 잡아 바로 '완료'가 되지 않게 합니다.
+    final now = DateTime.now();
+    _selectedDate = DateTime(
+      now.year,
+      now.month,
+      now.day + (now.hour >= 19 ? 1 : 0),
+    );
   }
 
   @override
@@ -108,7 +121,7 @@ class _MatchFormSheetState extends State<MatchFormSheet> {
       firstDate: DateTime(2024),
       lastDate: DateTime(2030),
       helpText: '1단계 · 경기 날짜 선택',
-      confirmText: 'NEXT',
+      confirmText: '다음',
       cancelText: '취소',
     );
     if (pickedDate == null || !mounted) return;
@@ -118,7 +131,7 @@ class _MatchFormSheetState extends State<MatchFormSheet> {
       context: context,
       initialTime: _selectedTime,
       helpText: '2단계 · 시작 시간 선택',
-      confirmText: 'NEXT',
+      confirmText: '다음',
       cancelText: '취소',
     );
     if (pickedStart == null || !mounted) return;
@@ -135,7 +148,7 @@ class _MatchFormSheetState extends State<MatchFormSheet> {
       context: context,
       initialTime: autoEnd,
       helpText: '3단계 · 종료 시간 선택',
-      confirmText: 'DONE',
+      confirmText: '확인',
       cancelText: '유지',
     );
     if (pickedEnd != null && mounted) {
@@ -143,25 +156,111 @@ class _MatchFormSheetState extends State<MatchFormSheet> {
     }
   }
 
+  Future<void> _pickStart() async {
+    final picked = await showTimePicker(
+      context: context,
+      initialTime: _selectedTime,
+      helpText: '시작 시간 선택',
+      confirmText: '다음',
+      cancelText: '취소',
+    );
+    if (picked == null || !mounted) return;
+    setState(() {
+      _selectedTime = picked;
+      _endTime = TimeOfDay(hour: (picked.hour + 2) % 24, minute: picked.minute);
+    });
+    await _pickEnd();
+  }
+
+  Future<void> _pickEnd() async {
+    final picked = await showTimePicker(
+      context: context,
+      initialTime: _endTime,
+      helpText: '종료 시간 선택',
+      confirmText: '확인',
+      cancelText: '취소',
+    );
+    if (picked != null && mounted) setState(() => _endTime = picked);
+  }
+
+  void _choosePlace(
+    String name,
+    String address,
+    String type,
+    Object? lat,
+    Object? lng,
+  ) {
+    setState(() {
+      _request++;
+      _searchingPlace = false;
+      _searched = false;
+      _selectedPlaceName = name;
+      _selectedPlaceAddress = address;
+      _selectedVenueType = type;
+      _selectedLat = double.tryParse('${lat ?? ''}');
+      _selectedLng = double.tryParse('${lng ?? ''}');
+      _placeQueryCtrl.text = name;
+      _placeResults = [];
+      _error = null;
+    });
+  }
+
+  Future<void> _pickOnMap() async {
+    final picked = await showDialog(
+      context: context,
+      builder: (_) => MapSearchDialog(
+        forestColor: widget.forestColor,
+        limeColor: widget.limeColor,
+        initialVenueType: _searchType,
+      ),
+    );
+    if (picked == null || !mounted) return;
+    final name = (picked['name'] ?? '').toString();
+    final address = (picked['address'] ?? '').toString();
+    _choosePlace(
+      name,
+      address,
+      (picked['venueType'] ?? _classifyVenueType(name, address)).toString(),
+      picked['lat'],
+      picked['lng'],
+    );
+  }
+
   Future<void> _searchPlaceByKeyword(String input) async {
     final kw = input.trim();
     final request = ++_request;
     setState(() => _searchingPlace = true);
-    final res = await MatchApi.searchPlaces(kw, venueType: _selectedVenueType);
+    final res = await MatchApi.searchPlaces(kw, venueType: _searchType);
     if (mounted && request == _request) {
       setState(() {
         _placeResults = res;
         _searchingPlace = false;
+        _searched = true;
       });
     }
   }
 
   Future<void> _save() async {
     if (_saving) return;
-    if (_titleCtrl.text.trim().isEmpty || _selectedPlaceName.isEmpty) {
-      ScaffoldMessenger.of(
-        context,
-      ).showSnackBar(const SnackBar(content: Text('경기 제목을 입력하고 장소를 선택해 주세요.')));
+    final noTitle = _titleCtrl.text.trim().isEmpty;
+    final noPlace = _selectedPlaceName.isEmpty;
+    if (noTitle || noPlace) {
+      // 스낵바는 이 창 뒤에 가려지므로 안내를 창 안에 보여 줍니다.
+      setState(() {
+        _checked = true;
+        _error = noTitle && noPlace
+            ? '경기 제목을 입력하고 장소를 골라 주세요.'
+            : noTitle
+            ? '경기 제목을 입력해 주세요.'
+            : '장소를 검색한 뒤 목록에서 골라 주세요.';
+      });
+      final target = (noTitle ? _titleKey : _placeKey).currentContext;
+      if (target != null) {
+        await Scrollable.ensureVisible(
+          target,
+          duration: const Duration(milliseconds: 250),
+        );
+      }
       return;
     }
     final payload = <String, dynamic>{
@@ -178,16 +277,25 @@ class _MatchFormSheetState extends State<MatchFormSheet> {
     };
 
     final calendar = widget.calendar;
-    setState(() => _saving = true);
+    setState(() {
+      _saving = true;
+      _error = null;
+    });
     try {
       final add = calendar == null ? false : await askToAddToCalendar(context);
-      if (!mounted || add == null) return;
+      if (!mounted) return;
+      if (add == null) {
+        setState(() => _error = '아직 등록되지 않았어요. 다시 눌러 예/아니오를 골라 주세요.');
+        return;
+      }
       final result = await MatchApi.createMatch(
         payload,
         resolveCalendarId: add,
       );
       if (!result.ok) {
-        if (mounted) _notice('경기를 등록하지 못했어요. 다시 시도해 주세요.');
+        if (mounted) {
+          setState(() => _error = '경기를 등록하지 못했어요. 서버 연결을 확인하고 다시 시도해 주세요.');
+        }
         return;
       }
 
@@ -220,379 +328,312 @@ class _MatchFormSheetState extends State<MatchFormSheet> {
   Widget build(BuildContext context) =>
       PopScope(canPop: !_saving, child: _buildForm(context));
 
+  Widget _label(String text) => Padding(
+    padding: const EdgeInsets.only(top: 20, bottom: 8),
+    child: Text(
+      text,
+      style: TextStyle(fontWeight: FontWeight.w800, color: widget.forestColor),
+    ),
+  );
+
+  Widget _timeButton(IconData icon, String text, VoidCallback onPressed) =>
+      OutlinedButton.icon(
+        style: OutlinedButton.styleFrom(
+          foregroundColor: widget.forestColor,
+          backgroundColor: Colors.white,
+          minimumSize: const Size(0, 48),
+          padding: const EdgeInsets.symmetric(horizontal: 8),
+          side: BorderSide(color: widget.forestColor.withValues(alpha: 0.4)),
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(12),
+          ),
+        ),
+        onPressed: onPressed,
+        icon: Icon(icon, size: 18),
+        label: Text(text, style: const TextStyle(fontWeight: FontWeight.w700)),
+      );
+
+  InputDecoration _input(String hint, {String? error}) => InputDecoration(
+    hintText: hint,
+    errorText: error,
+    filled: true,
+    fillColor: Colors.white,
+    border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
+  );
+
   Widget _buildForm(BuildContext context) {
-    final forest = widget.forestColor;
+    final media = MediaQuery.of(context);
     return SafeArea(
       child: Padding(
-        padding: EdgeInsets.fromLTRB(
-          20,
-          0,
-          20,
-          MediaQuery.of(context).viewInsets.bottom + 24,
-        ),
-        child: SingleChildScrollView(
+        padding: EdgeInsets.only(bottom: media.viewInsets.bottom),
+        child: ConstrainedBox(
+          constraints: BoxConstraints(maxHeight: media.size.height * 0.92),
           child: Column(
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              Text(
-                '새 경기 등록',
-                style: Theme.of(context).textTheme.headlineSmall
-                    ?.copyWith(color: forest, fontWeight: FontWeight.w800),
-              ),
-              const SizedBox(height: 14),
-              TextField(
-                controller: _titleCtrl,
-                decoration: const InputDecoration(
-                  labelText: '경기 제목',
-                  hintText: '예: 토요 복식 연습',
-                  filled: true,
-                  fillColor: Colors.white,
-                  border: OutlineInputBorder(),
-                ),
-              ),
-              const SizedBox(height: 12),
-              Container(
-                padding: const EdgeInsets.symmetric(
-                  horizontal: 14,
-                  vertical: 8,
-                ),
-                decoration: BoxDecoration(
-                  color: widget.sandColor,
-                  borderRadius: BorderRadius.circular(12),
-                ),
+              Padding(
+                padding: const EdgeInsets.fromLTRB(20, 12, 8, 4),
                 child: Row(
                   children: [
-                    Text(
-                      '경기 유형',
-                      style: TextStyle(
-                        fontWeight: FontWeight.w800,
-                        color: forest,
-                      ),
-                    ),
-                    const Spacer(),
-                    ChoiceChip(
-                      label: const Text('단식'),
-                      selected: _matchType == '단식',
-                      selectedColor: widget.limeColor,
-                      onSelected: (_) => setState(() => _matchType = '단식'),
-                    ),
-                    const SizedBox(width: 8),
-                    ChoiceChip(
-                      label: const Text('복식'),
-                      selected: _matchType == '복식',
-                      selectedColor: widget.limeColor,
-                      onSelected: (_) => setState(() => _matchType = '복식'),
-                    ),
-                  ],
-                ),
-              ),
-              const SizedBox(height: 12),
-              Container(
-                padding: const EdgeInsets.symmetric(
-                  horizontal: 14,
-                  vertical: 8,
-                ),
-                decoration: BoxDecoration(
-                  color: widget.sandColor,
-                  borderRadius: BorderRadius.circular(12),
-                ),
-                child: Wrap(
-                  spacing: 6,
-                  runSpacing: 4,
-                  crossAxisAlignment: WrapCrossAlignment.center,
-                  children: [
-                    Text(
-                      '시설 필터',
-                      style: TextStyle(
-                        fontWeight: FontWeight.w800,
-                        color: forest,
-                      ),
-                    ),
-                    for (final vType in ['전체', '체육관', '학교', '운동장', '기타'])
-                      ChoiceChip(
-                        label: Text(vType),
-                        selected: _selectedVenueType == vType,
-                        selectedColor: widget.limeColor,
-                        onSelected: (_) {
-                          setState(() {
-                            if (_placeQueryCtrl.text == _selectedPlaceName) {
-                              _placeQueryCtrl.clear();
-                            }
-                            _selectedVenueType = vType;
-                            _selectedPlaceName = '';
-                            _placeResults = [];
-                          });
-                          _searchPlaceByKeyword(_placeQueryCtrl.text);
-                        },
-                      ),
-                  ],
-                ),
-              ),
-              const SizedBox(height: 12),
-              Container(
-                padding: const EdgeInsets.all(12),
-                decoration: BoxDecoration(
-                  color: widget.sandColor,
-                  borderRadius: BorderRadius.circular(12),
-                ),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    OutlinedButton.icon(
-                      style: OutlinedButton.styleFrom(
-                        foregroundColor: forest,
-                        backgroundColor: Colors.white,
-                        side: BorderSide(color: forest),
-                        padding: const EdgeInsets.symmetric(vertical: 12),
-                      ),
-                      onPressed: _pickDateAndTimes,
-                      icon: const Icon(Icons.calendar_today, size: 18),
-                      label: Text(
-                        '날짜: ${_formatOnlyDate()}',
-                        style: const TextStyle(fontWeight: FontWeight.w700),
-                      ),
-                    ),
-                    const SizedBox(height: 8),
-                    Row(
-                      children: [
-                        Expanded(
-                          child: OutlinedButton.icon(
-                            style: OutlinedButton.styleFrom(
-                              foregroundColor: forest,
-                              backgroundColor: Colors.white,
-                              side: BorderSide(
-                                color: forest.withValues(alpha: 0.4),
-                              ),
-                            ),
-                            onPressed: () async {
-                              final pickedStart = await showTimePicker(
-                                context: context,
-                                initialTime: _selectedTime,
-                                helpText: '시작 시간 선택',
-                                confirmText: 'NEXT',
-                              );
-                              if (pickedStart == null || !context.mounted) {
-                                return;
-                              }
-                              final autoEnd = TimeOfDay(
-                                hour: (pickedStart.hour + 2) % 24,
-                                minute: pickedStart.minute,
-                              );
-                              setState(() {
-                                _selectedTime = pickedStart;
-                                _endTime = autoEnd;
-                              });
-                              final pickedEnd = await showTimePicker(
-                                context: context,
-                                initialTime: autoEnd,
-                                helpText: '종료 시간 선택',
-                                confirmText: 'DONE',
-                              );
-                              if (pickedEnd != null && mounted) {
-                                setState(() => _endTime = pickedEnd);
-                              }
-                            },
-                            icon: const Icon(
-                              Icons.play_arrow_rounded,
-                              size: 18,
-                            ),
-                            label: Text('시작 ${_formatTime(_selectedTime)}'),
-                          ),
+                    Expanded(
+                      child: Text(
+                        '새 경기 등록',
+                        style: Theme.of(context).textTheme.titleLarge?.copyWith(
+                          color: widget.forestColor,
+                          fontWeight: FontWeight.w800,
                         ),
-                        const SizedBox(width: 8),
-                        Expanded(
-                          child: OutlinedButton.icon(
-                            style: OutlinedButton.styleFrom(
-                              foregroundColor: forest,
-                              backgroundColor: Colors.white,
-                              side: BorderSide(
-                                color: forest.withValues(alpha: 0.4),
-                              ),
-                            ),
-                            onPressed: () async {
-                              final pickedEnd = await showTimePicker(
-                                context: context,
-                                initialTime: _endTime,
-                                helpText: '종료 시간 선택',
-                                confirmText: 'DONE',
-                              );
-                              if (pickedEnd != null && mounted) {
-                                setState(() => _endTime = pickedEnd);
-                              }
-                            },
-                            icon: const Icon(Icons.stop_rounded, size: 18),
-                            label: Text('종료 ${_formatTime(_endTime)}'),
-                          ),
-                        ),
-                      ],
+                      ),
+                    ),
+                    IconButton(
+                      tooltip: '닫기',
+                      onPressed: _saving ? null : () => Navigator.pop(context),
+                      icon: const Icon(Icons.close),
                     ),
                   ],
                 ),
               ),
-              const SizedBox(height: 12),
-              Row(
-                children: [
-                  Expanded(
-                    child: TextField(
-                      controller: _placeQueryCtrl,
-                      decoration: const InputDecoration(
-                        labelText: '체육관 / 학교 / 운동장 검색',
-                        hintText: '예: 수원, 강남, 화성',
-                        filled: true,
-                        fillColor: Colors.white,
-                        border: OutlineInputBorder(),
-                      ),
-                      onSubmitted: _searchPlaceByKeyword,
-                    ),
+              Flexible(
+                child: SingleChildScrollView(
+                  padding: const EdgeInsets.fromLTRB(20, 0, 20, 16),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: _fields(),
                   ),
-                  const SizedBox(width: 8),
-                  FilledButton(
-                    style: FilledButton.styleFrom(
-                      backgroundColor: forest,
-                      foregroundColor: Colors.white,
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 16,
-                        vertical: 16,
-                      ),
-                    ),
-                    onPressed: () =>
-                        _searchPlaceByKeyword(_placeQueryCtrl.text),
-                    child: const Text('검색'),
-                  ),
-                ],
+                ),
               ),
-              const SizedBox(height: 8),
-              OutlinedButton.icon(
-                style: OutlinedButton.styleFrom(
-                  foregroundColor: forest,
-                  backgroundColor: Colors.white,
-                  side: BorderSide(color: forest),
-                  padding: const EdgeInsets.symmetric(vertical: 12),
-                ),
-                onPressed: () async {
-                  final picked = await showDialog(
-                    context: context,
-                    builder: (_) => MapSearchDialog(
-                      forestColor: widget.forestColor,
-                      limeColor: widget.limeColor,
-                      initialVenueType: _selectedVenueType,
-                    ),
-                  );
-                  if (picked != null && mounted) {
-                    setState(() {
-                      _request++;
-                      _searchingPlace = false;
-                      _selectedPlaceName = (picked['name'] ?? '').toString();
-                      _selectedPlaceAddress = (picked['address'] ?? '')
-                          .toString();
-                      _selectedVenueType =
-                          (picked['venueType'] ??
-                                  _classifyVenueType(
-                                    _selectedPlaceName,
-                                    _selectedPlaceAddress,
-                                  ))
-                              .toString();
-                      _selectedLat = double.tryParse('${picked['lat'] ?? ''}');
-                      _selectedLng = double.tryParse('${picked['lng'] ?? ''}');
-                      _placeQueryCtrl.text = _selectedPlaceName;
-                      _placeResults = [];
-                    });
-                  }
-                },
-                icon: const Icon(Icons.map_outlined),
-                label: const Text('지도에서 시설 찾기'),
-              ),
-              const SizedBox(height: 8),
-              if (_searchingPlace)
-                const Padding(
-                  padding: EdgeInsets.all(8),
-                  child: Center(child: CircularProgressIndicator()),
-                ),
-              if (_selectedPlaceName.isNotEmpty)
-                Card(
-                  color: widget.sandColor,
-                  elevation: 0,
-                  shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(12),
-                    side: BorderSide(color: forest.withValues(alpha: 0.25)),
-                  ),
-                  child: ListTile(
-                    dense: true,
-                    leading: Icon(Icons.place, color: forest),
-                    title: Text(
-                      '$_selectedPlaceName [$_selectedVenueType]',
-                      style: TextStyle(
-                        fontWeight: FontWeight.w800,
-                        color: forest,
-                      ),
-                    ),
-                    subtitle: Text(_selectedPlaceAddress),
-                  ),
-                ),
-              if (_placeResults.isNotEmpty)
-                ConstrainedBox(
-                  constraints: const BoxConstraints(maxHeight: 180),
-                  child: Material(
-                    color: Colors.white,
-                    clipBehavior: Clip.antiAlias,
-                    shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(8),
-                      side: const BorderSide(color: Colors.black12),
-                    ),
-                    child: ListView.separated(
-                      shrinkWrap: true,
-                      itemCount: _placeResults.length > 5
-                          ? 5
-                          : _placeResults.length,
-                      separatorBuilder: (context, index) =>
-                          const Divider(height: 1),
-                      itemBuilder: (context, i) {
-                        final p = _placeResults[i];
-                        final name = (p['place_name'] ?? '').toString();
-                        final cat = (p['category_name'] ?? '').toString();
-                        final vType =
-                            (p['venue_type'] ?? _classifyVenueType(name, cat))
-                                .toString();
-                        final addr = (p['address_name'] ?? '').toString();
-                        return ListTile(
-                          dense: true,
-                          title: Text('$name ($vType)'),
-                          subtitle: Text(addr),
-                          onTap: () {
-                            setState(() {
-                              _selectedPlaceName = name;
-                              _selectedPlaceAddress = addr;
-                              _selectedVenueType = vType;
-                              _selectedLat = double.tryParse('${p['y'] ?? ''}');
-                              _selectedLng = double.tryParse('${p['x'] ?? ''}');
-                              _placeQueryCtrl.text = name;
-                              _placeResults = [];
-                            });
-                          },
-                        );
-                      },
-                    ),
-                  ),
-                ),
-              const SizedBox(height: 18),
-              FilledButton(
-                style: FilledButton.styleFrom(
-                  backgroundColor: forest,
-                  foregroundColor: Colors.white,
-                  padding: const EdgeInsets.symmetric(vertical: 14),
-                ),
-                onPressed: _saving ? null : _save,
-                child: Text(_saving ? '등록 중…' : '경기 등록하기'),
-              ),
-              TextButton(
-                onPressed: _saving ? null : () => Navigator.pop(context),
-                child: const Text('닫기'),
-              ),
+              _submitBar(),
             ],
           ),
         ),
       ),
+    );
+  }
+
+  Widget _submitBar() => Container(
+    padding: const EdgeInsets.fromLTRB(20, 10, 20, 14),
+    decoration: const BoxDecoration(
+      color: Colors.white,
+      border: Border(top: BorderSide(color: Colors.black12)),
+    ),
+    child: Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        if (_error case final error?)
+          Padding(
+            padding: const EdgeInsets.only(bottom: 8),
+            child: Semantics(
+              liveRegion: true,
+              child: Text(
+                error,
+                style: TextStyle(
+                  color: Theme.of(context).colorScheme.error,
+                  fontWeight: FontWeight.w700,
+                ),
+              ),
+            ),
+          ),
+        FilledButton(
+          style: FilledButton.styleFrom(
+            backgroundColor: widget.forestColor,
+            foregroundColor: Colors.white,
+            minimumSize: const Size(0, 52),
+          ),
+          onPressed: _saving ? null : _save,
+          child: Text(
+            _saving ? '등록 중…' : '경기 등록하기',
+            style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w800),
+          ),
+        ),
+      ],
+    ),
+  );
+
+  List<Widget> _fields() {
+    final forest = widget.forestColor;
+    final placeMissing = _checked && _selectedPlaceName.isEmpty;
+    return [
+      KeyedSubtree(key: _titleKey, child: _label('경기 제목')),
+      TextField(
+        controller: _titleCtrl,
+        textInputAction: TextInputAction.done,
+        onChanged: (_) {
+          if (_checked) setState(() => _error = null);
+        },
+        decoration: _input(
+          '예: 토요 복식 연습',
+          error: _checked && _titleCtrl.text.trim().isEmpty
+              ? '제목을 입력해 주세요.'
+              : null,
+        ),
+      ),
+      _label('경기 유형'),
+      SegmentedButton<String>(
+        showSelectedIcon: false,
+        style: SegmentedButton.styleFrom(
+          minimumSize: const Size(0, 46),
+          backgroundColor: Colors.white,
+          foregroundColor: forest,
+          selectedBackgroundColor: widget.limeColor,
+          selectedForegroundColor: forest,
+          textStyle: const TextStyle(fontWeight: FontWeight.w700),
+        ),
+        segments: const [
+          ButtonSegment(value: '단식', label: Text('단식')),
+          ButtonSegment(value: '복식', label: Text('복식')),
+        ],
+        selected: {_matchType},
+        onSelectionChanged: (next) => setState(() => _matchType = next.first),
+      ),
+      _label('날짜와 시간'),
+      _timeButton(Icons.calendar_today, _formatOnlyDate(), _pickDateAndTimes),
+      const SizedBox(height: 8),
+      Row(
+        children: [
+          Expanded(
+            child: _timeButton(
+              Icons.play_arrow_rounded,
+              '시작 ${_formatTime(_selectedTime)}',
+              _pickStart,
+            ),
+          ),
+          const SizedBox(width: 8),
+          Expanded(
+            child: _timeButton(
+              Icons.stop_rounded,
+              '종료 ${_formatTime(_endTime)}',
+              _pickEnd,
+            ),
+          ),
+        ],
+      ),
+      KeyedSubtree(key: _placeKey, child: _label('장소')),
+      if (_selectedPlaceName.isNotEmpty) ...[
+        Material(
+          color: widget.sandColor,
+          borderRadius: BorderRadius.circular(12),
+          child: ListTile(
+            leading: Icon(Icons.check_circle, color: forest),
+            title: Text(
+              '$_selectedPlaceName [$_selectedVenueType]',
+              style: TextStyle(fontWeight: FontWeight.w800, color: forest),
+            ),
+            subtitle: Text(_selectedPlaceAddress),
+          ),
+        ),
+        const SizedBox(height: 10),
+      ],
+      Wrap(
+        spacing: 6,
+        children: [
+          for (final type in ['전체', '체육관', '학교', '운동장', '기타'])
+            ChoiceChip(
+              label: Text(type),
+              showCheckmark: false,
+              visualDensity: VisualDensity.compact,
+              selected: _searchType == type,
+              selectedColor: widget.limeColor,
+              onSelected: (_) {
+                setState(() {
+                  _searchType = type;
+                  _placeResults = [];
+                });
+                final text = _placeQueryCtrl.text;
+                _searchPlaceByKeyword(text == _selectedPlaceName ? '' : text);
+              },
+            ),
+        ],
+      ),
+      const SizedBox(height: 6),
+      Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Expanded(
+            child: TextField(
+              controller: _placeQueryCtrl,
+              textInputAction: TextInputAction.search,
+              onSubmitted: _searchPlaceByKeyword,
+              decoration: _input(
+                '지역이나 시설 이름',
+                error: placeMissing ? '검색한 뒤 목록에서 골라 주세요.' : null,
+              ),
+            ),
+          ),
+          const SizedBox(width: 8),
+          FilledButton(
+            style: FilledButton.styleFrom(
+              backgroundColor: forest,
+              foregroundColor: Colors.white,
+              minimumSize: const Size(64, 52),
+              padding: const EdgeInsets.symmetric(horizontal: 14),
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(12),
+              ),
+            ),
+            onPressed: () => _searchPlaceByKeyword(_placeQueryCtrl.text),
+            child: const Text('검색'),
+          ),
+        ],
+      ),
+      if (_searchingPlace)
+        const Padding(
+          padding: EdgeInsets.all(16),
+          child: Center(child: CircularProgressIndicator()),
+        )
+      else if (_placeResults.isNotEmpty) ...[
+        const Padding(
+          padding: EdgeInsets.only(top: 10, bottom: 6),
+          child: Text('아래에서 장소를 눌러 골라 주세요.', style: TextStyle(fontSize: 13)),
+        ),
+        Material(
+          color: Colors.white,
+          clipBehavior: Clip.antiAlias,
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(12),
+            side: const BorderSide(color: Colors.black12),
+          ),
+          child: Column(
+            children: [
+              for (final (i, p) in _placeResults.take(5).indexed) ...[
+                if (i > 0) const Divider(height: 1),
+                _placeTile(p),
+              ],
+            ],
+          ),
+        ),
+      ] else if (_searched)
+        const Padding(
+          padding: EdgeInsets.symmetric(vertical: 12),
+          child: Text('검색된 시설이 없어요. 다른 이름으로 찾거나 지도에서 골라 주세요.'),
+        ),
+      TextButton.icon(
+        style: TextButton.styleFrom(
+          foregroundColor: forest,
+          minimumSize: const Size(0, 48),
+        ),
+        onPressed: _pickOnMap,
+        icon: const Icon(Icons.map_outlined),
+        label: const Text('지도에서 시설 찾기'),
+      ),
+    ];
+  }
+
+  Widget _placeTile(dynamic place) {
+    final name = (place['place_name'] ?? '').toString();
+    final address = (place['address_name'] ?? '').toString();
+    final type =
+        (place['venue_type'] ??
+                _classifyVenueType(
+                  name,
+                  (place['category_name'] ?? '').toString(),
+                ))
+            .toString();
+    return ListTile(
+      dense: true,
+      title: Text('$name ($type)'),
+      subtitle: Text(address),
+      onTap: () => _choosePlace(name, address, type, place['y'], place['x']),
     );
   }
 }
