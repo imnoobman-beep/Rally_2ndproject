@@ -19,6 +19,10 @@ public class MatchDto {
     private boolean joined;
     private boolean canReview;
     private boolean reviewed;
+    private String setScores = "";   // 끝난 세트 점수, 예: "21:15,18:21"
+    private int scoreVersion;        // 동시에 저장할 때 서로 덮어쓰지 않도록 확인하는 번호
+    private boolean activityWritten;
+    private boolean selfReviewed;
 
     public Long getId() { return id; }
     public void setId(Long id) { this.id = id; }
@@ -73,4 +77,16 @@ public class MatchDto {
 
     public boolean isReviewed() { return reviewed; }
     public void setReviewed(boolean reviewed) { this.reviewed = reviewed; }
+
+    public String getSetScores() { return setScores; }
+    public void setSetScores(String setScores) { this.setScores = setScores; }
+
+    public int getScoreVersion() { return scoreVersion; }
+    public void setScoreVersion(int scoreVersion) { this.scoreVersion = scoreVersion; }
+
+    public boolean isActivityWritten() { return activityWritten; }
+    public void setActivityWritten(boolean activityWritten) { this.activityWritten = activityWritten; }
+
+    public boolean isSelfReviewed() { return selfReviewed; }
+    public void setSelfReviewed(boolean selfReviewed) { this.selfReviewed = selfReviewed; }
 }
