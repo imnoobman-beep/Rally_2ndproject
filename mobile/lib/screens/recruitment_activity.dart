@@ -192,6 +192,8 @@ class _RecruitmentActivityScreenState extends State<RecruitmentActivityScreen> {
                 : () => _change(() => widget.api.apply(post.id)),
             child: Text(member ? '가입 신청' : '참가 신청'),
           ),
+        if (widget.api.guest && open)
+          const Text('신청하려면 로그인해 주세요.'),
         if (activity.canCancel)
           OutlinedButton(
             onPressed: _saving

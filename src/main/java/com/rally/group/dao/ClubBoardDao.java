@@ -1,7 +1,6 @@
 package com.rally.group.dao;
 
 import com.rally.group.dto.ClubBoard.*;
-import com.rally.group.security.GroupActor;
 import java.sql.PreparedStatement;
 import java.sql.Statement;
 import java.time.LocalDateTime;
@@ -26,7 +25,7 @@ public class ClubBoardDao {
             String author = row.getString("actor");
             LocalDateTime edited = row.getObject("edited_at", LocalDateTime.class);
             Entry entry = new Entry(row.getLong("id"), Category.valueOf(row.getString("category")),
-                    row.getString("title"), row.getString("body"), GroupActor.label(author),
+                    row.getString("title"), row.getString("body"), row.getString("member_name"),
                     row.getObject("created_at", LocalDateTime.class).toInstant(ZoneOffset.UTC).toString(),
                     edited == null ? null : edited.toInstant(ZoneOffset.UTC).toString(),
                     actor.equals(author), owner || actor.equals(author));
@@ -39,18 +38,19 @@ public class ClubBoardDao {
     }
 
     // Never fetch large image bytes for lists or home previews.
-    private static final String POST_COLUMNS = "id, club_id, actor, category, title, body, created_at, edited_at, "
-            + "(image_data IS NOT NULL) AS has_image";
+    private static final String POST_COLUMNS = "p.id, p.club_id, p.actor, p.category, p.title, p.body, p.created_at, p.edited_at, "
+            + "(p.image_data IS NOT NULL) AS has_image, " + MemberNames.name("m") + " AS member_name";
+    private static final String POSTS = " FROM group_club_post p" + MemberNames.join("m", "p.actor");
 
     public List<Entry> list(long clubId, String actor, boolean owner, Category category, Long before) {
         String code = category == null ? null : category.name();
-        return jdbc.query("SELECT " + POST_COLUMNS + " FROM group_club_post WHERE club_id = ? AND (? IS NULL OR category = ?) "
-                + "AND (? IS NULL OR id < ?) ORDER BY id DESC LIMIT 30", postMapper(actor, owner, false),
+        return jdbc.query("SELECT " + POST_COLUMNS + POSTS + "WHERE p.club_id = ? AND (? IS NULL OR p.category = ?) "
+                + "AND (? IS NULL OR p.id < ?) ORDER BY p.id DESC LIMIT 30", postMapper(actor, owner, false),
                 clubId, code, code, before, before);
     }
 
     public Optional<Entry> find(long clubId, long postId, String actor, boolean owner) {
-        return jdbc.query("SELECT " + POST_COLUMNS + ", image_data FROM group_club_post WHERE club_id = ? AND id = ?",
+        return jdbc.query("SELECT " + POST_COLUMNS + ", p.image_data" + POSTS + "WHERE p.club_id = ? AND p.id = ?",
                 postMapper(actor, owner, true), clubId, postId).stream().findFirst();
     }
 
@@ -86,9 +86,10 @@ public class ClubBoardDao {
     }
 
     public List<Comment> comments(long postId, String actor, boolean owner) {
-        return jdbc.query("SELECT * FROM group_club_comment WHERE post_id = ? ORDER BY id", (row, index) -> {
+        return jdbc.query("SELECT c.*, " + MemberNames.name("m") + " AS member_name FROM group_club_comment c"
+                + MemberNames.join("m", "c.actor") + "WHERE c.post_id = ? ORDER BY c.id", (row, index) -> {
             String author = row.getString("actor");
-            return new Comment(row.getLong("id"), row.getString("body"), GroupActor.label(author),
+            return new Comment(row.getLong("id"), row.getString("body"), row.getString("member_name"),
                     row.getObject("created_at", LocalDateTime.class).toInstant(ZoneOffset.UTC).toString(),
                     owner || actor.equals(author));
         }, postId);

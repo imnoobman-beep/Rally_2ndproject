@@ -2,11 +2,21 @@ import 'package:material_ui/material_ui.dart';
 
 import '../services/group_client.dart';
 
-String groupDate(BuildContext context, DateTime value) {
-  final local = MaterialLocalizations.of(context);
-  return '${local.formatCompactDate(value)} · '
-      '${local.formatTimeOfDay(TimeOfDay.fromDateTime(value))}';
+const _weekdays = ['월', '화', '수', '목', '금', '토', '일'];
+
+/// 12월 25일 (금). 올해가 아니면 연도를 붙입니다.
+String groupDay(DateTime value) =>
+    '${value.year == DateTime.now().year ? '' : '${value.year}년 '}'
+    '${value.month}월 ${value.day}일 (${_weekdays[value.weekday - 1]})';
+
+/// 오후 7:05
+String groupTime(DateTime value) {
+  final hour = value.hour % 12 == 0 ? 12 : value.hour % 12;
+  return '${value.hour < 12 ? '오전' : '오후'} $hour:${value.minute.toString().padLeft(2, '0')}';
 }
+
+String groupDate(BuildContext context, DateTime value) =>
+    '${groupDay(value)} ${groupTime(value)}';
 
 String groupFee(int amount) => amount == 0 ? '무료' : groupWon(amount);
 

@@ -44,7 +44,7 @@ public class RecruitmentService {
     }
 
     public List<RecruitmentDto> list() {
-        return posts.findAll();
+        return posts.upcoming();
     }
 
     public Optional<RecruitmentDto> find(long id) {

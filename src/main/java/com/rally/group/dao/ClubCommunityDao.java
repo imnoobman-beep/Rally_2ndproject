@@ -2,7 +2,6 @@ package com.rally.group.dao;
 
 import com.rally.group.dto.ClubCommunity.*;
 import com.rally.group.dto.VenueInfo;
-import com.rally.group.security.GroupActor;
 import java.sql.PreparedStatement;
 import java.sql.Statement;
 import java.time.Instant;
@@ -60,19 +59,22 @@ public class ClubCommunityDao {
     }
 
     public List<MemberRequest> pending(long clubId) {
-        return jdbc.query("SELECT id, actor FROM group_club_member WHERE club_id = ? AND status = 'PENDING' ORDER BY id",
-                (row, index) -> new MemberRequest(row.getLong("id"), GroupActor.label(row.getString("actor"))), clubId);
+        return jdbc.query("SELECT a.id, " + MemberNames.name("m") + " AS member_name FROM group_club_member a"
+                        + MemberNames.join("m", "a.actor") + "WHERE a.club_id = ? AND a.status = 'PENDING' ORDER BY a.id",
+                (row, index) -> new MemberRequest(row.getLong("id"), row.getString("member_name")), clubId);
     }
 
     public List<String> members(long clubId) {
-        return memberActors(clubId).stream().map(GroupActor::label).collect(java.util.stream.Collectors.toList());
+        return memberProfiles(clubId, false).stream().map(member -> member.name).collect(java.util.stream.Collectors.toList());
     }
 
     public List<MemberProfile> memberProfiles(long clubId, boolean manager) {
-        return jdbc.query("SELECT owner AS actor, TRUE AS manager, NULL AS membership_id FROM group_club WHERE id = ? "
+        return jdbc.query("SELECT r.manager, r.membership_id, " + MemberNames.name("m") + " AS member_name FROM ("
+                        + "SELECT owner AS actor, TRUE AS manager, NULL AS membership_id FROM group_club WHERE id = ? "
                         + "UNION ALL SELECT actor, FALSE AS manager, id FROM group_club_member "
-                        + "WHERE club_id = ? AND status = 'MEMBER' ORDER BY manager DESC, actor",
-                (row, index) -> new MemberProfile(GroupActor.label(row.getString("actor")), row.getBoolean("manager"),
+                        + "WHERE club_id = ? AND status = 'MEMBER') r" + MemberNames.join("m", "r.actor")
+                        + "ORDER BY r.manager DESC, member_name, r.actor",
+                (row, index) -> new MemberProfile(row.getString("member_name"), row.getBoolean("manager"),
                         manager ? row.getObject("membership_id", Long.class) : null),
                 clubId, clubId);
     }
@@ -170,11 +172,12 @@ public class ClubCommunityDao {
     }
 
     public List<CheckIn> checkIns(long eventId, String actor, boolean owner) {
-        return jdbc.query("SELECT p.actor, p.guest, SHA2(CONCAT(p.event_id, ':', p.actor), 256) AS participant_key, "
+        return jdbc.query("SELECT " + MemberNames.name("m") + " AS member_name, p.guest, SHA2(CONCAT(p.event_id, ':', p.actor), 256) AS participant_key, "
                         + "COALESCE(a.attendance, 'UNMARKED') AS status FROM group_event_participant p "
-                        + "LEFT JOIN group_event_checkin a ON a.event_id = p.event_id AND a.actor = p.actor "
-                        + "WHERE p.event_id = ? AND (? OR p.actor = ?) ORDER BY p.guest, p.actor",
-                (row, index) -> new CheckIn(row.getString("participant_key"), GroupActor.label(row.getString("actor"))
+                        + "LEFT JOIN group_event_checkin a ON a.event_id = p.event_id AND a.actor = p.actor"
+                        + MemberNames.join("m", "p.actor")
+                        + "WHERE p.event_id = ? AND (? OR p.actor = ?) ORDER BY p.guest, member_name, p.actor",
+                (row, index) -> new CheckIn(row.getString("participant_key"), row.getString("member_name")
                         + (row.getBoolean("guest") ? " (게스트)" : ""), CheckInStatus.valueOf(row.getString("status"))),
                 eventId, owner, actor);
     }
@@ -212,8 +215,9 @@ public class ClubCommunityDao {
     }
 
     private List<String> roster(long eventId) {
-        return jdbc.query("SELECT actor, guest FROM group_event_participant WHERE event_id = ? ORDER BY guest, actor",
-                (row, index) -> GroupActor.label(row.getString("actor")) + (row.getBoolean("guest") ? " (게스트)" : ""),
+        return jdbc.query("SELECT p.guest, " + MemberNames.name("m") + " AS member_name FROM group_event_participant p"
+                        + MemberNames.join("m", "p.actor") + "WHERE p.event_id = ? ORDER BY p.guest, member_name, p.actor",
+                (row, index) -> row.getString("member_name") + (row.getBoolean("guest") ? " (게스트)" : ""),
                 eventId);
     }
 

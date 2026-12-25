@@ -1,6 +1,11 @@
+import 'dart:convert';
+
 import 'package:flutter_test/flutter_test.dart';
+import 'package:http/http.dart' as http;
+import 'package:http/testing.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:rally_mobile/main.dart' show RallyScreen;
+import 'package:rally_mobile/screens/group_tab.dart';
 import 'package:rally_mobile/screens/login_screen.dart';
 import 'package:rally_mobile/services/group_client.dart';
 import 'package:rally_mobile/services/guest_group_api.dart';
@@ -31,8 +36,66 @@ void main() {
     await t.pumpAndSettle();
     expect(find.byType(LoginScreen), findsOneWidget);
   });
-  test('offline group list', () async {
-    expect(await const GuestGroupApi().list(), isEmpty);
+  testWidgets('guest browses public groups and is asked to log in to apply', (
+    t,
+  ) async {
+    final paths = <String>[];
+    final post = {
+      'id': 7,
+      'title': '토요일 복식 파트너',
+      'type': 'PARTNER',
+      'startsAt': '2099-01-02T10:00:00Z',
+      'location': '시민체육관',
+      'capacity': 1,
+      'description': '',
+      'author': '스매시',
+      'state': 'OPEN',
+    };
+    final api = GuestGroupApi(
+      baseUrl: 'http://rally.test/api',
+      client: MockClient((request) async {
+        paths.add(request.url.path);
+        final Object body = switch (request.url.pathSegments.last) {
+          'recruitments' => [post],
+          'activity' => {
+            'post': post,
+            'owner': false,
+            'open': true,
+            'remaining': 1,
+            'myStatus': null,
+            'canApply': false,
+            'canCancel': false,
+            'applicants': [],
+          },
+          _ => {'signedIn': false, 'saved': false},
+        };
+        return http.Response.bytes(utf8.encode(jsonEncode(body)), 200);
+      }),
+    );
+    await t.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: SingleChildScrollView(
+            child: GroupTab(api: api, forest: Colors.black, sand: Colors.white),
+          ),
+        ),
+      ),
+    );
+    await t.pumpAndSettle();
+    expect(find.text('로그인 후 이용할 수 있어요.'), findsOneWidget);
+    await t.tap(find.text('모집'));
+    await t.pumpAndSettle();
+    expect(find.text('모집 글 작성'), findsNothing);
+    await t.ensureVisible(find.text('토요일 복식 파트너'));
+    await t.tap(find.text('토요일 복식 파트너'));
+    await t.pumpAndSettle();
+    expect(find.text('신청하려면 로그인해 주세요.'), findsOneWidget);
+    expect(
+      paths.where(
+        (path) => path.contains('/mine') && !path.contains('favorites'),
+      ),
+      isEmpty,
+    );
   });
   test(
     'guest cannot access member activity or apply for recruitment',

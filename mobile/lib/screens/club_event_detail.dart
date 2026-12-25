@@ -18,7 +18,7 @@ import 'recruitment_activity.dart';
 import 'recruitment_form.dart';
 
 String clubEventTime(BuildContext context, ClubEvent event) =>
-    '${groupDate(context, event.startsAt)}${event.endsAt == null ? ' · 종료 시각 미등록' : ' ~ ${groupDate(context, event.endsAt!)}'}';
+    '${groupDate(context, event.startsAt)}${event.endsAt == null ? ' · 종료 시각 미등록' : ' ~ ${DateUtils.isSameDay(event.startsAt, event.endsAt) ? groupTime(event.endsAt!) : groupDate(context, event.endsAt!)}'}';
 
 String clubEventCount(ClubEvent event) => event.capacity == null
     ? '${event.attendees}명 참석'

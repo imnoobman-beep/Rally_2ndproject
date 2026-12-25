@@ -314,9 +314,7 @@ class _RecruitmentListState extends State<_RecruitmentList> {
         children: [
           if (_date case final date?)
             InputChip(
-              label: Text(
-                MaterialLocalizations.of(context).formatCompactDate(date),
-              ),
+              label: Text(groupDay(date)),
               onDeleted: () => setState(() => _date = null),
             )
           else
@@ -357,13 +355,18 @@ class _RecruitmentListState extends State<_RecruitmentList> {
                         .contains(_query),
               )
               .toList();
-          if (nearby != null) {
-            filtered.sort(
-              (a, b) => a.venueInfo!
-                  .distanceKm(nearby.origin)
-                  .compareTo(b.venueInfo!.distanceKm(nearby.origin)),
-            );
-          }
+          // 신청할 수 있는 글을 먼저 보여주고, 그 안에서 거리나 날짜순으로 둡니다.
+          int closed(Recruitment post) =>
+              post.state == RecruitmentState.open ? 0 : 1;
+          filtered.sort((a, b) {
+            final byState = closed(a).compareTo(closed(b));
+            if (byState != 0) return byState;
+            return nearby == null
+                ? a.startsAt.compareTo(b.startsAt)
+                : a.venueInfo!
+                      .distanceKm(nearby.origin)
+                      .compareTo(b.venueInfo!.distanceKm(nearby.origin));
+          });
           if (filtered.isEmpty) {
             return Column(
               children: [

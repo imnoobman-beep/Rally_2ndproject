@@ -1,7 +1,6 @@
 package com.rally.group.dao;
 
 import com.rally.group.dto.ClubFinance.*;
-import com.rally.group.security.GroupActor;
 import java.sql.PreparedStatement;
 import java.sql.Statement;
 import java.time.LocalDate;
@@ -25,13 +24,14 @@ public class ClubFinanceDao {
     }
 
     public List<Charge> charges(long clubId, String actor, boolean manager) {
-        return jdbc.query("SELECT l.id, l.actor, l.amount, l.paid_at, b.id AS batch_id, b.title, b.due_on, b.event_id, b.batch_key "
-                + "FROM group_fee_line l JOIN group_fee_batch b ON b.id = l.batch_id "
+        return jdbc.query("SELECT l.id, l.actor, l.amount, l.paid_at, b.id AS batch_id, b.title, b.due_on, b.event_id, b.batch_key, "
+                + MemberNames.name("m") + " AS member_name "
+                + "FROM group_fee_line l JOIN group_fee_batch b ON b.id = l.batch_id" + MemberNames.join("m", "l.actor")
                 + "WHERE b.club_id = ? AND (? OR l.actor = ?) ORDER BY b.due_on DESC, b.id DESC, l.id",
                 (row, index) -> {
                     LocalDateTime paidAt = row.getObject("paid_at", LocalDateTime.class);
                     Charge charge = new Charge(row.getLong("id"), row.getLong("batch_id"), row.getString("title"),
-                            GroupActor.label(row.getString("actor")), row.getObject("due_on", LocalDate.class).toString(),
+                            row.getString("member_name"), row.getObject("due_on", LocalDate.class).toString(),
                             paidAt == null ? null : paidAt.toInstant(ZoneOffset.UTC).toString(),
                               row.getObject("event_id", Long.class), row.getInt("amount"), row.getString("actor").equals(actor));
                     String key = row.getString("batch_key");

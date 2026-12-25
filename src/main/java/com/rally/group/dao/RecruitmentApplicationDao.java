@@ -2,7 +2,6 @@ package com.rally.group.dao;
 
 import com.rally.group.dto.RecruitmentActivity.Applicant;
 import com.rally.group.dto.RecruitmentActivity.Status;
-import com.rally.group.security.GroupActor;
 import java.util.List;
 import java.util.Optional;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -47,8 +46,9 @@ public class RecruitmentApplicationDao {
     }
 
     public List<Applicant> applicants(long postId) {
-        return jdbc.query("SELECT id, actor, status FROM group_post_applicant WHERE recruitment_id = ? ORDER BY id",
-                (row, index) -> new Applicant(row.getLong("id"), GroupActor.label(row.getString("actor")),
+        return jdbc.query("SELECT a.id, a.status, " + MemberNames.name("m") + " AS member_name FROM group_post_applicant a"
+                        + MemberNames.join("m", "a.actor") + "WHERE a.recruitment_id = ? ORDER BY a.id",
+                (row, index) -> new Applicant(row.getLong("id"), row.getString("member_name"),
                         Status.valueOf(row.getString("status"))), postId);
     }
 

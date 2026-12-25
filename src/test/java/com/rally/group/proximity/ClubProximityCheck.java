@@ -125,7 +125,7 @@ public final class ClubProximityCheck {
                 String own = leases.get(o.own).actor, peer = leases.get(o.peer).actor;
                 if (club == p.club && (actor.equals(own) || actor.equals(peer))) {
                     String participant = actor.equals(own) ? peer : own;
-                    rows.add(new Activity(p.id, participant, GroupActor.label(participant), p.start, p.end));
+                    rows.add(new Activity(p.id, participant, participant.substring("user:".length()), p.start, p.end));
                 }
             }
             return rows;

@@ -98,7 +98,6 @@ public final class ClubPermissionsCheck {
         }
         denied(HttpStatus.UNAUTHORIZED, () -> actors.require(request(" ", null)));
         denied(HttpStatus.UNAUTHORIZED, () -> actors.require(request("a".repeat(181), null)));
-        equal("gimmeknow", GroupActor.label("user:gimmeknow"));
 
         Memberships memberships = new Memberships();
         memberships.roles.put("user:author", Membership.MEMBER);

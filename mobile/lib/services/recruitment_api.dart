@@ -216,6 +216,8 @@ class RecruitmentApi {
 
   final http.Client? client;
   final String? baseUrl;
+  /// True when browsing without an account; the server only answers public reads.
+  bool get guest => false;
   GroupClient get transport => GroupClient(client: client, baseUrl: baseUrl);
   static const _resource = 'recruitments';
 

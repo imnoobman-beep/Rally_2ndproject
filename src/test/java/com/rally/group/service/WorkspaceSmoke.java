@@ -51,6 +51,14 @@ public final class WorkspaceSmoke {
         jdbc.update("INSERT INTO group_club_member (club_id, actor, status) VALUES (?, ?, 'MEMBER')", id, MEMBER);
         check(clubs.view(id, MEMBER).memberProfiles.get(0).owner, "owner roster");
         check(clubs.view(id, OTHER).memberProfiles.isEmpty(), "private member roster");
+        // Nickname, then real name, then a neutral label. The login ID never leaves the server.
+        jdbc.update("INSERT INTO member(id,pw,nickname,name) VALUES ('phase3_owner','x','스매시','김운영'),('phase3_member','x',' ','박회원')");
+        var names = clubs.view(id, OWNER);
+        check(names.memberProfiles.get(0).name.equals("스매시") && names.memberProfiles.get(1).name.equals("박회원"), "display names");
+        check(names.members.equals(java.util.List.of("스매시", "박회원")), "legacy member names");
+        clubs.join(id, OTHER);
+        check(clubs.view(id, OWNER).requests.get(0).name.equals("이전 회원"), "missing account label");
+        clubs.leave(id, OTHER);
 
         Instant start = Instant.now().plus(3, ChronoUnit.DAYS).truncatedTo(ChronoUnit.MILLIS);
         var event = new ClubCommunity.EventInput();
@@ -85,6 +93,11 @@ public final class WorkspaceSmoke {
         input.setImageBase64(Base64.getEncoder().encodeToString(bytes.toByteArray()));
         var post = board.save(id, null, MEMBER, input).post;
         check(post.hasImage && post.imageBase64 != null, "image persisted");
+        check(post.author.equals("박회원") && board.list(id, OWNER, null, null).get(0).author.equals("박회원")
+                && board.comment(id, post.id, OWNER, "hi").comments.get(0).author.equals("스매시"), "board names");
+        check(clubs.view(id, OWNER).events.stream().filter(e -> e.id == eventId).findFirst().orElseThrow()
+                .participants.equals(java.util.List.of("박회원", "스매시")), "participant names");
+        check(clubs.checkIns(id, eventId, OWNER).get(0).name.equals("박회원"), "check-in names");
         check(board.list(id, MEMBER, null, null).get(0).hasImage
                 && board.list(id, MEMBER, null, null).get(0).imageBase64 == null, "list metadata only");
         rejected(HttpStatus.FORBIDDEN, () -> board.detail(id, post.id, OTHER));
@@ -107,6 +120,7 @@ public final class WorkspaceSmoke {
         finance.issue(id, OWNER, charge);
         finance.issue(id, OWNER, charge);
         var finances = finance.view(id, OWNER, charge.month);
+        check(finances.charges.stream().anyMatch(c -> c.member.equals("스매시")), "charge names");
         check(finances.charges.size() == 2 && finances.charges.get(0).period.equals(charge.month), "two snapshot charges, month metadata");
         charge.amount = 1100;
         rejected(HttpStatus.CONFLICT, () -> finance.issue(id, OWNER, charge));
@@ -150,6 +164,22 @@ public final class WorkspaceSmoke {
                 + "VALUES (?,?,UTC_TIMESTAMP(3) + INTERVAL 12 HOUR,0)", guestPost, eventId);
         var recruitmentDao = new RecruitmentDao(jdbc);
         check(recruitmentDao.findById(guestPost).orElseThrow().remaining == 2, "linked remaining");
+        check(recruitmentDao.findById(guestPost).orElseThrow().author.equals("스매시"), "post author name");
+        // The public list hides started and cancelled posts, but keeps closed upcoming ones.
+        check(recruitmentDao.upcoming().stream().map(p -> p.id).collect(java.util.stream.Collectors.toList())
+                .equals(java.util.List.of(guestPost)), "past post hidden");
+        for (String lifecycle : new String[]{"CANCELLED", "DELETED", "CLOSED", "ACTIVE"}) {
+            jdbc.update("UPDATE group_recruitment_rules SET lifecycle=? WHERE recruitment_id=?", lifecycle, guestPost);
+            check(recruitmentDao.upcoming().isEmpty() == lifecycle.matches("CANCELLED|DELETED"), "public list " + lifecycle);
+        }
+        jdbc.update("INSERT INTO group_recruitment(title,recruitment_type,starts_at_utc,location_name,capacity) "
+                + "VALUES ('partner','PARTNER',UTC_TIMESTAMP(3) + INTERVAL 3 DAY,'court',1)");
+        long partnerPost = jdbc.queryForObject("SELECT MAX(id) FROM group_recruitment", Long.class);
+        jdbc.update("INSERT INTO group_recruitment_owner(recruitment_id,actor) VALUES (?,?)", partnerPost, OWNER);
+        jdbc.update("INSERT INTO group_application(recruitment_id,actor,status) VALUES (?,?,'APPROVED')", partnerPost, MEMBER);
+        check(recruitmentDao.partnerMatches(OWNER).get(0).partner.equals("박회원")
+                && recruitmentDao.partnerMatches(MEMBER).get(0).partner.equals("스매시"), "both partners see each other");
+        check(new RecruitmentApplicationDao(jdbc).applicants(partnerPost).get(0).name.equals("박회원"), "applicant name");
         jdbc.update("UPDATE group_club_event_rules SET capacity=2 WHERE event_id=?", eventId);
         var full = recruitmentDao.findById(guestPost).orElseThrow();
         check(full.remaining == 0 && !full.canApprove(), "linked event full");

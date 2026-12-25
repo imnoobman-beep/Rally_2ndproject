@@ -99,6 +99,11 @@ class _ClubCommunityPanelState extends State<ClubCommunityPanel> {
     _scrollToTop();
   }
 
+  void _openNotices() {
+    _boardCategory = null;
+    _select(_ClubSection.board);
+  }
+
   void _showProfile(bool value) {
     setState(() {
       _publicProfile = value;
@@ -403,12 +408,12 @@ class _ClubCommunityPanelState extends State<ClubCommunityPanel> {
             maxLines: 2,
             overflow: TextOverflow.ellipsis,
           ),
-          onTap: () => _select(_ClubSection.board),
+          onTap: _openNotices,
         ),
       Align(
         alignment: Alignment.centerRight,
         child: TextButton(
-          onPressed: () => _select(_ClubSection.board),
+          onPressed: _openNotices,
           child: const Text('게시판 보기'),
         ),
       ),
