@@ -31,7 +31,14 @@ class _JoinScreenState extends State<JoinScreen> {
   final TextEditingController _detailAddressCtrl = TextEditingController();
   final TextEditingController _introCtrl = TextEditingController();
 
-  final List<String> _interestOptions = ['단식', '남자복식', '여자복식', '혼합복식', '초심탈출', '대회준비'];
+  final List<String> _interestOptions = [
+    '단식',
+    '남자복식',
+    '여자복식',
+    '혼합복식',
+    '초심탈출',
+    '대회준비',
+  ];
   final Set<String> _selectedInterests = {};
 
   bool _loading = false;
@@ -66,13 +73,13 @@ class _JoinScreenState extends State<JoinScreen> {
     }
 
     if (pw != pwCheck) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('비밀번호가 일치하지 않습니다.')),
-      );
+      ScaffoldMessenger.of(context)
+          .showSnackBar(const SnackBar(content: Text('비밀번호가 일치하지 않습니다.')));
       return;
     }
 
-    if (!RegExp(r'^[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}$').hasMatch(email)) {
+    if (!RegExp(r'^[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}$')
+        .hasMatch(email)) {
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(content: Text('올바른 이메일 형식(예: id@domain.com)을 입력해주세요.')),
       );
@@ -97,9 +104,9 @@ class _JoinScreenState extends State<JoinScreen> {
     setState(() => _loading = false);
 
     if (res['success'] == true) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('회원가입이 완료되었습니다. 로그인해주세요.')),
-      );
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(const SnackBar(content: Text('회원가입이 완료되었습니다. 로그인해주세요.')));
       Navigator.pop(context);
     } else {
       ScaffoldMessenger.of(context).showSnackBar(
@@ -108,16 +115,18 @@ class _JoinScreenState extends State<JoinScreen> {
     }
   }
 
-  InputDecoration _inputStyle(String label, {String? hint, Widget? suffixIcon}) {
+  InputDecoration _inputStyle(
+    String label, {
+    String? hint,
+    Widget? suffixIcon,
+  }) {
     return InputDecoration(
       labelText: label,
       hintText: hint,
       filled: true,
       fillColor: RallyDesign.raised,
       suffixIcon: suffixIcon,
-      border: OutlineInputBorder(
-        borderRadius: BorderRadius.circular(12),
-      ),
+      border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
     );
   }
 
@@ -227,9 +236,13 @@ class _JoinScreenState extends State<JoinScreen> {
                       suffixIcon: _birthDateCtrl.text.isNotEmpty
                           ? IconButton(
                               icon: const Icon(Icons.clear),
-                              onPressed: () => setState(() => _birthDateCtrl.clear()),
+                              onPressed: () =>
+                                  setState(() => _birthDateCtrl.clear()),
                             )
-                          : const Icon(Icons.calendar_today, color: RallyDesign.green),
+                          : const Icon(
+                              Icons.calendar_today,
+                              color: RallyDesign.green,
+                            ),
                     ),
                   ),
                   const SizedBox(height: 12),
@@ -276,12 +289,17 @@ class _JoinScreenState extends State<JoinScreen> {
                         label: Text(
                           item,
                           style: TextStyle(
-                            color: RallyDesign.green,
-                            fontWeight: selected ? FontWeight.w800 : FontWeight.w500,
+                            color: selected
+                                ? RallyDesign.ink
+                                : RallyDesign.text,
+                            fontWeight: selected
+                                ? FontWeight.w800
+                                : FontWeight.w500,
                           ),
                         ),
                         selected: selected,
                         selectedColor: lime,
+                        checkmarkColor: RallyDesign.ink,
                         backgroundColor: sand,
                         onSelected: (val) {
                           setState(() {
@@ -314,7 +332,9 @@ class _JoinScreenState extends State<JoinScreen> {
                       ),
                       onPressed: _loading ? null : _submit,
                       child: _loading
-                          ? const CircularProgressIndicator(color: RallyDesign.ink)
+                          ? const CircularProgressIndicator(
+                              color: RallyDesign.ink,
+                            )
                           : const Text(
                               '가입 완료',
                               style: TextStyle(

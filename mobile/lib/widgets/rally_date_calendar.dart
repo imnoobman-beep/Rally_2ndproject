@@ -139,6 +139,10 @@ class RallyDateCalendar extends StatelessWidget {
                           ChoiceChip(
                             label: Text(option.label),
                             selected: option == view,
+                            showCheckmark: false,
+                            labelPadding: const EdgeInsets.symmetric(
+                              horizontal: 5,
+                            ),
                             selectedColor: const Color(0xffd5f347),
                             backgroundColor: RallyDesign.surface,
                             labelStyle: TextStyle(
@@ -322,36 +326,55 @@ class RallyDateCalendar extends StatelessWidget {
                   ),
                 ),
               ),
-              SizedBox(
-                height: 11,
-                child: FittedBox(
-                  fit: BoxFit.scaleDown,
-                  child: Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      if (attended)
-                        Icon(
-                          Icons.check,
-                          size: 10,
-                          color: selected ? _forest : RallyDesign.green,
+              if (attended || count > 0)
+                SizedBox(
+                  height: 16,
+                  child: FittedBox(
+                    fit: BoxFit.scaleDown,
+                    child: DecoratedBox(
+                      decoration: BoxDecoration(
+                        color: selected ? _forest : RallyDesign.background,
+                        borderRadius: BorderRadius.circular(6),
+                        border: Border.all(color: RallyDesign.stroke),
+                      ),
+                      child: Padding(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 4,
+                          vertical: 1,
                         ),
-                      if (!daily && showCountsOnGrid && count > 0)
-                        Text(
-                          '$count건',
-                          style: TextStyle(
-                            fontSize: 9,
-                            color: selected ? _forest : RallyDesign.text,
-                          ),
+                        child: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            if (attended)
+                              const Icon(
+                                Icons.check,
+                                size: 11,
+                                color: RallyDesign.green,
+                              ),
+                            for (final color in colors)
+                              Padding(
+                                padding: const EdgeInsets.only(right: 2),
+                                child: Icon(
+                                  Icons.circle,
+                                  size: 6,
+                                  color: color,
+                                ),
+                              ),
+                            if (!daily && count > 0)
+                              Text(
+                                showCountsOnGrid ? '$count건' : '$count',
+                                style: const TextStyle(
+                                  fontSize: 10,
+                                  color: RallyDesign.text,
+                                  fontWeight: FontWeight.w800,
+                                ),
+                              ),
+                          ],
                         ),
-                      for (final color in colors)
-                        Padding(
-                          padding: const EdgeInsets.symmetric(horizontal: 1),
-                          child: Icon(Icons.circle, size: 5, color: color),
-                        ),
-                    ],
+                      ),
+                    ),
                   ),
                 ),
-              ),
             ],
           ),
         ),

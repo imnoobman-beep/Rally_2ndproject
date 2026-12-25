@@ -2,6 +2,8 @@ import 'dart:math';
 
 import 'package:material_ui/material_ui.dart';
 
+import '../design/rally_theme.dart';
+
 import '../widgets/shuttle_icon.dart';
 
 const _forest = Color(0xff123e2c);
@@ -144,48 +146,58 @@ class _ShuttleDrawState extends State<ShuttleDraw>
                   ),
                 ),
               Center(
-                child: SizedBox.square(
-                  dimension: 292,
-                  child: Stack(
-                    alignment: Alignment.center,
-                    children: [
-                      Positioned.fill(
-                        child: CustomPaint(painter: _CourtWheel(_count)),
-                      ),
-                      for (int i = 0; i < _count; i++)
-                        Align(
-                          alignment: Alignment(
-                            .96 * sin(2 * pi * i / _count),
-                            -.85 * cos(2 * pi * i / _count),
-                          ),
-                          child: SizedBox(
-                            width: 64,
-                            child: Text(
-                              _name(i),
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                              textAlign: TextAlign.center,
-                              style: const TextStyle(
-                                color: Colors.white,
-                                fontWeight: FontWeight.w700,
+                child: ConstrainedBox(
+                  constraints: const BoxConstraints(maxWidth: 320),
+                  child: AspectRatio(
+                    aspectRatio: 1,
+                    child: Stack(
+                      alignment: Alignment.center,
+                      children: [
+                        Positioned.fill(
+                          child: CustomPaint(painter: _CourtWheel(_count)),
+                        ),
+                        for (int i = 0; i < _count; i++)
+                          Align(
+                            alignment: Alignment(
+                              .96 * sin(2 * pi * i / _count),
+                              -.85 * cos(2 * pi * i / _count),
+                            ),
+                            child: SizedBox(
+                              width: 64,
+                              child: Text(
+                                _name(i),
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                textAlign: TextAlign.center,
+                                style: const TextStyle(
+                                  color: Colors.white,
+                                  fontWeight: FontWeight.w700,
+                                ),
                               ),
                             ),
                           ),
+                        AnimatedBuilder(
+                          animation: _spin,
+                          builder: (_, child) {
+                            final value = Curves.easeOutCubic.transform(
+                              _spin.value,
+                            );
+                            return Transform.rotate(
+                              angle:
+                                  2 * pi * (_start + (_end - _start) * value),
+                              child: child,
+                            );
+                          },
+                          child: FractionallySizedBox(
+                            widthFactor: .57,
+                            heightFactor: .57,
+                            child: const FittedBox(
+                              child: ShuttleIcon(size: 172),
+                            ),
+                          ),
                         ),
-                      AnimatedBuilder(
-                        animation: _spin,
-                        builder: (_, child) {
-                          final value = Curves.easeOutCubic.transform(
-                            _spin.value,
-                          );
-                          return Transform.rotate(
-                            angle: 2 * pi * (_start + (_end - _start) * value),
-                            child: child,
-                          );
-                        },
-                        child: const ShuttleIcon(size: 172),
-                      ),
-                    ],
+                      ],
+                    ),
                   ),
                 ),
               ),
@@ -211,7 +223,7 @@ class _ShuttleDrawState extends State<ShuttleDraw>
                         : '첫 서브  ·  ${_name(_server!)}',
                     textAlign: TextAlign.center,
                     style: const TextStyle(
-                      color: _forest,
+                      color: RallyDesign.green,
                       fontWeight: FontWeight.bold,
                     ),
                   ),
@@ -240,23 +252,90 @@ class _CourtWheel extends CustomPainter {
 
   @override
   void paint(Canvas canvas, Size size) {
-    final rect = (Offset.zero & size).deflate(3);
+    final center = size.center(Offset.zero) - const Offset(0, 3);
+    final radius = size.shortestSide / 2 - 11;
+    final platter = Rect.fromCircle(center: center, radius: radius);
+    final metal = const LinearGradient(
+      begin: Alignment.topLeft,
+      end: Alignment.bottomRight,
+      colors: [
+        Color(0xffe0e8dd),
+        Color(0xff687f73),
+        Color(0xff1c352c),
+        Color(0xff849d8d),
+      ],
+      stops: [0, .23, .67, 1],
+    );
+    canvas.drawCircle(
+      center.translate(0, 7),
+      radius,
+      Paint()..color = const Color(0xff081710),
+    );
+    canvas.drawCircle(
+      center.translate(0, 8),
+      radius,
+      Paint()
+        ..color = const Color(0xba070e0b)
+        ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 9),
+    );
+    canvas.drawCircle(
+      center,
+      radius,
+      Paint()..shader = metal.createShader(platter),
+    );
+    canvas.drawCircle(
+      center,
+      radius - 5,
+      Paint()..color = const Color(0xff102820),
+    );
+    final face = platter.deflate(18);
     final step = 2 * pi / count;
     for (int i = 0; i < count; i++) {
+      final angle = -pi / 2 - step / 2 + step * i;
+      final ramp = RadialGradient(
+        center: const Alignment(-.32, -.62),
+        radius: 1.02,
+        colors: i.isEven
+            ? const [Color(0xff4c836a), Color(0xff17372c), Color(0xff0d2019)]
+            : const [Color(0xff39705a), Color(0xff234c3d), Color(0xff112e24)],
+      );
       canvas.drawArc(
-        rect,
-        -pi / 2 - step / 2 + step * i,
+        face,
+        angle,
         step,
         true,
-        Paint()..color = i.isEven ? _forest : const Color(0xff25634e),
+        Paint()..shader = ramp.createShader(face),
+      );
+      canvas.drawLine(
+        center,
+        center + Offset.fromDirection(angle, face.width / 2),
+        Paint()
+          ..color = const Color(0x999bc7ad)
+          ..strokeWidth = 1.2,
       );
     }
     canvas.drawOval(
-      rect,
+      face,
       Paint()
         ..style = PaintingStyle.stroke
-        ..strokeWidth = 4
-        ..color = _lime,
+        ..strokeWidth = 2
+        ..color = const Color(0xff538474),
+    );
+    final lampGlow = Paint()
+      ..color = const Color(0x98d5f347)
+      ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 3);
+    final lamp = Paint()..color = _lime;
+    for (int i = 0; i < 24; i++) {
+      final p = center + Offset.fromDirection(2 * pi * i / 24, radius - 11);
+      canvas.drawCircle(p, 3.6, lampGlow);
+      canvas.drawCircle(p, 1.8, lamp);
+    }
+    canvas.drawCircle(
+      center,
+      radius * .27,
+      Paint()
+        ..color = const Color(0x99060e08)
+        ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 6),
     );
   }
 

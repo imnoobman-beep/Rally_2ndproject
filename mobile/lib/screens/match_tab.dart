@@ -503,32 +503,48 @@ class _MatchTabState extends State<MatchTab> {
     String label,
     ValueChanged<String> change,
   ) {
-    return RallyGlass(
-      child: DropdownButtonFormField<String>(
-        key: ValueKey('$label$value'),
-        initialValue: value,
-        isExpanded: true,
-        decoration: InputDecoration(
-          labelText: label,
-          filled: true,
-          fillColor: Colors.transparent,
-          contentPadding: const EdgeInsets.symmetric(
-            horizontal: 12,
-            vertical: 12,
-          ),
-          border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Text(
+          label,
+          style: Theme.of(context).textTheme.labelMedium
+              ?.copyWith(color: RallyDesign.muted),
         ),
-        items: [
-          for (final option in values)
-            DropdownMenuItem(
-              value: option,
-              child: Text(option, style: const TextStyle(fontSize: 14)),
+        const SizedBox(height: 5),
+        RallyGlass(
+          child: DropdownButtonFormField<String>(
+            key: ValueKey('$label$value'),
+            initialValue: value,
+            isExpanded: true,
+            decoration: const InputDecoration(
+              filled: false,
+              contentPadding: EdgeInsets.symmetric(
+                horizontal: 12,
+                vertical: 11,
+              ),
+              border: InputBorder.none,
+              enabledBorder: InputBorder.none,
+              focusedBorder: InputBorder.none,
             ),
-        ],
-        onChanged: (next) {
-          if (next != null) change(next);
-        },
-      ),
+            items: [
+              for (final option in values)
+                DropdownMenuItem(
+                  value: option,
+                  child: Text(
+                    option,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(fontSize: 14),
+                  ),
+                ),
+            ],
+            onChanged: (next) {
+              if (next != null) change(next);
+            },
+          ),
+        ),
+      ],
     );
   }
 

@@ -2,6 +2,8 @@ import 'dart:convert';
 
 import 'package:material_ui/material_ui.dart';
 
+import '../design/rally_theme.dart';
+
 import '../services/result_source.dart';
 
 class AnalysisResultScreen extends StatefulWidget {
@@ -125,6 +127,10 @@ class _ResultState extends State<AnalysisResultScreen> {
               ChoiceChip(
                 label: Text(label(ids[i], players[ids[i]])),
                 selected: i == selected,
+                labelStyle: TextStyle(
+                  color: i == selected ? RallyDesign.ink : RallyDesign.text,
+                ),
+                showCheckmark: false,
                 selectedColor: widget.lime,
                 onSelected: (_) => setState(() => selected = i),
               ),

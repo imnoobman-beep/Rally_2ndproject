@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../design/rally_theme.dart';
+
 import 'package:flutter_map/flutter_map.dart';
 import 'package:geolocator/geolocator.dart';
 import 'package:latlong2/latlong.dart';
@@ -237,7 +238,7 @@ class _MapSearchDialogState extends State<MapSearchDialog> {
                       style: TextStyle(
                         fontSize: 18,
                         fontWeight: FontWeight.w800,
-                        color: forest,
+                        color: RallyDesign.text,
                       ),
                     ),
                   ),
@@ -269,26 +270,28 @@ class _MapSearchDialogState extends State<MapSearchDialog> {
                 ],
               ),
               const SizedBox(height: 6),
-              SingleChildScrollView(
-                scrollDirection: Axis.horizontal,
-                child: Row(
-                  children: [
-                    for (final type in ['전체', '체육관', '학교', '운동장', '기타'])
-                      Padding(
-                        padding: const EdgeInsets.only(right: 6),
-                        child: ChoiceChip(
-                          label: Text(type),
-                          selected: _venueType == type,
-                          selectedColor: lime,
-                          onSelected: (_) {
-                            if (_venueType == type) return;
-                            setState(() => _venueType = type);
-                            _runSearch();
-                          },
-                        ),
+              Wrap(
+                spacing: 6,
+                runSpacing: 4,
+                children: [
+                  for (final type in ['전체', '체육관', '학교', '운동장', '기타'])
+                    ChoiceChip(
+                      label: Text(type),
+                      selected: _venueType == type,
+                      selectedColor: lime,
+                      showCheckmark: false,
+                      labelStyle: TextStyle(
+                        color: _venueType == type
+                            ? RallyDesign.ink
+                            : RallyDesign.text,
                       ),
-                  ],
-                ),
+                      onSelected: (_) {
+                        if (_venueType == type) return;
+                        setState(() => _venueType = type);
+                        _runSearch();
+                      },
+                    ),
+                ],
               ),
               Row(
                 children: [
@@ -296,6 +299,12 @@ class _MapSearchDialogState extends State<MapSearchDialog> {
                     label: const Text('배드민턴장'),
                     selected: _badmintonOnly,
                     selectedColor: lime,
+                    checkmarkColor: RallyDesign.ink,
+                    labelStyle: TextStyle(
+                      color: _badmintonOnly
+                          ? RallyDesign.ink
+                          : RallyDesign.text,
+                    ),
                     onSelected: (val) {
                       setState(() => _badmintonOnly = val);
                       _runSearch(moveMap: false);
@@ -304,7 +313,10 @@ class _MapSearchDialogState extends State<MapSearchDialog> {
                   const SizedBox(width: 8),
                   Text(
                     '검색 결과 ${_results.length}곳',
-                    style: const TextStyle(fontSize: 12, color: RallyDesign.muted),
+                    style: const TextStyle(
+                      fontSize: 12,
+                      color: RallyDesign.muted,
+                    ),
                   ),
                 ],
               ),

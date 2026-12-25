@@ -239,8 +239,10 @@ class _MatchFormSheetState extends State<MatchFormSheet> {
             children: [
               Text(
                 '새 경기 등록',
-                style: Theme.of(context).textTheme.headlineSmall
-                    ?.copyWith(color: RallyDesign.green, fontWeight: FontWeight.w800),
+                style: Theme.of(context).textTheme.headlineSmall?.copyWith(
+                  color: RallyDesign.green,
+                  fontWeight: FontWeight.w800,
+                ),
               ),
               const SizedBox(height: 14),
               TextField(
@@ -276,6 +278,12 @@ class _MatchFormSheetState extends State<MatchFormSheet> {
                     ChoiceChip(
                       label: const Text('단식'),
                       selected: _matchType == '단식',
+                      labelStyle: TextStyle(
+                        color: _matchType == '단식'
+                            ? RallyDesign.ink
+                            : RallyDesign.text,
+                      ),
+                      showCheckmark: false,
                       selectedColor: widget.limeColor,
                       onSelected: (_) => setState(() => _matchType = '단식'),
                     ),
@@ -283,6 +291,12 @@ class _MatchFormSheetState extends State<MatchFormSheet> {
                     ChoiceChip(
                       label: const Text('복식'),
                       selected: _matchType == '복식',
+                      labelStyle: TextStyle(
+                        color: _matchType == '복식'
+                            ? RallyDesign.ink
+                            : RallyDesign.text,
+                      ),
+                      showCheckmark: false,
                       selectedColor: widget.limeColor,
                       onSelected: (_) => setState(() => _matchType = '복식'),
                     ),
@@ -315,6 +329,12 @@ class _MatchFormSheetState extends State<MatchFormSheet> {
                       ChoiceChip(
                         label: Text(vType),
                         selected: _selectedVenueType == vType,
+                        labelStyle: TextStyle(
+                          color: _selectedVenueType == vType
+                              ? RallyDesign.ink
+                              : RallyDesign.text,
+                        ),
+                        showCheckmark: false,
                         selectedColor: widget.limeColor,
                         onSelected: (_) {
                           setState(() {
