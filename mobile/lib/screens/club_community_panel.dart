@@ -66,8 +66,15 @@ class _ClubCommunityPanelState extends State<ClubCommunityPanel> {
   RallyCalendarView _calendarView = RallyCalendarView.month;
   String _memberQuery = '';
   BoardCategory? _boardCategory;
+  final _joinMessage = TextEditingController();
   bool _busy = false;
   String? _error;
+
+  @override
+  void dispose() {
+    _joinMessage.dispose();
+    super.dispose();
+  }
 
   Future<_ClubView> _fetch({ClubCommunity? community}) async {
     final info = community ?? await widget.api.view();
@@ -295,9 +302,19 @@ class _ClubCommunityPanelState extends State<ClubCommunityPanel> {
     return switch (data.membership) {
       ClubMembership.none ||
       ClubMembership.cancelled ||
-      ClubMembership.rejected => FilledButton(
-        onPressed: _busy ? null : () => _update(widget.api.join),
-        child: const Text('가입 신청'),
+      ClubMembership.rejected => Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          ApplicationMessageField(controller: _joinMessage, enabled: !_busy),
+          FilledButton(
+            onPressed: _busy
+                ? null
+                : () => _update(
+                    () => widget.api.join(message: _joinMessage.text.trim()),
+                  ),
+            child: const Text('가입 신청'),
+          ),
+        ],
       ),
       ClubMembership.pending => OutlinedButton(
         onPressed: _busy ? null : () => _update(widget.api.leave),
@@ -620,6 +637,7 @@ class _ClubCommunityPanelState extends State<ClubCommunityPanel> {
       ListTile(
         contentPadding: EdgeInsets.zero,
         title: Text(request.name),
+        subtitle: request.message == null ? null : Text(request.message!),
         trailing: Wrap(
           children: [
             TextButton(

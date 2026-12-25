@@ -52,9 +52,10 @@ public final class ClubCommunity {
 
     public static class MemberRequest {
         public final long id;
-        public final String name;
+        public final String name, message;
 
-        public MemberRequest(long id, String name) {
+        public MemberRequest(long id, String name, String message) {
+            this.message = message;
             this.id = id;
             this.name = name;
         }

@@ -46,15 +46,15 @@ public class RecruitmentApplicationService {
                 .map(id -> view(posts.requirePost(id), actor, false)).collect(Collectors.toList());
     }
 
-    public RecruitmentActivity apply(long id, String actor) {
+    public RecruitmentActivity apply(long id, String actor, String message) {
         return posts.change(id, post -> {
             RecruitmentActivity state = view(post, actor, false);
             if (state.owner) throw forbidden("내 모집 글에는 신청할 수 없습니다.");
             if (!state.canApply) throw conflict("현재 신청할 수 없는 모집 글입니다.");
             if (post.type == Type.MEMBER) {
-                clubs.requestJoin(post.clubId, actor, post.id);
+                clubs.requestJoin(post.clubId, actor, post.id, message);
             } else {
-                applications.apply(id, actor);
+                applications.apply(id, actor, applicationMessage(message));
                 applications.owner(id).ifPresent(owner -> alerts.send(owner, "RECRUITMENT",
                         "새 참가 신청 · " + post.title, post.clubId, id));
             }
@@ -116,7 +116,9 @@ public class RecruitmentApplicationService {
                 && (status == null || status == Status.CANCELLED || status == Status.REJECTED) && eligible(post, actor);
         boolean canCancel = !post.isCancelled() && (status == Status.PENDING || (status == Status.APPROVED
                 && post.type != Type.MEMBER && Instant.parse(post.startsAt).isAfter(Instant.now())));
-        return new RecruitmentActivity(post, owner, open, post.remaining, status,
+        RecruitmentActivity result = new RecruitmentActivity(post, owner, open, post.remaining, status,
                 canApply, canCancel, owner && includeApplicants ? applications.applicants(post.id) : List.of());
+        result.canTalk = RecruitmentTalkService.canTalk(post, owner, status);
+        return result;
     }
 }

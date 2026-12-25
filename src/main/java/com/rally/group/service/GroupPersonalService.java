@@ -52,6 +52,11 @@ public class GroupPersonalService {
         return alerts.inbox(actor, before);
     }
 
+    public int unread(String actor) {
+        alerts.addReminders(actor);
+        return alerts.unread(actor);
+    }
+
     public void read(String actor, Long id) {
         if (!alerts.read(actor, id)) throw missing("알림을 찾을 수 없습니다.");
     }

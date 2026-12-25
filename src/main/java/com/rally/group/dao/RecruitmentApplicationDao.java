@@ -46,10 +46,14 @@ public class RecruitmentApplicationDao {
     }
 
     public List<Applicant> applicants(long postId) {
-        return jdbc.query("SELECT a.id, a.status, " + MemberNames.name("m") + " AS member_name FROM group_post_applicant a"
+        return jdbc.query("SELECT a.id, a.status, COALESCE(p.message, cm.message) AS message, " + MemberNames.name("m") + " AS member_name FROM group_post_applicant a "
+                        + "LEFT JOIN group_application p ON p.id = a.id AND p.recruitment_id = a.recruitment_id AND p.actor = a.actor "
+                        // A join message belongs to the member's current application only, not to earlier ones.
+                        + "LEFT JOIN group_membership_source s ON s.member_id = a.id AND s.recruitment_id = a.recruitment_id "
+                        + "LEFT JOIN group_club_member cm ON cm.id = s.member_id AND cm.actor = a.actor"
                         + MemberNames.join("m", "a.actor") + "WHERE a.recruitment_id = ? ORDER BY a.id",
                 (row, index) -> new Applicant(row.getLong("id"), row.getString("member_name"),
-                        Status.valueOf(row.getString("status"))), postId);
+                        Status.valueOf(row.getString("status")), row.getString("message")), postId);
     }
 
     public List<Long> activityIds(String actor) {
@@ -60,9 +64,9 @@ public class RecruitmentApplicationDao {
                 (row, index) -> row.getLong(1), actor, actor);
     }
 
-    public void apply(long postId, String actor) {
-        jdbc.update("INSERT INTO group_application (recruitment_id, actor, status) VALUES (?, ?, 'PENDING') "
-                + "ON DUPLICATE KEY UPDATE status = 'PENDING'", postId, actor);
+    public void apply(long postId, String actor, String message) {
+        jdbc.update("INSERT INTO group_application (recruitment_id, actor, status, message) VALUES (?, ?, 'PENDING', ?) AS fresh "
+                + "ON DUPLICATE KEY UPDATE status = 'PENDING', message = fresh.message", postId, actor, message);
     }
 
     public void changeOwn(long postId, String actor, Status status) {

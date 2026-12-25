@@ -42,15 +42,15 @@ public class ClubCommunityDao {
                 .stream().findFirst().orElse(Membership.NONE);
     }
 
-    public void join(long clubId, String actor, Long postId) {
+    public void join(long clubId, String actor, Long postId, String message) {
         jdbc.update("INSERT INTO group_membership_past_application (recruitment_id, member_id, status) "
                         + "SELECT archived.recruitment_id, archived.member_id, archived.status FROM "
                         + "(SELECT s.recruitment_id, s.member_id, m.status FROM group_club_member m "
                         + "JOIN group_membership_source s ON s.member_id = m.id "
                         + "WHERE m.club_id = ? AND m.actor = ? AND NOT (s.recruitment_id <=> ?)) AS archived "
                         + "ON DUPLICATE KEY UPDATE status = archived.status", clubId, actor, postId);
-        jdbc.update("INSERT INTO group_club_member (club_id, actor, status) VALUES (?, ?, 'PENDING') "
-                + "ON DUPLICATE KEY UPDATE status = 'PENDING'", clubId, actor);
+        jdbc.update("INSERT INTO group_club_member (club_id, actor, status, message) VALUES (?, ?, 'PENDING', ?) AS fresh "
+                + "ON DUPLICATE KEY UPDATE status = 'PENDING', message = fresh.message", clubId, actor, message);
         long id = jdbc.queryForObject("SELECT id FROM group_club_member WHERE club_id = ? AND actor = ?",
                 Long.class, clubId, actor);
         if (postId == null) {
@@ -62,9 +62,9 @@ public class ClubCommunityDao {
     }
 
     public List<MemberRequest> pending(long clubId) {
-        return jdbc.query("SELECT a.id, " + MemberNames.name("m") + " AS member_name FROM group_club_member a"
+        return jdbc.query("SELECT a.id, a.message, " + MemberNames.name("m") + " AS member_name FROM group_club_member a"
                         + MemberNames.join("m", "a.actor") + "WHERE a.club_id = ? AND a.status = 'PENDING' ORDER BY a.id",
-                (row, index) -> new MemberRequest(row.getLong("id"), row.getString("member_name")), clubId);
+                (row, index) -> new MemberRequest(row.getLong("id"), row.getString("member_name"), row.getString("message")), clubId);
     }
 
     public List<String> members(long clubId) {

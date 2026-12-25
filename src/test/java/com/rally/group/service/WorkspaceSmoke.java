@@ -54,9 +54,11 @@ public final class WorkspaceSmoke {
         memberPost.title = "join us"; memberPost.type = com.rally.group.dto.RecruitmentDto.Type.MEMBER;
         memberPost.capacity = 5; memberPost.location = "court"; memberPost.startsAt = soon; memberPost.clubId = id;
         long joinPost = posts.create(memberPost, chief).id;
-        applying.apply(joinPost, next);
+        applying.apply(joinPost, next, " 잘 부탁드려요 ");
+        check(clubs.view(id, chief).requests.get(0).message.equals("잘 부탁드려요")
+                && applying.activity(joinPost, chief).applicants.get(0).message.equals("잘 부탁드려요"), "join message");
         applying.decide(joinPost, clubs.view(id, chief).requests.get(0).id, chief, com.rally.group.dto.RecruitmentActivity.Status.APPROVED);
-        clubs.join(id, twin);
+        clubs.join(id, twin, null);
         clubs.decide(id, clubs.view(id, chief).requests.get(0).id, chief, true);
 
         // Notices
@@ -109,8 +111,8 @@ public final class WorkspaceSmoke {
         guestPost.title = "guest wanted"; guestPost.type = com.rally.group.dto.RecruitmentDto.Type.GUEST;
         guestPost.capacity = 2; guestPost.clubId = id; guestPost.eventId = eventId;
         long guestId = posts.create(guestPost, chief).id;
-        applying.apply(guestId, guest);
-        clubs.join(id, waiting);
+        applying.apply(guestId, guest, null);
+        clubs.join(id, waiting, null);
         clubs.addNotice(id, chief, "kept notice", "body");
         var write = new ClubBoard.Input(); write.category = ClubBoard.Category.GENERAL; write.title = "kept"; write.body = "text";
         long postId = board.save(id, null, twin, write).post.id;
@@ -144,7 +146,7 @@ public final class WorkspaceSmoke {
         finance.markPaid(id, line, chief, true);
         check(finance.view(id, twin, charge.month).charges.get(0).paidAt != null, "settlement after closing");
         rejected(HttpStatus.CONFLICT, () -> clubs.close(id, chief));
-        rejected(HttpStatus.CONFLICT, () -> clubs.join(id, waiting));
+        rejected(HttpStatus.CONFLICT, () -> clubs.join(id, waiting, null));
         rejected(HttpStatus.CONFLICT, () -> clubs.save(id, chief, info));
         rejected(HttpStatus.CONFLICT, () -> clubs.addNotice(id, chief, "x", "y"));
         rejected(HttpStatus.CONFLICT, () -> clubs.addEvent(id, chief, event));
@@ -154,6 +156,74 @@ public final class WorkspaceSmoke {
         charge.month = java.time.YearMonth.from(today).plusMonths(1).toString();
         rejected(HttpStatus.CONFLICT, () -> finance.issue(id, chief, charge));
         check(clubs.leave(id, twin).membership == ClubCommunity.Membership.CANCELLED, "leave after closing");
+    }
+
+    private static void talk(JdbcTemplate jdbc, ClubCommunityService clubs, TransactionTemplate tx) {
+        String host = "user:t_host", one = "user:t_one", two = "user:t_two";
+        jdbc.update("INSERT INTO member(id,pw,nickname,name) VALUES ('t_host','x','주최','-'),('t_one','x','하나','-'),('t_two','x','둘','-')");
+        var alerts = new GroupAlertDao(jdbc);
+        var applications = new RecruitmentApplicationDao(jdbc);
+        var posts = new RecruitmentService(new RecruitmentDao(jdbc), applications, new ClubCommunityDao(jdbc), clubs, alerts, tx);
+        var applying = new RecruitmentApplicationService(posts, applications, clubs, new ClubCommunityDao(jdbc), alerts);
+        var talks = new RecruitmentTalkService(posts, applications, new RecruitmentTalkDao(jdbc), alerts);
+        var personal = new GroupPersonalService(new ClubDao(jdbc), new RecruitmentDao(jdbc), new GroupFavoriteDao(jdbc), alerts);
+        var approve = com.rally.group.dto.RecruitmentActivity.Status.APPROVED;
+        var input = new com.rally.group.dto.RecruitmentDto.CreateRequest();
+        input.title = "pickup"; input.type = com.rally.group.dto.RecruitmentDto.Type.PICKUP; input.capacity = 4;
+        input.location = "court"; input.startsAt = Instant.now().plus(5, ChronoUnit.DAYS).toString();
+        long id = posts.create(input, host).id;
+
+        rejected(HttpStatus.BAD_REQUEST, () -> applying.apply(id, one, "가".repeat(201)));
+        applying.apply(id, one, "초보예요");
+        applying.apply(id, two, "  ");
+        var applicants = applying.activity(id, host).applicants;
+        check(applicants.get(0).message.equals("초보예요") && applicants.get(1).message == null, "application messages");
+        check(applying.activity(id, one).applicants.isEmpty(), "messages only for the author");
+        applying.cancel(id, one);
+        applying.apply(id, one, "다시 신청");
+        check(applying.activity(id, host).applicants.get(0).message.equals("다시 신청"), "message replaced on reapply");
+        check(personal.unread(host) == 3, "unread applications");
+
+        check(!applying.activity(id, host).canTalk, "nobody confirmed yet");
+        rejected(HttpStatus.FORBIDDEN, () -> talks.view(id, one, null));
+        applying.decide(id, applicants.get(0).id, host, approve);
+        check(applying.activity(id, host).canTalk && applying.activity(id, one).canTalk
+                && !applying.activity(id, two).canTalk && !applying.activity(id, null).canTalk, "who can talk");
+        rejected(HttpStatus.FORBIDDEN, () -> talks.view(id, two, null));
+        rejected(HttpStatus.FORBIDDEN, () -> talks.write(id, two, "hi"));
+        rejected(HttpStatus.BAD_REQUEST, () -> talks.write(id, one, " "));
+        rejected(HttpStatus.BAD_REQUEST, () -> talks.write(id, one, "a".repeat(501)));
+        talks.write(id, host, "정문에서 만나요");
+        talks.write(id, host, "6시까지요");
+        check(personal.unread(one) == 2 && alerts(jdbc, one, "새 대화") == 1 && alerts(jdbc, two, "새 대화") == 0
+                && alerts(jdbc, host, "새 대화") == 0, "one alert per conversation");
+        check(alerts.inbox(one, null).get(0).title.startsWith("새 대화") && alerts.inbox(one, null).get(0).recruitmentId == id, "alert on top");
+        var seen = talks.view(id, one, null);
+        check(seen.participants.equals(java.util.List.of("주최", "하나")) && seen.messages.size() == 2 && seen.canWrite
+                && seen.messages.get(0).body.equals("정문에서 만나요") && seen.messages.get(0).author.equals("주최")
+                && !seen.messages.get(0).mine, "conversation order and names");
+        check(personal.unread(one) == 1, "opening the conversation reads its alert only");
+        talks.write(id, host, "주차 가능");
+        check(personal.unread(one) == 2 && alerts(jdbc, one, "새 대화") == 1, "alert returns for a new message");
+        long hostMessage = seen.messages.get(0).id;
+        rejected(HttpStatus.NOT_FOUND, () -> talks.delete(id, hostMessage, one));
+        check(talks.delete(id, hostMessage, host).messages.size() == 2, "own message deleted");
+        for (int index = 0; index < 55; index++) talks.write(id, one, "m" + index);
+        var latest = talks.view(id, one, null).messages;
+        var earlier = talks.view(id, one, latest.get(0).id).messages;
+        check(latest.size() == 50 && latest.get(49).body.equals("m54") && earlier.size() == 7
+                && earlier.get(6).id < latest.get(0).id, "pages");
+        applying.cancel(id, one);
+        rejected(HttpStatus.FORBIDDEN, () -> talks.view(id, one, null));
+        applying.decide(id, applicants.get(1).id, host, approve);
+        // Started posts stay open for follow-up; removed ones become read-only.
+        jdbc.update("UPDATE group_recruitment SET starts_at_utc = UTC_TIMESTAMP(3) - INTERVAL 1 DAY WHERE id=?", id);
+        talks.write(id, two, "수고하셨어요");
+        posts.changeState(id, com.rally.group.dto.RecruitmentDto.Lifecycle.DELETED, host);
+        check(!talks.view(id, two, null).canWrite, "deleted post is read-only");
+        rejected(HttpStatus.CONFLICT, () -> talks.write(id, two, "x"));
+        personal.read(two, null);
+        check(personal.unread(two) == 0, "all read");
     }
 
     public static void main(String[] args) throws Exception {
@@ -182,7 +252,7 @@ public final class WorkspaceSmoke {
         var names = clubs.view(id, OWNER);
         check(names.memberProfiles.get(0).name.equals("스매시") && names.memberProfiles.get(1).name.equals("박회원"), "display names");
         check(names.members.equals(java.util.List.of("스매시", "박회원")), "legacy member names");
-        clubs.join(id, OTHER);
+        clubs.join(id, OTHER, null);
         check(clubs.view(id, OWNER).requests.get(0).name.equals("이전 회원"), "missing account label");
         clubs.leave(id, OTHER);
 
@@ -332,6 +402,8 @@ public final class WorkspaceSmoke {
         check(!alertDao.read(OTHER, alert) && alertDao.read(MEMBER, alert) && alertDao.read(MEMBER, alert), "alert scope and repeat");
 
         management(jdbc, clubs, board, finance, tx);
+        talk(jdbc, clubs, tx);
+        System.out.println("PASS: application message, confirmed talk, unread count");
         System.out.println("PASS: notices, owner handover, club closing");
         System.out.println("PASS: phase4 membership removal, historical preservation, finance retries, ledger integrity, alert scope");
         System.out.println("PASS: real DB schedule, repeat, edit, attendance, role visibility, image CRUD, authorization and validation");

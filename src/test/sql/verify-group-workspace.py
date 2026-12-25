@@ -87,6 +87,9 @@ try:
     sql("USE rally; ALTER TABLE group_club_event DROP COLUMN ends_at_utc;"
         "ALTER TABLE group_club_post DROP COLUMN image_data;"
         "ALTER TABLE group_club DROP COLUMN closed_at;"
+        "ALTER TABLE group_application DROP COLUMN message;"
+        "ALTER TABLE group_club_member DROP COLUMN message;"
+        "DROP TABLE group_recruitment_talk;"
         "ALTER TABLE group_club_notice DROP COLUMN created_at, DROP COLUMN edited_at;"
         "INSERT INTO group_club(name,region,venue,schedule_label,owner)"
         " VALUES('legacy','test','court','weekly','user:legacy');"
@@ -103,6 +106,9 @@ try:
     management = (resources / "migrations/005-group-club-management.sql").read_text(encoding="utf-8")
     sql(management)
     sql(management)
+    talk = (resources / "migrations/006-group-talk.sql").read_text(encoding="utf-8")
+    sql(talk)
+    sql(talk)
     sql(schema)
     assert sql("USE rally; SELECT CONCAT(n.body,':',n.created_at IS NULL,':',c.closed_at IS NULL)"
         " FROM group_club_notice n JOIN group_club c ON c.id=n.club_id;") == "kept:1:1"

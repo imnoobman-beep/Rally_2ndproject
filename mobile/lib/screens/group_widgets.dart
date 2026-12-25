@@ -74,6 +74,30 @@ Future<bool> confirmGroupAction(
     ) ??
     false;
 
+/// 신청할 때 함께 남기는 짧은 소개입니다.
+class ApplicationMessageField extends StatelessWidget {
+  const ApplicationMessageField({
+    super.key,
+    required this.controller,
+    required this.enabled,
+  });
+  final TextEditingController controller;
+  final bool enabled;
+
+  @override
+  Widget build(BuildContext context) => TextField(
+    controller: controller,
+    enabled: enabled,
+    maxLength: 200,
+    minLines: 1,
+    maxLines: 3,
+    decoration: const InputDecoration(
+      labelText: '신청 메시지 (선택)',
+      hintText: '실력이나 경력, 인사말을 남겨 보세요.',
+    ),
+  );
+}
+
 class GroupLoad<T> extends StatelessWidget {
   const GroupLoad({
     super.key,

@@ -4,6 +4,7 @@ import com.rally.group.service.ClubCommunityService;
 import com.rally.group.exception.GroupActionException;
 import com.rally.group.dto.ClubCommunity;
 import com.rally.group.dto.ClubDto;
+import com.rally.group.dto.RecruitmentActivity;
 import com.rally.group.security.GroupActor;
 import java.util.List;
 import javax.servlet.http.HttpServletRequest;
@@ -53,8 +54,9 @@ public class ClubCommunityController {
     }
 
     @PostMapping("/{id}/memberships")
-    public ClubCommunity join(@PathVariable("id") long id, HttpServletRequest request) {
-        return service.join(id, actors.require(request));
+    public ClubCommunity join(@PathVariable("id") long id,
+            @RequestBody(required = false) RecruitmentActivity.Input input, HttpServletRequest request) {
+        return service.join(id, actors.require(request), input == null ? null : input.message);
     }
 
     @DeleteMapping("/{id}/memberships/mine")

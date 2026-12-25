@@ -101,16 +101,16 @@ public class ClubCommunityService {
         });
     }
 
-    public ClubCommunity join(long id, String actor) {
+    public ClubCommunity join(long id, String actor, String message) {
         return change(id, actor, () -> {
-            if (status(id, actor) != Membership.PENDING) requestJoin(id, actor, null);
+            if (status(id, actor) != Membership.PENDING) requestJoin(id, actor, null, message);
         });
     }
 
-    void requestJoin(long id, String actor, Long postId) {
+    void requestJoin(long id, String actor, Long postId, String message) {
         Membership status = status(id, actor);
         if (isMember(status) || status == Membership.PENDING) throw conflict("이미 가입했거나 처리 중인 가입 신청이 있습니다.");
-        community.join(id, actor, postId);
+        community.join(id, actor, postId, applicationMessage(message));
         clubs.owner(id).ifPresent(owner -> alerts.send(owner, "CLUB", "새 동호회 가입 신청", id, postId));
     }
 

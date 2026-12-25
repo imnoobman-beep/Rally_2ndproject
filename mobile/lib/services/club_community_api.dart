@@ -123,15 +123,20 @@ class ClubCommunity {
 }
 
 class MemberRequest {
-  const MemberRequest(this.id, this.name);
+  const MemberRequest(this.id, this.name, {this.message});
   factory MemberRequest.fromJson(Object? data) {
     if (data case {'id': final int id, 'name': final String name}) {
-      return MemberRequest(id, name);
+      return MemberRequest(
+        id,
+        name,
+        message: (data as Map)['message'] as String?,
+      );
     }
     throw const FormatException('Invalid member request');
   }
   final int id;
   final String name;
+  final String? message;
 }
 
 class ClubNotice {
@@ -308,7 +313,8 @@ class ClubCommunityApi {
   );
 
   Future<ClubCommunity> view() => _request('GET', ['community']);
-  Future<ClubCommunity> join() => _request('POST', ['memberships']);
+  Future<ClubCommunity> join({String message = ''}) =>
+      _request('POST', ['memberships'], {'message': message});
   Future<ClubCommunity> leave() => _request('DELETE', ['memberships', 'mine']);
   Future<ClubCommunity> removeMember(int memberId) =>
       _request('DELETE', ['memberships', '$memberId']);

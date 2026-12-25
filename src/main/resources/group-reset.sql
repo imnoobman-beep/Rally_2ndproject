@@ -27,6 +27,7 @@ BEGIN
             'group_club_recruitment',
             'group_recruitment_owner',
             'group_application',
+            'group_recruitment_talk',
             'group_club_member',
             'group_club_notice',
             'group_club_event',
@@ -52,7 +53,7 @@ BEGIN
             'group_proximity_observation',
             'group_proximity_lease',
             'group_competition_fixture'
-          )) <> 31 THEN
+          )) <> 32 THEN
         SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'Run group-schema.sql first; all group tables must be InnoDB';
     END IF;
 
@@ -66,6 +67,7 @@ BEGIN
             'group_club_recruitment',
             'group_recruitment_owner',
             'group_application',
+            'group_recruitment_talk',
             'group_club_member',
             'group_club_notice',
             'group_club_event',
@@ -99,6 +101,7 @@ BEGIN
             'group_club_recruitment',
             'group_recruitment_owner',
             'group_application',
+            'group_recruitment_talk',
             'group_club_member',
             'group_club_notice',
             'group_club_event',
@@ -156,6 +159,7 @@ BEGIN
     DELETE FROM group_club_event;
     DELETE FROM group_club_notice;
     DELETE FROM group_club_member;
+    DELETE FROM group_recruitment_talk;
     DELETE FROM group_application;
     DELETE FROM group_recruitment_owner;
     DELETE FROM group_club_recruitment;
@@ -185,6 +189,8 @@ UNION ALL
 SELECT 'group_recruitment_owner' AS table_name, COUNT(*) AS row_count FROM group_recruitment_owner
 UNION ALL
 SELECT 'group_application' AS table_name, COUNT(*) AS row_count FROM group_application
+UNION ALL
+SELECT 'group_recruitment_talk' AS table_name, COUNT(*) AS row_count FROM group_recruitment_talk
 UNION ALL
 SELECT 'group_club_member' AS table_name, COUNT(*) AS row_count FROM group_club_member
 UNION ALL
