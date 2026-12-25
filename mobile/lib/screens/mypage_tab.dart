@@ -21,6 +21,7 @@ import '../services/rally_calendar.dart';
 import '../widgets/home_calendar.dart';
 import '../widgets/rally_date_calendar.dart';
 import '../widgets/web_growth_card.dart';
+import 'match_self_review_screen.dart';
 
 const _forest = Color(0xff123e2c);
 const _lime = Color(0xffd5f347);
@@ -349,6 +350,16 @@ class _MyPageTabState extends State<MyPageTab> with WidgetsBindingObserver {
               ),
             ),
           ),
+        Card(
+          child: ListTile(
+            leading: const Icon(Icons.rate_review_outlined, color: _forest),
+            title: const Text('경기 후 자기 리뷰'),
+            subtitle: const Text('끝난 단식·복식 경기마다 나만의 리뷰'),
+            trailing: const Icon(Icons.chevron_right),
+            onTap: () =>
+                _show(MatchSelfReviewScreen(memberId: AuthService.currentId)),
+          ),
+        ),
         Card(
           child: ListTile(
             leading: const Icon(Icons.photo_library_outlined, color: _forest),

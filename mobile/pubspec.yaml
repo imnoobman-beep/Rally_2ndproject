@@ -81,6 +81,8 @@ flutter:
     - assets/rally-hero.png
     # 앱 시작 화면 원본 이미지 (제목 애니메이션용)
     - assets/rally-splash.png
+    # 직접 만든 셔틀콕 그림 (돌림판, 경기 탭 아이콘, 홈 소식 카드)
+    - assets/shuttlecock.png
 
   # To add assets to your application, add an assets section, like this:
   # assets:
