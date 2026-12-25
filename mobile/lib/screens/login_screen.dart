@@ -3,6 +3,8 @@ import '../services/social_login.dart'
 
 import 'package:material_ui/material_ui.dart';
 
+import '../design/rally_theme.dart';
+
 import '../services/auth_service.dart';
 import 'join_screen.dart';
 import 'admin_member_screen.dart';
@@ -18,9 +20,6 @@ class LoginScreen extends StatefulWidget {
 }
 
 class _LoginScreenState extends State<LoginScreen> {
-  static const Color _forest = Color(0xff123e2c);
-  static const Color _cream = Color(0xfffff9ec);
-
   final TextEditingController _idCtrl = TextEditingController();
   final TextEditingController _pwCtrl = TextEditingController();
 
@@ -122,7 +121,7 @@ class _LoginScreenState extends State<LoginScreen> {
         DefaultWidgetsLocalizations.delegate,
       ],
       child: Scaffold(
-        backgroundColor: _cream,
+        backgroundColor: RallyDesign.background,
         body: Center(
           child: SingleChildScrollView(
             padding: const EdgeInsets.all(24),
@@ -131,29 +130,32 @@ class _LoginScreenState extends State<LoginScreen> {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-                  const Text(
-                    'RALLY',
-                    textAlign: TextAlign.center,
-                    style: TextStyle(
-                      color: _forest,
-                      fontSize: 44,
-                      fontWeight: FontWeight.w900,
-                      fontStyle: FontStyle.italic,
+                  const RallyArtwork(
+                    asset: RallyDesign.court,
+                    height: 194,
+                    child: Padding(
+                      padding: EdgeInsets.all(16),
+                      child: Column(
+                        mainAxisSize: MainAxisSize.min,
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text('RALLY', style: TextStyle(
+                            color: RallyDesign.text, fontSize: 38,
+                            fontWeight: FontWeight.w900, fontStyle: FontStyle.italic,
+                          )),
+                          Text('배드민턴 매칭 & 코트 커뮤니티',
+                            style: TextStyle(color: RallyDesign.text)),
+                        ],
+                      ),
                     ),
                   ),
-                  const SizedBox(height: 6),
-                  const Text(
-                    '배드민턴 매칭 & 코트 커뮤니티',
-                    textAlign: TextAlign.center,
-                    style: TextStyle(color: Colors.black54, fontSize: 14),
-                  ),
-                  const SizedBox(height: 32),
+                  const SizedBox(height: 18),
                   TextField(
                     controller: _idCtrl,
                     decoration: InputDecoration(
                       labelText: '아이디 (예: admin)',
                       filled: true,
-                      fillColor: Colors.white,
+                      fillColor: RallyDesign.raised,
                       border: OutlineInputBorder(
                         borderRadius: BorderRadius.circular(12),
                       ),
@@ -167,7 +169,7 @@ class _LoginScreenState extends State<LoginScreen> {
                     decoration: InputDecoration(
                       labelText: '비밀번호',
                       filled: true,
-                      fillColor: Colors.white,
+                      fillColor: RallyDesign.raised,
                       border: OutlineInputBorder(
                         borderRadius: BorderRadius.circular(12),
                       ),
@@ -178,15 +180,15 @@ class _LoginScreenState extends State<LoginScreen> {
                     height: 50,
                     child: ElevatedButton(
                       style: ElevatedButton.styleFrom(
-                        backgroundColor: _forest,
-                        foregroundColor: Colors.white,
+                        backgroundColor: RallyDesign.lime,
+                        foregroundColor: RallyDesign.ink,
                         shape: RoundedRectangleBorder(
                           borderRadius: BorderRadius.circular(12),
                         ),
                       ),
                       onPressed: _loading ? null : _loginWithPassword,
                       child: _loading
-                          ? const CircularProgressIndicator(color: Colors.white)
+                          ? const CircularProgressIndicator(color: RallyDesign.ink)
                           : const Text(
                               '로그인',
                               style: TextStyle(
@@ -217,7 +219,7 @@ class _LoginScreenState extends State<LoginScreen> {
                     child: const Text(
                       '계정이 없으신가요? 회원가입',
                       style: TextStyle(
-                        color: _forest,
+                        color: RallyDesign.lime,
                         fontWeight: FontWeight.bold,
                       ),
                     ),
@@ -230,7 +232,7 @@ class _LoginScreenState extends State<LoginScreen> {
                         padding: EdgeInsets.symmetric(horizontal: 12),
                         child: Text(
                           '소셜 계정으로 간편 로그인',
-                          style: TextStyle(color: Colors.black54, fontSize: 12),
+                          style: TextStyle(color: RallyDesign.muted, fontSize: 12),
                         ),
                       ),
                       Expanded(child: Divider()),

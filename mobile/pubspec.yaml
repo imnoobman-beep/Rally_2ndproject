@@ -79,6 +79,8 @@ flutter:
   uses-material-design: true
   assets:
     - assets/rally-hero.png
+    - assets/rally-design-court.webp
+    - assets/rally-design-analysis.webp
     # 앱 시작 화면 원본 이미지 (제목 애니메이션용)
     - assets/rally-splash.png
 

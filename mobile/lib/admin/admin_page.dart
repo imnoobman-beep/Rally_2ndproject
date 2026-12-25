@@ -2,6 +2,8 @@ import 'dart:async';
 
 import 'package:material_ui/material_ui.dart';
 
+import '../design/rally_theme.dart';
+
 import 'admin_models.dart';
 import 'admin_repository.dart';
 import 'admin_live_repository.dart';
@@ -9,7 +11,7 @@ import '../services/auth_service.dart';
 
 const adminForest = Color(0xff123e2c);
 const adminLime = Color(0xffd5f347);
-const adminCream = Color(0xfffff9ec);
+const adminCream = RallyDesign.background;
 
 const _icons = <AdminSection, IconData>{
   AdminSection.dashboard: Icons.dashboard_outlined,
@@ -102,7 +104,7 @@ class _RallyAdminPageState extends State<RallyAdminPage> {
             SizedBox(
               width: 228,
               child: Material(
-                color: adminForest,
+                color: RallyDesign.bar,
                 child: _navigation(close: false),
               ),
             ),
@@ -147,7 +149,7 @@ class _RallyAdminPageState extends State<RallyAdminPage> {
             style: TextStyle(
               fontSize: 23,
               fontWeight: FontWeight.w900,
-              color: close ? adminForest : adminLime,
+              color: adminLime,
             ),
           ),
         ),
@@ -161,8 +163,8 @@ class _RallyAdminPageState extends State<RallyAdminPage> {
               selected: section == _section,
               selectedTileColor: adminLime,
               selectedColor: adminForest,
-              textColor: close ? adminForest : Colors.white,
-              iconColor: close ? adminForest : Colors.white,
+              textColor: RallyDesign.text,
+              iconColor: RallyDesign.green,
               leading: Icon(_icons[section]),
               title: Text(section.title),
               onTap: () {
@@ -281,7 +283,7 @@ class _DashboardState extends State<_Dashboard> {
                               style: const TextStyle(
                                 fontSize: 26,
                                 fontWeight: FontWeight.w800,
-                                color: adminForest,
+                                color: RallyDesign.green,
                               ),
                             ),
                           ],
@@ -309,7 +311,7 @@ class _DashboardState extends State<_Dashboard> {
                     if (done != null && failed != null)
                       LinearProgressIndicator(
                         value: done + failed == 0 ? 0 : done / (done + failed),
-                        color: adminForest,
+                        color: RallyDesign.green,
                         backgroundColor: Colors.red.shade100,
                         minHeight: 10,
                         borderRadius: BorderRadius.circular(8),
@@ -350,7 +352,7 @@ class _DashboardState extends State<_Dashboard> {
                             mainAxisAlignment: MainAxisAlignment.center,
                             crossAxisAlignment: CrossAxisAlignment.start,
                             children: [
-                              Icon(_icons[section], color: adminForest),
+                              Icon(_icons[section], color: RallyDesign.green),
                               const SizedBox(height: 5),
                               Text(
                                 section.title,

@@ -1,4 +1,6 @@
 import 'package:material_ui/material_ui.dart';
+
+import '../design/rally_theme.dart';
 import 'package:hive_flutter/hive_flutter.dart';
 
 import '../services/mypage_store.dart';
@@ -6,7 +8,7 @@ import '../services/mypage_store.dart';
 import '../services/rally_calendar.dart';
 import 'rally_date_calendar.dart';
 
-const _forest = Color(0xff123e2c);
+const _forest = RallyDesign.green;
 
 extension on CalendarKind {
   bool get isMyPageEntry =>
@@ -16,12 +18,12 @@ extension on CalendarKind {
 
   Color get color => switch (this) {
     CalendarKind.hosted => _forest,
-    CalendarKind.joined => const Color(0xff236987),
-    CalendarKind.memo => const Color(0xff965717),
-    CalendarKind.practice => const Color(0xff246582),
-    CalendarKind.plan => const Color(0xff814883),
-    CalendarKind.tournament => const Color(0xff9b532f),
-    CalendarKind.group => const Color(0xff517519),
+    CalendarKind.joined => const Color(0xff8bcee9),
+    CalendarKind.memo => const Color(0xffe9b583),
+    CalendarKind.practice => const Color(0xff7bc9de),
+    CalendarKind.plan => const Color(0xffc8a8ed),
+    CalendarKind.tournament => const Color(0xffefad78),
+    CalendarKind.group => const Color(0xffaedb71),
   };
 
   IconData get icon => switch (this) {
@@ -255,7 +257,7 @@ class _HomeCalendarState extends State<HomeCalendar> {
     return Card(
       margin: EdgeInsets.zero,
       elevation: 2,
-      color: Colors.white,
+      color: RallyDesign.surface,
       surfaceTintColor: Colors.transparent,
       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18)),
       child: Padding(

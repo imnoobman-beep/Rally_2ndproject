@@ -1,5 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 
+import '../design/rally_theme.dart';
+
 import '../services/auth_service.dart';
 
 class JoinScreen extends StatefulWidget {
@@ -10,10 +12,9 @@ class JoinScreen extends StatefulWidget {
 }
 
 class _JoinScreenState extends State<JoinScreen> {
-  static const Color forest = Color(0xff123e2c);
   static const Color lime = Color(0xffd5f347);
-  static const Color cream = Color(0xfffff9ec);
-  static const Color sand = Color(0xfff1ead7);
+  static const Color cream = RallyDesign.background;
+  static const Color sand = RallyDesign.surface;
 
   // 필수 입력 컨트롤러
   final TextEditingController _idCtrl = TextEditingController();
@@ -112,7 +113,7 @@ class _JoinScreenState extends State<JoinScreen> {
       labelText: label,
       hintText: hint,
       filled: true,
-      fillColor: Colors.white,
+      fillColor: RallyDesign.raised,
       suffixIcon: suffixIcon,
       border: OutlineInputBorder(
         borderRadius: BorderRadius.circular(12),
@@ -148,7 +149,7 @@ class _JoinScreenState extends State<JoinScreen> {
         backgroundColor: cream,
         appBar: AppBar(
           backgroundColor: cream,
-          foregroundColor: forest,
+          foregroundColor: RallyDesign.text,
           title: const Text(
             '회원가입',
             style: TextStyle(fontWeight: FontWeight.w800),
@@ -165,7 +166,7 @@ class _JoinScreenState extends State<JoinScreen> {
                   const Text(
                     '기본 정보 (필수)',
                     style: TextStyle(
-                      color: forest,
+                      color: RallyDesign.green,
                       fontSize: 16,
                       fontWeight: FontWeight.w800,
                     ),
@@ -205,7 +206,7 @@ class _JoinScreenState extends State<JoinScreen> {
                   const Text(
                     '추가 상세 정보 (선택 — 비워두셔도 가입됩니다)',
                     style: TextStyle(
-                      color: forest,
+                      color: RallyDesign.green,
                       fontSize: 16,
                       fontWeight: FontWeight.w800,
                     ),
@@ -228,7 +229,7 @@ class _JoinScreenState extends State<JoinScreen> {
                               icon: const Icon(Icons.clear),
                               onPressed: () => setState(() => _birthDateCtrl.clear()),
                             )
-                          : const Icon(Icons.calendar_today, color: forest),
+                          : const Icon(Icons.calendar_today, color: RallyDesign.green),
                     ),
                   ),
                   const SizedBox(height: 12),
@@ -260,7 +261,7 @@ class _JoinScreenState extends State<JoinScreen> {
                   const Text(
                     '관심분야',
                     style: TextStyle(
-                      color: forest,
+                      color: RallyDesign.green,
                       fontSize: 14,
                       fontWeight: FontWeight.w700,
                     ),
@@ -275,7 +276,7 @@ class _JoinScreenState extends State<JoinScreen> {
                         label: Text(
                           item,
                           style: TextStyle(
-                            color: forest,
+                            color: RallyDesign.green,
                             fontWeight: selected ? FontWeight.w800 : FontWeight.w500,
                           ),
                         ),
@@ -305,15 +306,15 @@ class _JoinScreenState extends State<JoinScreen> {
                     height: 50,
                     child: ElevatedButton(
                       style: ElevatedButton.styleFrom(
-                        backgroundColor: forest,
-                        foregroundColor: Colors.white,
+                        backgroundColor: RallyDesign.lime,
+                        foregroundColor: RallyDesign.ink,
                         shape: RoundedRectangleBorder(
                           borderRadius: BorderRadius.circular(12),
                         ),
                       ),
                       onPressed: _loading ? null : _submit,
                       child: _loading
-                          ? const CircularProgressIndicator(color: Colors.white)
+                          ? const CircularProgressIndicator(color: RallyDesign.ink)
                           : const Text(
                               '가입 완료',
                               style: TextStyle(

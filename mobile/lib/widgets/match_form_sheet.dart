@@ -1,5 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 
+import '../design/rally_theme.dart';
+
 import '../services/match_api.dart';
 import '../services/rally_calendar.dart';
 import 'calendar_prompt.dart';
@@ -238,7 +240,7 @@ class _MatchFormSheetState extends State<MatchFormSheet> {
               Text(
                 '새 경기 등록',
                 style: Theme.of(context).textTheme.headlineSmall
-                    ?.copyWith(color: forest, fontWeight: FontWeight.w800),
+                    ?.copyWith(color: RallyDesign.green, fontWeight: FontWeight.w800),
               ),
               const SizedBox(height: 14),
               TextField(
@@ -247,7 +249,7 @@ class _MatchFormSheetState extends State<MatchFormSheet> {
                   labelText: '경기 제목',
                   hintText: '예: 토요 복식 연습',
                   filled: true,
-                  fillColor: Colors.white,
+                  fillColor: RallyDesign.surface,
                   border: OutlineInputBorder(),
                 ),
               ),
@@ -267,7 +269,7 @@ class _MatchFormSheetState extends State<MatchFormSheet> {
                       '경기 유형',
                       style: TextStyle(
                         fontWeight: FontWeight.w800,
-                        color: forest,
+                        color: RallyDesign.green,
                       ),
                     ),
                     const Spacer(),
@@ -306,7 +308,7 @@ class _MatchFormSheetState extends State<MatchFormSheet> {
                       '시설 필터',
                       style: TextStyle(
                         fontWeight: FontWeight.w800,
-                        color: forest,
+                        color: RallyDesign.green,
                       ),
                     ),
                     for (final vType in ['전체', '체육관', '학교', '운동장', '기타'])
@@ -341,8 +343,8 @@ class _MatchFormSheetState extends State<MatchFormSheet> {
                   children: [
                     OutlinedButton.icon(
                       style: OutlinedButton.styleFrom(
-                        foregroundColor: forest,
-                        backgroundColor: Colors.white,
+                        foregroundColor: RallyDesign.text,
+                        backgroundColor: RallyDesign.raised,
                         side: BorderSide(color: forest),
                         padding: const EdgeInsets.symmetric(vertical: 12),
                       ),
@@ -359,8 +361,8 @@ class _MatchFormSheetState extends State<MatchFormSheet> {
                         Expanded(
                           child: OutlinedButton.icon(
                             style: OutlinedButton.styleFrom(
-                              foregroundColor: forest,
-                              backgroundColor: Colors.white,
+                              foregroundColor: RallyDesign.text,
+                              backgroundColor: RallyDesign.raised,
                               side: BorderSide(
                                 color: forest.withValues(alpha: 0.4),
                               ),
@@ -404,8 +406,8 @@ class _MatchFormSheetState extends State<MatchFormSheet> {
                         Expanded(
                           child: OutlinedButton.icon(
                             style: OutlinedButton.styleFrom(
-                              foregroundColor: forest,
-                              backgroundColor: Colors.white,
+                              foregroundColor: RallyDesign.text,
+                              backgroundColor: RallyDesign.raised,
                               side: BorderSide(
                                 color: forest.withValues(alpha: 0.4),
                               ),
@@ -440,7 +442,7 @@ class _MatchFormSheetState extends State<MatchFormSheet> {
                         labelText: '체육관 / 학교 / 운동장 검색',
                         hintText: '예: 수원, 강남, 화성',
                         filled: true,
-                        fillColor: Colors.white,
+                        fillColor: RallyDesign.surface,
                         border: OutlineInputBorder(),
                       ),
                       onSubmitted: _searchPlaceByKeyword,
@@ -449,8 +451,8 @@ class _MatchFormSheetState extends State<MatchFormSheet> {
                   const SizedBox(width: 8),
                   FilledButton(
                     style: FilledButton.styleFrom(
-                      backgroundColor: forest,
-                      foregroundColor: Colors.white,
+                      backgroundColor: RallyDesign.lime,
+                      foregroundColor: RallyDesign.ink,
                       padding: const EdgeInsets.symmetric(
                         horizontal: 16,
                         vertical: 16,
@@ -465,8 +467,8 @@ class _MatchFormSheetState extends State<MatchFormSheet> {
               const SizedBox(height: 8),
               OutlinedButton.icon(
                 style: OutlinedButton.styleFrom(
-                  foregroundColor: forest,
-                  backgroundColor: Colors.white,
+                  foregroundColor: RallyDesign.text,
+                  backgroundColor: RallyDesign.raised,
                   side: BorderSide(color: forest),
                   padding: const EdgeInsets.symmetric(vertical: 12),
                 ),
@@ -524,7 +526,7 @@ class _MatchFormSheetState extends State<MatchFormSheet> {
                       '$_selectedPlaceName [$_selectedVenueType]',
                       style: TextStyle(
                         fontWeight: FontWeight.w800,
-                        color: forest,
+                        color: RallyDesign.green,
                       ),
                     ),
                     subtitle: Text(_selectedPlaceAddress),
@@ -534,11 +536,11 @@ class _MatchFormSheetState extends State<MatchFormSheet> {
                 ConstrainedBox(
                   constraints: const BoxConstraints(maxHeight: 180),
                   child: Material(
-                    color: Colors.white,
+                    color: RallyDesign.surface,
                     clipBehavior: Clip.antiAlias,
                     shape: RoundedRectangleBorder(
                       borderRadius: BorderRadius.circular(8),
-                      side: const BorderSide(color: Colors.black12),
+                      side: const BorderSide(color: RallyDesign.stroke),
                     ),
                     child: ListView.separated(
                       shrinkWrap: true,
@@ -578,8 +580,8 @@ class _MatchFormSheetState extends State<MatchFormSheet> {
               const SizedBox(height: 18),
               FilledButton(
                 style: FilledButton.styleFrom(
-                  backgroundColor: forest,
-                  foregroundColor: Colors.white,
+                  backgroundColor: RallyDesign.lime,
+                  foregroundColor: RallyDesign.ink,
                   padding: const EdgeInsets.symmetric(vertical: 14),
                 ),
                 onPressed: _saving ? null : _save,

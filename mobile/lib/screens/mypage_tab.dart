@@ -6,6 +6,8 @@ import 'dart:typed_data';
 import 'package:flutter/foundation.dart' show kIsWeb, mapEquals;
 import 'package:flutter/gestures.dart' show kPrimaryButton, kTouchSlop;
 import 'package:material_ui/material_ui.dart';
+
+import '../design/rally_theme.dart';
 import 'package:hive_flutter/hive_flutter.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:path_provider/path_provider.dart';
@@ -22,8 +24,8 @@ import '../widgets/web_growth_card.dart';
 
 const _forest = Color(0xff123e2c);
 const _lime = Color(0xffd5f347);
-const _cream = Color(0xfffff9ec);
-const _sand = Color(0xfff1ead7);
+const _cream = RallyDesign.background;
+const _sand = RallyDesign.surface;
 const _grades = ['왕초심', '초심', 'D', 'C', 'B', 'A', '준자강', '자강'];
 
 // 프로필의 지역/전국 선택 항목은 여기서 각각 바꿉니다. 대회 출전 급수는 _grades를 사용합니다.
@@ -42,10 +44,7 @@ void main() {
   runApp(
     MaterialApp(
       debugShowCheckedModeBanner: false,
-      theme: ThemeData(
-        colorScheme: ColorScheme.fromSeed(seedColor: _forest, primary: _forest),
-        scaffoldBackgroundColor: _cream,
-      ),
+      theme: RallyDesign.theme(),
       home: Scaffold(
         appBar: AppBar(title: const Text('마이페이지')),
         body: Center(
@@ -210,7 +209,7 @@ class _MyPageTabState extends State<MyPageTab> with WidgetsBindingObserver {
         Align(
           alignment: Alignment.centerLeft,
           child: TextButton(
-            style: TextButton.styleFrom(foregroundColor: _forest),
+            style: TextButton.styleFrom(foregroundColor: RallyDesign.lime),
             onPressed: () => _show(
               _ProfilePage(
                 box: box,
@@ -242,7 +241,7 @@ class _MyPageTabState extends State<MyPageTab> with WidgetsBindingObserver {
         if (!kIsWeb && io.Platform.isAndroid)
           Card(
             child: ExpansionTile(
-              leading: const Icon(Icons.sports_tennis, color: _forest),
+              leading: const Icon(Icons.sports_tennis, color: RallyDesign.green),
               initiallyExpanded: true,
               title: const Text('내 영상 기록'),
               subtitle: const Text('영상별 성장 분석 · 본인 지정 기록'),
@@ -257,11 +256,11 @@ class _MyPageTabState extends State<MyPageTab> with WidgetsBindingObserver {
           ),
         if (due.isNotEmpty)
           Card(
-            color: const Color(0xffeaf5bb),
+            color: RallyDesign.raised,
             child: ListTile(
               leading: const Icon(
                 Icons.notifications_active_outlined,
-                color: _forest,
+                color: RallyDesign.green,
               ),
               title: Text('3일 이내 일정 ${due.length}건'),
               subtitle: Text(
@@ -279,7 +278,7 @@ class _MyPageTabState extends State<MyPageTab> with WidgetsBindingObserver {
         const SizedBox(height: 8),
         Card(
           child: ListTile(
-            leading: const Icon(Icons.groups_outlined, color: _forest),
+            leading: const Icon(Icons.groups_outlined, color: RallyDesign.green),
             title: const Text('모임'),
             subtitle: const Text('내 모임 일정 달력'),
             trailing: const Icon(Icons.chevron_right),
@@ -316,7 +315,7 @@ class _MyPageTabState extends State<MyPageTab> with WidgetsBindingObserver {
         for (final kind in _RecordKind.values)
           Card(
             child: ListTile(
-              leading: Icon(kind.icon, color: _forest),
+              leading: Icon(kind.icon, color: RallyDesign.green),
               title: Text(kind.title),
               trailing: const Icon(Icons.chevron_right),
               onTap: () => _show(
@@ -326,7 +325,7 @@ class _MyPageTabState extends State<MyPageTab> with WidgetsBindingObserver {
           ),
         Card(
           child: ListTile(
-            leading: const Icon(Icons.photo_library_outlined, color: _forest),
+            leading: const Icon(Icons.photo_library_outlined, color: RallyDesign.green),
             title: const Text('내 사진과 영상'),
             trailing: const Icon(Icons.chevron_right),
             onTap: () => _show(_GalleryPage(box: box)),
@@ -773,7 +772,7 @@ class _RecordsPageState extends State<_RecordsPage> {
         children: [
           if (kind == _RecordKind.event) ...[
             Card(
-              color: const Color(0xffeaf5bb),
+              color: RallyDesign.raised,
               child: ListTile(
                 title: Text('경기 승률 ${_rate(wins, wins + losses)}'),
                 subtitle: Text('$wins승 $losses패 · 대회 ${visible.length}회'),
@@ -848,7 +847,7 @@ class _RecordsPageState extends State<_RecordsPage> {
                           ? const Chip(
                               avatar: Icon(
                                 Icons.check_circle_outline,
-                                color: _forest,
+                                color: RallyDesign.green,
                               ),
                               label: Text('출석 완료'),
                             )
@@ -890,7 +889,7 @@ class _RecordsPageState extends State<_RecordsPage> {
     return ListTile(
       leading: Icon(
         showKind ? Icons.sports_tennis : Icons.sticky_note_2_outlined,
-        color: _forest,
+        color: RallyDesign.green,
       ),
       title: Text(entry.title),
       subtitle: detail.isEmpty ? null : Text(detail),
@@ -1516,7 +1515,7 @@ class _GalleryPageState extends State<_GalleryPage> {
                                   ? const Icon(
                                       Icons.play_circle_outline,
                                       size: 46,
-                                      color: _forest,
+                                      color: RallyDesign.green,
                                     )
                                   : Image.memory(
                                       item['bytes'] as Uint8List,
@@ -1913,7 +1912,7 @@ class _ProfileAvatar extends StatelessWidget {
         children: [
           CircleAvatar(
             backgroundColor: _lime,
-            foregroundColor: _forest,
+            foregroundColor: RallyDesign.lime,
             child: emoji.isEmpty
                 ? const Icon(Icons.sports_tennis)
                 : Text(emoji, style: TextStyle(fontSize: size * .45)),

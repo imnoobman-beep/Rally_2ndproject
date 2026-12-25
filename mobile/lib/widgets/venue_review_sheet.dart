@@ -1,5 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 
+import '../design/rally_theme.dart';
+
 import '../services/match_api.dart';
 
 class VenueReviewWriterSheet extends StatefulWidget {
@@ -54,7 +56,7 @@ class _VenueReviewWriterSheetState extends State<VenueReviewWriterSheet> {
             const SizedBox(height: 6),
             const Text(
               '지정된 경기 종료 시간이 지난 구장 후기입니다. 다른 회원들도 함께 열람합니다.',
-              style: TextStyle(fontSize: 12.5, color: Colors.black54),
+              style: TextStyle(fontSize: 12.5, color: RallyDesign.muted),
             ),
             const SizedBox(height: 10),
             Row(
@@ -80,15 +82,15 @@ class _VenueReviewWriterSheetState extends State<VenueReviewWriterSheet> {
                 labelText: '리뷰 내용',
                 hintText: '코트 바닥, 조명, 주차, 냉난방 등 구장 후기를 남겨주세요.',
                 filled: true,
-                fillColor: Colors.white,
+                fillColor: RallyDesign.surface,
                 border: OutlineInputBorder(),
               ),
             ),
             const SizedBox(height: 14),
             FilledButton(
               style: FilledButton.styleFrom(
-                backgroundColor: forest,
-                foregroundColor: Colors.white,
+                backgroundColor: RallyDesign.lime,
+                foregroundColor: RallyDesign.ink,
                 padding: const EdgeInsets.symmetric(vertical: 14),
               ),
               onPressed: _submitting
@@ -164,7 +166,7 @@ class VenueReviewListSection extends StatelessWidget {
                 decoration: const InputDecoration(
                   hintText: '구장명 또는 주소로 리뷰 검색...',
                   filled: true,
-                  fillColor: Colors.white,
+                  fillColor: RallyDesign.surface,
                   isDense: true,
                   border: OutlineInputBorder(),
                 ),
@@ -174,8 +176,8 @@ class VenueReviewListSection extends StatelessWidget {
             const SizedBox(width: 8),
             FilledButton(
               style: FilledButton.styleFrom(
-                backgroundColor: forestColor,
-                foregroundColor: Colors.white,
+                backgroundColor: RallyDesign.lime,
+                foregroundColor: RallyDesign.ink,
               ),
               onPressed: onSearch,
               child: const Text('조회'),
@@ -269,7 +271,7 @@ class VenueReviewListSection extends StatelessWidget {
                       '작성자: ${r['authorName'] ?? r['memberId'] ?? ''} · ${r['createdAt'] ?? ''}',
                       style: const TextStyle(
                         fontSize: 12,
-                        color: Colors.black54,
+                        color: RallyDesign.muted,
                       ),
                     ),
                     const SizedBox(height: 8),

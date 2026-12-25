@@ -3,6 +3,8 @@ import 'services/guest_group_api.dart';
 import 'dart:math' as math;
 
 import 'package:material_ui/material_ui.dart';
+
+import 'design/rally_theme.dart';
 import 'package:rally_mobile/screens/analysis_tab.dart';
 
 import 'screens/group_tab.dart';
@@ -20,8 +22,8 @@ import 'services/social_login.dart'
 
 const forest = Color(0xff123e2c);
 const lime = Color(0xffd5f347);
-const cream = Color(0xfffff9ec);
-const sand = Color(0xfff1ead7);
+const cream = RallyDesign.background;
+const sand = RallyDesign.surface;
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -38,10 +40,7 @@ class MyApp extends StatelessWidget {
   Widget build(BuildContext context) => MaterialApp(
     title: 'RALLY',
     debugShowCheckedModeBanner: false,
-    theme: ThemeData(
-      colorScheme: ColorScheme.fromSeed(seedColor: forest, primary: forest),
-      scaffoldBackgroundColor: cream,
-    ),
+    theme: RallyDesign.theme(),
     builder: (context, child) => Localizations(
       locale: const Locale('en', 'US'),
       delegates: const [
@@ -288,20 +287,19 @@ class _RallyScreenState extends State<RallyScreen>
       Text(
         labels[pageIndex],
         style: const TextStyle(
-          color: forest,
+          color: RallyDesign.text,
           fontSize: 30,
           fontWeight: FontWeight.w900,
         ),
       ),
       if (pageIndex == 1)
-        IconButton.filledTonal(
-          tooltip: '경기 달력 열기',
-          onPressed: _openCalendar,
-          style: IconButton.styleFrom(
-            backgroundColor: sand,
-            foregroundColor: forest,
+        RallyGlass(
+          child: IconButton(
+            tooltip: '경기 달력 열기',
+            onPressed: _openCalendar,
+            color: RallyDesign.lime,
+            icon: const Icon(Icons.calendar_month_outlined),
           ),
-          icon: const Icon(Icons.calendar_month_outlined),
         ),
     ],
   );
@@ -348,15 +346,17 @@ class _RallyScreenState extends State<RallyScreen>
     return Scaffold(
       extendBody: true,
       appBar: AppBar(
-        backgroundColor: cream,
-        foregroundColor: forest,
-        title: const Text(
-          'RALLY',
-          style: TextStyle(
-            fontWeight: FontWeight.w900,
-            fontStyle: FontStyle.italic,
-            fontSize: 30,
-          ),
+        backgroundColor: RallyDesign.bar,
+        foregroundColor: RallyDesign.text,
+        title: const Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Icon(Icons.sports_tennis, color: lime, size: 24),
+            SizedBox(width: 8),
+            Text('RALLY', style: TextStyle(
+              fontWeight: FontWeight.w900, fontStyle: FontStyle.italic, fontSize: 29,
+            )),
+          ],
         ),
         actions: [
           if (widget.guest) const Center(child: Text('게스트')),
@@ -450,7 +450,7 @@ class _RallyScreenState extends State<RallyScreen>
               children: [
                 Material(
                   key: const ValueKey('rally-floating-nav'),
-                  color: forest,
+                  color: RallyDesign.bar,
                   elevation: 12,
                   shadowColor: const Color(0x660d3022),
                   borderRadius: BorderRadius.circular(30),

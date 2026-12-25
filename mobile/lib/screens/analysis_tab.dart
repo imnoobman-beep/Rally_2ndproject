@@ -3,6 +3,8 @@ import '../widgets/guest_history.dart';
 import '../widgets/background_status.dart';
 import 'package:flutter/foundation.dart';
 import 'package:material_ui/material_ui.dart';
+
+import '../design/rally_theme.dart';
 import 'package:image_picker/image_picker.dart';
 
 import '../widgets/analysis_video_player.dart';
@@ -286,7 +288,7 @@ class _AnalysisTabState extends State<AnalysisTab> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Icon(Icons.video_library_outlined, size: 46, color: forest),
+          const RallyArtwork(asset: RallyDesign.analysis, height: 166),
           const SizedBox(height: 12),
           const Text(
             '경기 영상 분석',
@@ -394,7 +396,7 @@ class _AnalysisTabState extends State<AnalysisTab> {
 
           title: Text(
             '분석 기록 삭제',
-            style: TextStyle(color: forest, fontWeight: FontWeight.bold),
+            style: TextStyle(color: RallyDesign.green, fontWeight: FontWeight.bold),
           ),
 
           content: Text(
@@ -473,7 +475,7 @@ class _AnalysisTabState extends State<AnalysisTab> {
 
       child: ExpansionTile(
         // 영상 아이콘
-        leading: Icon(Icons.ondemand_video_rounded, color: forest),
+        leading: Icon(Icons.ondemand_video_rounded, color: RallyDesign.green),
 
         // 영상 제목
         title: Row(
@@ -499,7 +501,7 @@ class _AnalysisTabState extends State<AnalysisTab> {
                 child: Text(
                   'NEW',
                   style: TextStyle(
-                    color: forest,
+                    color: RallyDesign.green,
                     fontSize: 11,
                     fontWeight: FontWeight.w900,
                   ),
@@ -520,13 +522,13 @@ class _AnalysisTabState extends State<AnalysisTab> {
                 Expanded(
                   child: Text(
                     analysis.stage,
-                    style: TextStyle(color: forest, fontSize: 13),
+                    style: TextStyle(color: RallyDesign.green, fontSize: 13),
                   ),
                 ),
 
                 Text(
                   '${analysis.progress}%',
-                  style: TextStyle(color: forest, fontWeight: FontWeight.bold),
+                  style: TextStyle(color: RallyDesign.green, fontWeight: FontWeight.bold),
                 ),
               ],
             ),
@@ -540,7 +542,7 @@ class _AnalysisTabState extends State<AnalysisTab> {
               child: LinearProgressIndicator(
                 value: analysis.progress / 100,
                 minHeight: 7,
-                backgroundColor: Colors.black12,
+                backgroundColor: RallyDesign.stroke,
                 color: analysis.status == 'FAILED' ? Colors.red : lime,
               ),
             ),
@@ -659,7 +661,7 @@ class _AnalysisTabState extends State<AnalysisTab> {
           style: TextStyle(
             fontSize: 20,
             fontWeight: FontWeight.bold,
-            color: forest,
+            color: RallyDesign.green,
           ),
         ),
 
@@ -673,7 +675,7 @@ class _AnalysisTabState extends State<AnalysisTab> {
         else if (isLoading)
           Padding(
             padding: const EdgeInsets.all(32),
-            child: Center(child: CircularProgressIndicator(color: forest)),
+            child: Center(child: CircularProgressIndicator(color: RallyDesign.green)),
           )
         // 분석 목록 조회 실패
         else if (hasLoadError)

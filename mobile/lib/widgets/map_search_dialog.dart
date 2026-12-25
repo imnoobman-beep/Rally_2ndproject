@@ -1,4 +1,6 @@
 import 'package:material_ui/material_ui.dart';
+
+import '../design/rally_theme.dart';
 import 'package:flutter_map/flutter_map.dart';
 import 'package:geolocator/geolocator.dart';
 import 'package:latlong2/latlong.dart';
@@ -302,7 +304,7 @@ class _MapSearchDialogState extends State<MapSearchDialog> {
                   const SizedBox(width: 8),
                   Text(
                     '검색 결과 ${_results.length}곳',
-                    style: const TextStyle(fontSize: 12, color: Colors.black54),
+                    style: const TextStyle(fontSize: 12, color: RallyDesign.muted),
                   ),
                 ],
               ),

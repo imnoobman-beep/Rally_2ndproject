@@ -1,6 +1,8 @@
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../design/rally_theme.dart';
+
 import '../services/match_api.dart';
 import '../services/rally_calendar.dart';
 
@@ -146,7 +148,7 @@ class _MatchDetailSheetState extends State<MatchDetailSheet> {
           ),
         ),
         Expanded(
-          child: Text(value, style: const TextStyle(color: Colors.black87)),
+          child: Text(value, style: const TextStyle(color: RallyDesign.text)),
         ),
       ],
     );
@@ -212,7 +214,7 @@ class _MatchDetailSheetState extends State<MatchDetailSheet> {
               Text(
                 (widget.match['title'] ?? '').toString(),
                 style: Theme.of(context).textTheme.headlineSmall
-                    ?.copyWith(color: forest, fontWeight: FontWeight.w800),
+                    ?.copyWith(color: RallyDesign.green, fontWeight: FontWeight.w800),
               ),
               const SizedBox(height: 14),
               Card(
@@ -256,8 +258,8 @@ class _MatchDetailSheetState extends State<MatchDetailSheet> {
                       const SizedBox(height: 12),
                       OutlinedButton.icon(
                         style: OutlinedButton.styleFrom(
-                          foregroundColor: forest,
-                          backgroundColor: Colors.white,
+                          foregroundColor: RallyDesign.text,
+                          backgroundColor: RallyDesign.raised,
                           side: BorderSide(
                             color: forest.withValues(alpha: 0.3),
                           ),
@@ -292,7 +294,7 @@ class _MatchDetailSheetState extends State<MatchDetailSheet> {
                           style: TextStyle(
                             fontSize: 16,
                             fontWeight: FontWeight.w700,
-                            color: forest,
+                            color: RallyDesign.green,
                           ),
                         ),
                         Container(
@@ -309,7 +311,7 @@ class _MatchDetailSheetState extends State<MatchDetailSheet> {
                             style: TextStyle(
                               fontSize: 20,
                               fontWeight: FontWeight.w900,
-                              color: forest,
+                              color: RallyDesign.green,
                             ),
                           ),
                         ),
@@ -318,7 +320,7 @@ class _MatchDetailSheetState extends State<MatchDetailSheet> {
                           style: TextStyle(
                             fontSize: 16,
                             fontWeight: FontWeight.w700,
-                            color: forest,
+                            color: RallyDesign.green,
                           ),
                         ),
                       ],
@@ -347,7 +349,7 @@ class _MatchDetailSheetState extends State<MatchDetailSheet> {
               ] else ...[
                 Text(
                   '경기 결과(스코어) 기록하기',
-                  style: TextStyle(fontWeight: FontWeight.w800, color: forest),
+                  style: TextStyle(fontWeight: FontWeight.w800, color: RallyDesign.green),
                 ),
                 const SizedBox(height: 8),
                 Row(
@@ -359,7 +361,7 @@ class _MatchDetailSheetState extends State<MatchDetailSheet> {
                         decoration: const InputDecoration(
                           labelText: '내 점수',
                           filled: true,
-                          fillColor: Colors.white,
+                          fillColor: RallyDesign.surface,
                           border: OutlineInputBorder(),
                         ),
                       ),
@@ -371,7 +373,7 @@ class _MatchDetailSheetState extends State<MatchDetailSheet> {
                         style: TextStyle(
                           fontSize: 20,
                           fontWeight: FontWeight.w800,
-                          color: forest,
+                          color: RallyDesign.green,
                         ),
                       ),
                     ),
@@ -382,7 +384,7 @@ class _MatchDetailSheetState extends State<MatchDetailSheet> {
                         decoration: const InputDecoration(
                           labelText: '상대 점수',
                           filled: true,
-                          fillColor: Colors.white,
+                          fillColor: RallyDesign.surface,
                           border: OutlineInputBorder(),
                         ),
                       ),

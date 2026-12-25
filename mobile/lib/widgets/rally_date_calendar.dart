@@ -2,6 +2,8 @@ import 'dart:math' as math;
 
 import 'package:material_ui/material_ui.dart';
 
+import '../design/rally_theme.dart';
+
 import '../services/rally_calendar.dart' show calendarDayKey;
 
 const _forest = Color(0xff123e2c);
@@ -106,12 +108,12 @@ class RallyDateCalendar extends StatelessWidget {
       margin: EdgeInsets.zero,
       elevation: 5,
       shadowColor: const Color(0x55304f3c),
-      color: const Color(0xfffffcf4),
+      color: RallyDesign.surface,
       surfaceTintColor: Colors.transparent,
       clipBehavior: Clip.antiAlias,
       shape: RoundedRectangleBorder(
         borderRadius: BorderRadius.circular(22),
-        side: const BorderSide(color: Color(0xffe5dfce)),
+        side: const BorderSide(color: RallyDesign.stroke),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -138,8 +140,12 @@ class RallyDateCalendar extends StatelessWidget {
                             label: Text(option.label),
                             selected: option == view,
                             selectedColor: const Color(0xffd5f347),
-                            backgroundColor: const Color(0xfffffcf4),
-                            labelStyle: const TextStyle(color: _forest),
+                            backgroundColor: RallyDesign.surface,
+                            labelStyle: TextStyle(
+                              color: option == view
+                                  ? RallyDesign.ink
+                                  : RallyDesign.text,
+                            ),
                             onSelected: (selected) {
                               if (selected) onViewSelected?.call(option);
                             },
@@ -258,9 +264,9 @@ class RallyDateCalendar extends StatelessWidget {
   }
 
   Color _weekdayColor(int weekday) => switch (weekday) {
-    0 => const Color(0xffa13a2c),
-    6 => const Color(0xff236987),
-    _ => _forest,
+    0 => const Color(0xfff3a298),
+    6 => const Color(0xff99d1ed),
+    _ => RallyDesign.text,
   };
 
   Widget _tile(DateTime date, DateTime today, {bool daily = false}) {
@@ -269,11 +275,12 @@ class RallyDateCalendar extends StatelessWidget {
     final isToday = DateUtils.isSameDay(date, today);
     final attended = attendance.contains(key);
     final count = counts[key] ?? 0;
-    final colors = markers[key] ?? (count == 0 ? const <Color>{} : {_forest});
+    final colors =
+        markers[key] ?? (count == 0 ? const <Color>{} : {RallyDesign.green});
     final inRange = date.year >= 1900 && date.year <= 2200;
     final border = RoundedRectangleBorder(
       borderRadius: BorderRadius.circular(9),
-      side: BorderSide(color: isToday ? _forest : const Color(0xffece7d9)),
+      side: BorderSide(color: isToday ? RallyDesign.lime : RallyDesign.stroke),
     );
     void select() => onDaySelected(date);
     return Semantics(
@@ -285,7 +292,7 @@ class RallyDateCalendar extends StatelessWidget {
       onTap: inRange ? select : null,
       excludeSemantics: true,
       child: Material(
-        color: selected ? const Color(0xffd5f347) : Colors.white,
+        color: selected ? RallyDesign.lime : RallyDesign.raised,
         elevation: selected ? 3 : 1,
         shadowColor: const Color(0x55304f3c),
         shape: border,
@@ -323,11 +330,18 @@ class RallyDateCalendar extends StatelessWidget {
                     mainAxisSize: MainAxisSize.min,
                     children: [
                       if (attended)
-                        const Icon(Icons.check, size: 10, color: _forest),
+                        Icon(
+                          Icons.check,
+                          size: 10,
+                          color: selected ? _forest : RallyDesign.green,
+                        ),
                       if (!daily && showCountsOnGrid && count > 0)
                         Text(
                           '$count건',
-                          style: const TextStyle(fontSize: 9, color: _forest),
+                          style: TextStyle(
+                            fontSize: 9,
+                            color: selected ? _forest : RallyDesign.text,
+                          ),
                         ),
                       for (final color in colors)
                         Padding(

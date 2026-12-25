@@ -6,6 +6,8 @@ import 'shuttle_icon.dart';
 import 'package:http/http.dart' as http;
 import 'package:material_ui/material_ui.dart';
 
+import '../design/rally_theme.dart';
+
 import '../services/home_platform.dart'
     if (dart.library.js_interop) '../services/home_platform_web.dart'
     as platform;
@@ -18,7 +20,7 @@ class HomeNews extends StatefulWidget {
 }
 
 class _HomeNewsState extends State<HomeNews> {
-  static const forest = Color(0xff123e2c);
+  static const forest = RallyDesign.green;
   static const viewsKey = 'rally.news.views.v1';
   static const guides = <Map<String, String>>[
     {
@@ -168,7 +170,7 @@ class _HomeNewsState extends State<HomeNews> {
                       const SizedBox(height: 10),
                       Text(
                         author,
-                        style: const TextStyle(color: Colors.black54),
+                        style: const TextStyle(color: RallyDesign.muted),
                       ),
                     ],
                     const SizedBox(height: 20),
@@ -178,7 +180,7 @@ class _HomeNewsState extends State<HomeNews> {
                         vertical: 22,
                       ),
                       decoration: BoxDecoration(
-                        color: Colors.white,
+                        color: RallyDesign.surface,
                         borderRadius: BorderRadius.circular(18),
                       ),
                       child: Column(
@@ -276,7 +278,7 @@ class _HomeNewsState extends State<HomeNews> {
                   padding: const EdgeInsets.symmetric(horizontal: 6),
                   foregroundColor: popular == sortByViews
                       ? forest
-                      : Colors.black54,
+                      : RallyDesign.muted,
                 ),
                 child: Semantics(
                   selected: popular == sortByViews,
@@ -354,7 +356,7 @@ class _HomeNewsState extends State<HomeNews> {
                     date.length >= 16
                         ? date.substring(5, 16).replaceFirst('-', '.')
                         : date,
-                    style: const TextStyle(color: Colors.black54, fontSize: 12),
+                    style: const TextStyle(color: RallyDesign.muted, fontSize: 12),
                   ),
                 ],
               ),

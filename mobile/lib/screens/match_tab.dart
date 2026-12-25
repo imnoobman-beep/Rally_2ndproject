@@ -3,6 +3,8 @@ import 'dart:async';
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../design/rally_theme.dart';
+
 import '../services/match_api.dart';
 import '../services/rally_calendar.dart';
 import '../widgets/calendar_prompt.dart';
@@ -26,7 +28,7 @@ class MatchTab extends StatefulWidget {
     this.guest = false,
     this.forestColor = const Color(0xff123e2c),
     this.limeColor = const Color(0xffd5f347),
-    this.sandColor = const Color(0xfff1ead7),
+    this.sandColor = RallyDesign.surface,
     this.currentUserId,
     this.calendar,
   });
@@ -144,7 +146,7 @@ class _MatchTabState extends State<MatchTab> {
       isScrollControlled: true,
       enableDrag: false,
       isDismissible: false,
-      backgroundColor: const Color(0xfff7f6f0),
+      backgroundColor: RallyDesign.background,
       builder: (_) => MatchFormSheet(
         calendar: widget.calendar,
         forestColor: widget.forestColor,
@@ -169,7 +171,7 @@ class _MatchTabState extends State<MatchTab> {
       context: context,
       isScrollControlled: true,
       showDragHandle: true,
-      backgroundColor: const Color(0xfff7f6f0),
+      backgroundColor: RallyDesign.background,
       builder: (_) => VenueReviewWriterSheet(
         forestColor: widget.forestColor,
         match: match,
@@ -193,7 +195,7 @@ class _MatchTabState extends State<MatchTab> {
       context: context,
       isScrollControlled: true,
       showDragHandle: true,
-      backgroundColor: const Color(0xfff7f6f0),
+      backgroundColor: RallyDesign.background,
       builder: (_) => MatchDetailSheet(
         forestColor: widget.forestColor,
         limeColor: widget.limeColor,
@@ -302,136 +304,139 @@ class _MatchTabState extends State<MatchTab> {
         ? '${match['title'] ?? ''}  (${match['myScore'] ?? 0} : ${match['opponentScore'] ?? 0})'
         : (match['title'] ?? '').toString();
 
-    return Card(
-      color: widget.sandColor,
-      elevation: 0,
-      margin: const EdgeInsets.only(bottom: 10),
-      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
-      child: Padding(
-        padding: const EdgeInsets.all(12),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            Row(
-              children: [
-                _badge(
-                  isCompleted ? '완료' : (dDay ?? '예정'),
-                  lime: !isCompleted && (dDay == '오늘' || dDay == 'D-1'),
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 10),
+      child: RallyGlass(
+        child: Padding(
+          padding: const EdgeInsets.all(12),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Row(
+                children: [
+                  _badge(
+                    isCompleted ? '완료' : (dDay ?? '예정'),
+                    lime: !isCompleted && (dDay == '오늘' || dDay == 'D-1'),
+                  ),
+                  _badge(venueType),
+                  _badge((match['matchType'] ?? '복식').toString()),
+                  const Spacer(),
+                  Text(
+                    '참여 ${match['participantCount'] ?? 1}명',
+                    style: TextStyle(
+                      fontSize: 12,
+                      fontWeight: FontWeight.w700,
+                      color: RallyDesign.text,
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 8),
+              InkWell(
+                onTap: () => _openMatchDetailSheet(match),
+                child: Row(
+                  children: [
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            titleText,
+                            style: TextStyle(
+                              fontSize: 15.5,
+                              fontWeight: FontWeight.w800,
+                              color: RallyDesign.text,
+                            ),
+                          ),
+                          const SizedBox(height: 4),
+                          Text(
+                            '${match['matchDate'] ?? ''} · ${match['locationName'] ?? ''}',
+                            style: const TextStyle(fontSize: 12.5),
+                          ),
+                        ],
+                      ),
+                    ),
+                    Icon(Icons.chevron_right, color: widget.forestColor),
+                  ],
                 ),
-                _badge(venueType),
-                _badge((match['matchType'] ?? '복식').toString()),
-                const Spacer(),
-                Text(
-                  '참여 ${match['participantCount'] ?? 1}명',
-                  style: TextStyle(
-                    fontSize: 12,
-                    fontWeight: FontWeight.w700,
-                    color: widget.forestColor,
+              ),
+              const SizedBox(height: 6),
+              Align(
+                alignment: Alignment.centerLeft,
+                child: TextButton.icon(
+                  style: TextButton.styleFrom(
+                    padding: const EdgeInsets.symmetric(horizontal: 6),
+                    minimumSize: const Size(0, 32),
+                    tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                  ),
+                  onPressed: () => _copyKakaoMapUrl(match),
+                  icon: const Icon(Icons.map_outlined, size: 15),
+                  label: const Text(
+                    '카카오맵 링크 복사',
+                    style: TextStyle(fontSize: 12.5),
+                  ),
+                ),
+              ),
+              if (!isRegisterTab && isHost)
+                const Text(
+                  '✓ 내가 등록한 경기 · 참가 확정',
+                  style: TextStyle(fontWeight: FontWeight.w700),
+                ),
+              if (!isCompleted && !isRegisterTab && !isHost) ...[
+                const SizedBox(height: 6),
+                FilledButton(
+                  style: FilledButton.styleFrom(
+                    backgroundColor: joined
+                        ? RallyDesign.raised
+                        : widget.limeColor,
+                    foregroundColor: joined
+                        ? RallyDesign.text
+                        : RallyDesign.ink,
+                    side: const BorderSide(color: RallyDesign.stroke),
+                  ),
+                  onPressed:
+                      _changingParticipation.contains(
+                        (match['id'] as num).toInt(),
+                      )
+                      ? null
+                      : () => _changeParticipation(
+                          Map<String, dynamic>.from(match as Map),
+                          joined,
+                        ),
+                  child: Text(
+                    joined ? '✓ 참가확정 (취소하기)' : '참가 신청하기',
+                    style: const TextStyle(fontWeight: FontWeight.w800),
                   ),
                 ),
               ],
-            ),
-            const SizedBox(height: 8),
-            InkWell(
-              onTap: () => _openMatchDetailSheet(match),
-              child: Row(
-                children: [
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                          titleText,
-                          style: TextStyle(
-                            fontSize: 15.5,
-                            fontWeight: FontWeight.w800,
-                            color: widget.forestColor,
-                          ),
-                        ),
-                        const SizedBox(height: 4),
-                        Text(
-                          '${match['matchDate'] ?? ''} · ${match['locationName'] ?? ''}',
-                          style: const TextStyle(fontSize: 12.5),
-                        ),
-                      ],
-                    ),
+              if (isCompleted && canReview) ...[
+                const SizedBox(height: 6),
+                FilledButton.icon(
+                  style: FilledButton.styleFrom(
+                    backgroundColor: widget.limeColor,
+                    foregroundColor: widget.forestColor,
                   ),
-                  Icon(Icons.chevron_right, color: widget.forestColor),
-                ],
-              ),
-            ),
-            const SizedBox(height: 6),
-            Align(
-              alignment: Alignment.centerLeft,
-              child: TextButton.icon(
-                style: TextButton.styleFrom(
-                  padding: const EdgeInsets.symmetric(horizontal: 6),
-                  minimumSize: const Size(0, 32),
-                  tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                  onPressed: () => _openReviewSheet(match),
+                  icon: const Icon(Icons.star_rate_rounded),
+                  label: const Text(
+                    '경기 종료 · 별점·리뷰 작성',
+                    style: TextStyle(fontWeight: FontWeight.w800),
+                  ),
                 ),
-                onPressed: () => _copyKakaoMapUrl(match),
-                icon: const Icon(Icons.map_outlined, size: 15),
-                label: const Text(
-                  '카카오맵 링크 복사',
-                  style: TextStyle(fontSize: 12.5),
+              ],
+              if (isCompleted && reviewed) ...[
+                const SizedBox(height: 6),
+                const Text(
+                  '✓ 배드민턴장 리뷰 작성 완료',
+                  style: TextStyle(
+                    fontSize: 12.5,
+                    fontWeight: FontWeight.w700,
+                    color: RallyDesign.muted,
+                  ),
                 ),
-              ),
-            ),
-            if (!isRegisterTab && isHost)
-              const Text(
-                '✓ 내가 등록한 경기 · 참가 확정',
-                style: TextStyle(fontWeight: FontWeight.w700),
-              ),
-            if (!isCompleted && !isRegisterTab && !isHost) ...[
-              const SizedBox(height: 6),
-              FilledButton(
-                style: FilledButton.styleFrom(
-                  backgroundColor: joined ? Colors.white : widget.forestColor,
-                  foregroundColor: joined ? widget.forestColor : Colors.white,
-                  side: BorderSide(color: widget.forestColor),
-                ),
-                onPressed:
-                    _changingParticipation.contains(
-                      (match['id'] as num).toInt(),
-                    )
-                    ? null
-                    : () => _changeParticipation(
-                        Map<String, dynamic>.from(match as Map),
-                        joined,
-                      ),
-                child: Text(
-                  joined ? '✓ 참가확정 (취소하기)' : '참가 신청하기',
-                  style: const TextStyle(fontWeight: FontWeight.w800),
-                ),
-              ),
+              ],
             ],
-            if (isCompleted && canReview) ...[
-              const SizedBox(height: 6),
-              FilledButton.icon(
-                style: FilledButton.styleFrom(
-                  backgroundColor: widget.limeColor,
-                  foregroundColor: widget.forestColor,
-                ),
-                onPressed: () => _openReviewSheet(match),
-                icon: const Icon(Icons.star_rate_rounded),
-                label: const Text(
-                  '경기 종료 · 별점·리뷰 작성',
-                  style: TextStyle(fontWeight: FontWeight.w800),
-                ),
-              ),
-            ],
-            if (isCompleted && reviewed) ...[
-              const SizedBox(height: 6),
-              const Text(
-                '✓ 배드민턴장 리뷰 작성 완료',
-                style: TextStyle(
-                  fontSize: 12.5,
-                  fontWeight: FontWeight.w700,
-                  color: Colors.black54,
-                ),
-              ),
-            ],
-          ],
+          ),
         ),
       ),
     );
@@ -443,7 +448,7 @@ class _MatchTabState extends State<MatchTab> {
       child: Text(
         text,
         style: TextStyle(
-          color: widget.forestColor,
+          color: RallyDesign.text,
           fontSize: 18,
           fontWeight: FontWeight.w800,
         ),
@@ -461,8 +466,8 @@ class _MatchTabState extends State<MatchTab> {
             padding: EdgeInsets.only(right: i < tabs.length - 1 ? 6 : 0),
             child: FilledButton(
               style: FilledButton.styleFrom(
-                backgroundColor: active ? widget.forestColor : widget.sandColor,
-                foregroundColor: active ? Colors.white : widget.forestColor,
+                backgroundColor: active ? widget.limeColor : widget.sandColor,
+                foregroundColor: active ? RallyDesign.ink : RallyDesign.text,
                 elevation: 0,
                 padding: const EdgeInsets.symmetric(
                   vertical: 11,
@@ -498,30 +503,32 @@ class _MatchTabState extends State<MatchTab> {
     String label,
     ValueChanged<String> change,
   ) {
-    return DropdownButtonFormField<String>(
-      key: ValueKey('$label$value'),
-      initialValue: value,
-      isExpanded: true,
-      decoration: InputDecoration(
-        labelText: label,
-        filled: true,
-        fillColor: Colors.white,
-        contentPadding: const EdgeInsets.symmetric(
-          horizontal: 12,
-          vertical: 12,
-        ),
-        border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
-      ),
-      items: [
-        for (final option in values)
-          DropdownMenuItem(
-            value: option,
-            child: Text(option, style: const TextStyle(fontSize: 14)),
+    return RallyGlass(
+      child: DropdownButtonFormField<String>(
+        key: ValueKey('$label$value'),
+        initialValue: value,
+        isExpanded: true,
+        decoration: InputDecoration(
+          labelText: label,
+          filled: true,
+          fillColor: Colors.transparent,
+          contentPadding: const EdgeInsets.symmetric(
+            horizontal: 12,
+            vertical: 12,
           ),
-      ],
-      onChanged: (next) {
-        if (next != null) change(next);
-      },
+          border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
+        ),
+        items: [
+          for (final option in values)
+            DropdownMenuItem(
+              value: option,
+              child: Text(option, style: const TextStyle(fontSize: 14)),
+            ),
+        ],
+        onChanged: (next) {
+          if (next != null) change(next);
+        },
+      ),
     );
   }
 
@@ -571,7 +578,11 @@ class _MatchTabState extends State<MatchTab> {
             ),
           ),
         _buildCategoryBar(),
-        const SizedBox(height: 16),
+        const SizedBox(height: 14),
+        if (!reviews) ...[
+          const RallyArtwork(asset: RallyDesign.court, height: 188),
+          const SizedBox(height: 14),
+        ],
         if (_categoryTab == 0) ...[
           Row(
             children: [
@@ -580,7 +591,8 @@ class _MatchTabState extends State<MatchTab> {
                   style: FilledButton.styleFrom(
                     minimumSize: const Size(0, 48),
                     padding: const EdgeInsets.symmetric(horizontal: 6),
-                    backgroundColor: widget.forestColor,
+                    backgroundColor: widget.limeColor,
+                    foregroundColor: RallyDesign.ink,
                   ),
                   onPressed: widget.guest ? _loginNotice : _openMatchFormSheet,
                   icon: const Icon(Icons.add, size: 20),
