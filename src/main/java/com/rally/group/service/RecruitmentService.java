@@ -126,6 +126,7 @@ public class RecruitmentService {
                     community.cancelLinkedRequests(id);
                 } else {
                     applications.cancelApplications(id, cancelApproved);
+                    if (cancelApproved && post.eventId != null) clubs.fillFromWaitlist(post.clubId, post.eventId);
                 }
             }
             return requirePost(id);

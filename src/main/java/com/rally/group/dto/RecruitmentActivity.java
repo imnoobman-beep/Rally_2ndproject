@@ -36,6 +36,7 @@ public final class RecruitmentActivity {
         public final String name;
         public final Status status;
         public final String message;
+        public String level;
 
         public Applicant(long id, String name, Status status, String message) {
             this.message = message;

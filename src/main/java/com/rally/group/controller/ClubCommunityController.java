@@ -149,6 +149,28 @@ public class ClubCommunityController {
         return service.attend(id, eventId, actors.require(request), body.attending);
     }
 
+    @PutMapping("/{id}/events/{eventId}/waitlist")
+    public ClubCommunity waitFor(@PathVariable("id") long id, @PathVariable("eventId") long eventId,
+            @RequestBody Waiting body, HttpServletRequest request) {
+        if (body.waiting == null) throw new GroupActionException(HttpStatus.BAD_REQUEST, "대기 여부를 입력해 주세요.");
+        return service.waitFor(id, eventId, actors.require(request), body.waiting);
+    }
+
+    @PutMapping("/{id}/memberships/{memberId}/staff")
+    public ClubCommunity appoint(@PathVariable("id") long id, @PathVariable("memberId") long memberId,
+            @RequestBody Appointment body, HttpServletRequest request) {
+        if (body.staff == null) throw new GroupActionException(HttpStatus.BAD_REQUEST, "운영진 지정 여부를 입력해 주세요.");
+        return service.appoint(id, memberId, actors.require(request), body.staff);
+    }
+
+    public static class Waiting {
+        public Boolean waiting;
+    }
+
+    public static class Appointment {
+        public Boolean staff;
+    }
+
     public static class Decision {
         public Boolean approved;
     }

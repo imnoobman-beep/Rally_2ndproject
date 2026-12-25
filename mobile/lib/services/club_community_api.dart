@@ -52,18 +52,29 @@ class ClubCheckIn {
 }
 
 class ClubMemberProfile {
-  const ClubMemberProfile(this.name, {this.owner = false, this.id});
+  const ClubMemberProfile(
+    this.name, {
+    this.owner = false,
+    this.staff = false,
+    this.id,
+    this.level,
+  });
   factory ClubMemberProfile.fromJson(Object? value) {
     final data = GroupClient.object(value);
     return ClubMemberProfile(
       data['name'] as String,
       owner: data['owner'] == true,
+      staff: data['staff'] == true,
       id: data['id'] as int?,
+      level: data['level'] as String?,
     );
   }
   final String name;
-  final bool owner;
+  final bool owner, staff;
   final int? id;
+
+  /// 급수와 구력을 묶은 문구입니다. 입력하지 않은 회원은 null입니다.
+  final String? level;
 }
 
 class ClubCommunity {
@@ -76,6 +87,7 @@ class ClubCommunity {
     this.members, {
     this.memberProfiles = const [],
     this.closed = false,
+    this.staff = false,
   });
 
   factory ClubCommunity.fromJson(Object? data) {
@@ -94,6 +106,7 @@ class ClubCommunity {
         GroupClient.listOf(events, ClubEvent.fromJson),
         List<String>.from((data as Map)['members'] as List? ?? const []),
         closed: data['closed'] == true,
+        staff: data['staff'] == true,
         memberProfiles: GroupClient.listOf(
           data['memberProfiles'] ?? const [],
           ClubMemberProfile.fromJson,
@@ -109,7 +122,13 @@ class ClubCommunity {
   /// 운영이 종료되면 기록 조회와 정산만 가능합니다.
   final bool closed;
   bool get isOwner => signedIn && membership == ClubMembership.owner;
-  bool get canManage => isOwner && !closed;
+
+  /// 운영자를 도와 공지·일정·출석·가입 신청을 처리하는 회원입니다.
+  final bool staff;
+  bool get canManage => (isOwner || staff) && !closed;
+
+  /// 회비, 모집, 회원 자격, 동호회 정보는 운영자만 다룹니다.
+  bool get canOwn => isOwner && !closed;
   bool get canEnter =>
       isOwner || (signedIn && membership == ClubMembership.member);
   final List<MemberRequest> requests;
@@ -123,20 +142,21 @@ class ClubCommunity {
 }
 
 class MemberRequest {
-  const MemberRequest(this.id, this.name, {this.message});
+  const MemberRequest(this.id, this.name, {this.message, this.level});
   factory MemberRequest.fromJson(Object? data) {
     if (data case {'id': final int id, 'name': final String name}) {
       return MemberRequest(
         id,
         name,
         message: (data as Map)['message'] as String?,
+        level: data['level'] as String?,
       );
     }
     throw const FormatException('Invalid member request');
   }
   final int id;
   final String name;
-  final String? message;
+  final String? message, level;
 }
 
 class ClubNotice {
@@ -198,6 +218,8 @@ class ClubEvent {
     this.guestRecruitmentId,
     this.participants = const [],
     this.venueInfo,
+    this.waitlist = 0,
+    this.waitingPosition = 0,
   });
 
   factory ClubEvent.fromJson(Object? data) {
@@ -232,6 +254,8 @@ class ClubEvent {
         guest: fields['guest'] == true,
         guestRecruitmentId: fields['guestRecruitmentId'] as int?,
         venueInfo: GroupVenue.parse(fields['venueInfo']),
+        waitlist: fields['waitlist'] as int? ?? 0,
+        waitingPosition: fields['waitingPosition'] as int? ?? 0,
         participants: List<String>.from(
           fields['participants'] as List? ?? const [],
         ),
@@ -264,6 +288,19 @@ class ClubEvent {
       (attending ||
           (deadline.isAfter(now) &&
               (capacity == null || attendees < capacity!)));
+
+  /// 전체 대기 인원과 내 순서입니다. 대기하지 않으면 순서는 0입니다.
+  final int waitlist, waitingPosition;
+  bool get waiting => waitingPosition > 0;
+  bool canChangeWaiting(DateTime now) =>
+      !cancelled &&
+      !guest &&
+      !attending &&
+      startsAt.isAfter(now) &&
+      (waiting ||
+          (deadline.isAfter(now) &&
+              capacity != null &&
+              attendees >= capacity!));
   bool get hasGuestRecruitment => guestRecruitmentId != null;
   final ClubEventType type;
   final bool attending, guest, cancelled;
@@ -340,6 +377,11 @@ class ClubCommunityApi {
     ['events', '$eventId', 'attendance'],
     {'attending': attending},
   );
+
+  Future<ClubCommunity> waitFor(int eventId, bool waiting) =>
+      _request('PUT', ['events', '$eventId', 'waitlist'], {'waiting': waiting});
+  Future<ClubCommunity> appoint(int memberId, bool staff) =>
+      _request('PUT', ['memberships', '$memberId', 'staff'], {'staff': staff});
 
   Future<ClubCommunity> _request(
     String method,

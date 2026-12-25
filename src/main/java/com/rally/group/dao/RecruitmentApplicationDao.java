@@ -46,14 +46,18 @@ public class RecruitmentApplicationDao {
     }
 
     public List<Applicant> applicants(long postId) {
-        return jdbc.query("SELECT a.id, a.status, COALESCE(p.message, cm.message) AS message, " + MemberNames.name("m") + " AS member_name FROM group_post_applicant a "
+        return jdbc.query("SELECT a.id, a.status, COALESCE(p.message, cm.message) AS message, " + MemberNames.levelColumns("m") + ", " + MemberNames.name("m") + " AS member_name FROM group_post_applicant a "
                         + "LEFT JOIN group_application p ON p.id = a.id AND p.recruitment_id = a.recruitment_id AND p.actor = a.actor "
                         // A join message belongs to the member's current application only, not to earlier ones.
                         + "LEFT JOIN group_membership_source s ON s.member_id = a.id AND s.recruitment_id = a.recruitment_id "
                         + "LEFT JOIN group_club_member cm ON cm.id = s.member_id AND cm.actor = a.actor"
                         + MemberNames.join("m", "a.actor") + "WHERE a.recruitment_id = ? ORDER BY a.id",
-                (row, index) -> new Applicant(row.getLong("id"), row.getString("member_name"),
-                        Status.valueOf(row.getString("status")), row.getString("message")), postId);
+                (row, index) -> {
+                    Applicant applicant = new Applicant(row.getLong("id"), row.getString("member_name"),
+                            Status.valueOf(row.getString("status")), row.getString("message"));
+                    applicant.level = MemberNames.level(row);
+                    return applicant;
+                }, postId);
     }
 
     public List<Long> activityIds(String actor) {

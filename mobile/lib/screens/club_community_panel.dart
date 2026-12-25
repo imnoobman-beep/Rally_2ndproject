@@ -238,6 +238,23 @@ class _ClubCommunityPanelState extends State<ClubCommunityPanel> {
     if (mounted && confirmed) await _update(() => widget.api.removeMember(id));
   }
 
+  Future<void> _appoint(ClubMemberProfile member) async {
+    final id = member.id;
+    if (id == null || member.owner || _busy) return;
+    final label = member.staff ? '운영진 해제' : '운영진 지정';
+    final confirmed = await confirmGroupAction(
+      context,
+      member.staff
+          ? '${member.name}님을 운영진에서 해제할까요?'
+          : '${member.name}님을 운영진으로 지정할까요?',
+      label,
+      detail: member.staff ? '일반 회원으로 돌아갑니다.' : '공지, 일정, 출석, 가입 신청, 게시글 정리를 함께 할 수 있습니다. 회비와 모집, 회원 자격 종료는 운영자만 합니다.',
+    );
+    if (mounted && confirmed) {
+      await _update(() => widget.api.appoint(id, !member.staff));
+    }
+  }
+
   Future<void> _deleteNotice(ClubNotice notice) async {
     final id = notice.id;
     if (id == null || _busy) return;
@@ -337,7 +354,10 @@ class _ClubCommunityPanelState extends State<ClubCommunityPanel> {
       final public = !member || _publicProfile;
       final memberAction = _membershipAction(data);
       final sections = _ClubSection.values.where(
-        (section) => data.isOwner || section != _ClubSection.operations,
+        (section) =>
+            data.isOwner ||
+            data.canManage ||
+            section != _ClubSection.operations,
       );
       final activeSection = sections.contains(_section)
           ? _section
@@ -355,7 +375,7 @@ class _ClubCommunityPanelState extends State<ClubCommunityPanel> {
             children: [
               Expanded(
                 child: Text(
-                  '${data.signedIn ? data.membership.label : '미로그인'}${data.closed ? ' · 운영 종료' : ''}',
+                  '${data.signedIn ? data.membership.label : '미로그인'}${data.staff ? ' · 운영진' : ''}${data.closed ? ' · 운영 종료' : ''}',
                   style: Theme.of(context).textTheme.titleMedium,
                 ),
               ),
@@ -380,7 +400,7 @@ class _ClubCommunityPanelState extends State<ClubCommunityPanel> {
                 icon: const Icon(Icons.groups_outlined),
                 label: const Text('동호회 공간 입장'),
               ),
-            if (member && !owner)
+            if (member && !data.isOwner)
               Align(
                 alignment: Alignment.centerLeft,
                 child: TextButton(
@@ -454,7 +474,7 @@ class _ClubCommunityPanelState extends State<ClubCommunityPanel> {
                 readOnly: data.closed,
               ),
             if (activeSection == _ClubSection.members) ..._members(data),
-            if (activeSection == _ClubSection.operations && data.isOwner)
+            if (activeSection == _ClubSection.operations)
               if (data.closed) ...[
                 const Text('운영이 종료되어 납부 확인과 장부 정리만 할 수 있습니다.'),
                 _financeTile(),
@@ -565,14 +585,32 @@ class _ClubCommunityPanelState extends State<ClubCommunityPanel> {
           contentPadding: EdgeInsets.zero,
           leading: const CircleAvatar(child: Icon(Icons.person_outline)),
           title: Text(member.name),
+          subtitle: member.level == null ? null : Text(member.level!),
           trailing: member.owner
               ? const Text('운영자')
-              : data.canManage && member.id != null
-              ? IconButton(
-                  tooltip: '회원 자격 종료',
-                  onPressed: _busy ? null : () => _removeMember(member),
-                  icon: const Icon(Icons.person_remove_outlined),
+              : data.canOwn && member.id != null
+              ? Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    if (member.staff) const Text('운영진'),
+                    IconButton(
+                      tooltip: member.staff ? '운영진 해제' : '운영진 지정',
+                      onPressed: _busy ? null : () => _appoint(member),
+                      icon: Icon(
+                        member.staff
+                            ? Icons.remove_moderator_outlined
+                            : Icons.add_moderator_outlined,
+                      ),
+                    ),
+                    IconButton(
+                      tooltip: '회원 자격 종료',
+                      onPressed: _busy ? null : () => _removeMember(member),
+                      icon: const Icon(Icons.person_remove_outlined),
+                    ),
+                  ],
                 )
+              : member.staff
+              ? const Text('운영진')
               : null,
         ),
     ];
@@ -601,7 +639,7 @@ class _ClubCommunityPanelState extends State<ClubCommunityPanel> {
                   ),
                   onPressed: () => _select(_ClubSection.schedule),
                 ),
-                if (detail != null)
+                if (detail != null && data.isOwner)
                   Chip(
                     label: Text(
                       '진행 모집 ${detail.recruitments.where((post) => post.state == RecruitmentState.open).length}건',
@@ -613,7 +651,7 @@ class _ClubCommunityPanelState extends State<ClubCommunityPanel> {
         ),
       ),
     ),
-    if (detail != null)
+    if (detail != null && data.isOwner)
       ListTile(
         contentPadding: EdgeInsets.zero,
         leading: const Icon(Icons.settings_outlined),
@@ -625,11 +663,13 @@ class _ClubCommunityPanelState extends State<ClubCommunityPanel> {
       contentPadding: EdgeInsets.zero,
       leading: const Icon(Icons.calendar_today_outlined),
       title: const Text('일정 관리'),
-      subtitle: const Text('일정 등록 · 참가자 · 출석 · 비용 분담'),
+      subtitle: Text(
+        data.isOwner ? '일정 등록 · 참가자 · 출석 · 비용 분담' : '일정 등록 · 참가자 · 출석',
+      ),
       trailing: const Icon(Icons.chevron_right),
       onTap: () => _select(_ClubSection.schedule),
     ),
-    _financeTile(),
+    if (data.isOwner) _financeTile(),
     const Divider(),
     _heading('가입 신청 (${data.requests.length})'),
     if (data.requests.isEmpty) const Text('대기 중인 신청이 없습니다.'),
@@ -637,7 +677,9 @@ class _ClubCommunityPanelState extends State<ClubCommunityPanel> {
       ListTile(
         contentPadding: EdgeInsets.zero,
         title: Text(request.name),
-        subtitle: request.message == null ? null : Text(request.message!),
+        subtitle: request.level == null && request.message == null
+            ? null
+            : Text([?request.level, ?request.message].join('\n')),
         trailing: Wrap(
           children: [
             TextButton(
@@ -655,7 +697,7 @@ class _ClubCommunityPanelState extends State<ClubCommunityPanel> {
           ],
         ),
       ),
-    if (detail != null) ...[
+    if (detail != null && data.isOwner) ...[
       const Divider(),
       _heading('모집 관리'),
       ClubRecruitmentList(
@@ -664,23 +706,25 @@ class _ClubCommunityPanelState extends State<ClubCommunityPanel> {
         onCreate: _busy ? null : () => _createRecruitment(detail.club),
       ),
     ],
-    const Divider(),
-    ListTile(
-      contentPadding: EdgeInsets.zero,
-      leading: const Icon(Icons.manage_accounts_outlined),
-      title: const Text('운영자 위임'),
-      subtitle: const Text('다른 회원에게 운영 권한 넘기기'),
-      trailing: const Icon(Icons.chevron_right),
-      onTap: _busy ? null : () => _handOver(data),
-    ),
-    ListTile(
-      contentPadding: EdgeInsets.zero,
-      leading: const Icon(Icons.block_outlined),
-      title: const Text('동호회 운영 종료'),
-      subtitle: const Text('기록은 남기고 일정·모집 취소'),
-      trailing: const Icon(Icons.chevron_right),
-      onTap: _busy ? null : _close,
-    ),
+    if (data.isOwner) ...[
+      const Divider(),
+      ListTile(
+        contentPadding: EdgeInsets.zero,
+        leading: const Icon(Icons.manage_accounts_outlined),
+        title: const Text('운영자 위임'),
+        subtitle: const Text('다른 회원에게 운영 권한 넘기기'),
+        trailing: const Icon(Icons.chevron_right),
+        onTap: _busy ? null : () => _handOver(data),
+      ),
+      ListTile(
+        contentPadding: EdgeInsets.zero,
+        leading: const Icon(Icons.block_outlined),
+        title: const Text('동호회 운영 종료'),
+        subtitle: const Text('기록은 남기고 일정·모집 취소'),
+        trailing: const Icon(Icons.chevron_right),
+        onTap: _busy ? null : _close,
+      ),
+    ],
   ];
 
   Widget _financeTile() => ListTile(
@@ -830,6 +874,18 @@ class _ClubCommunityPanelState extends State<ClubCommunityPanel> {
                           () => widget.api.attend(event.id, !event.attending),
                         ),
                   child: Text(event.attending ? '참석 취소' : '참석'),
+                ),
+              ),
+            if (event.canChangeWaiting(now))
+              Align(
+                alignment: Alignment.centerRight,
+                child: TextButton(
+                  onPressed: _busy
+                      ? null
+                      : () => _update(
+                          () => widget.api.waitFor(event.id, !event.waiting),
+                        ),
+                  child: Text(event.waiting ? '대기 취소' : '대기 신청'),
                 ),
               ),
           ],

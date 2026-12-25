@@ -198,7 +198,13 @@ class RecruitmentActivity {
 }
 
 class RecruitmentApplicant {
-  const RecruitmentApplicant(this.id, this.name, this.status, {this.message});
+  const RecruitmentApplicant(
+    this.id,
+    this.name,
+    this.status, {
+    this.message,
+    this.level,
+  });
 
   factory RecruitmentApplicant.fromJson(Object? value) {
     if (value case {
@@ -211,6 +217,7 @@ class RecruitmentApplicant {
         name,
         ApplicationStatus.parse(status),
         message: (value as Map)['message'] as String?,
+        level: value['level'] as String?,
       );
     }
     throw const FormatException('Invalid recruitment applicant');
@@ -218,7 +225,7 @@ class RecruitmentApplicant {
 
   final int id;
   final String name;
-  final String? message;
+  final String? message, level;
   final ApplicationStatus status;
 }
 

@@ -56,7 +56,7 @@ public class RecruitmentApplicationService {
             } else {
                 applications.apply(id, actor, applicationMessage(message));
                 applications.owner(id).ifPresent(owner -> alerts.send(owner, "RECRUITMENT",
-                        "새 참가 신청 · " + post.title, post.clubId, id));
+                        (post.state == State.FULL ? "새 대기 신청 · " : "새 참가 신청 · ") + post.title, post.clubId, id));
             }
             return view(posts.requirePost(id), actor, false);
         });
@@ -67,6 +67,13 @@ public class RecruitmentApplicationService {
             if (!view(post, actor, false).canCancel) throw conflict("취소할 수 있는 신청이 없습니다.");
             if (post.type == Type.MEMBER) community.leave(post.clubId, actor);
             else applications.changeOwn(id, actor, Status.CANCELLED);
+            // Club members waiting for the linked event come first; the author then picks from the waiting applicants.
+            if (post.eventId != null) clubs.fillFromWaitlist(post.clubId, post.eventId);
+            if (post.remaining == 0 && posts.requirePost(id).canApprove()) {
+                int waiting = applications.unresolvedActors(id, false).size();
+                if (waiting > 0) applications.owner(id).ifPresent(owner -> alerts.send(owner, "RECRUITMENT",
+                        "빈자리 발생 · 대기 " + waiting + "명 · " + post.title, post.clubId, id));
+            }
             return view(posts.requirePost(id), actor, false);
         });
     }
@@ -112,7 +119,9 @@ public class RecruitmentApplicationService {
         boolean owner = posts.owns(post, actor);
         Status status = actor == null ? null : applications.status(post.id, actor).orElse(null);
         boolean open = post.state == State.OPEN;
-        boolean canApply = actor != null && !owner && open
+        // A full post still takes applications, which wait until the author can approve them.
+        boolean waitable = post.state == State.FULL && post.lifecycle == Lifecycle.ACTIVE && post.type != Type.MEMBER;
+        boolean canApply = actor != null && !owner && (open || waitable)
                 && (status == null || status == Status.CANCELLED || status == Status.REJECTED) && eligible(post, actor);
         boolean canCancel = !post.isCancelled() && (status == Status.PENDING || (status == Status.APPROVED
                 && post.type != Type.MEMBER && Instant.parse(post.startsAt).isAfter(Instant.now())));

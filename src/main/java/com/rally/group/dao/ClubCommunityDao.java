@@ -26,7 +26,10 @@ public class ClubCommunityDao {
             + "COALESCE(r.cancelled, FALSE) AS cancelled, g.recruitment_id AS guest_post, "
             + "(SELECT COUNT(*) FROM group_event_participant p WHERE p.event_id = e.id) AS attendees, "
             + "EXISTS (SELECT 1 FROM group_event_participant p WHERE p.event_id = e.id AND p.actor = ?) AS attending, "
-            + "EXISTS (SELECT 1 FROM group_event_participant p WHERE p.event_id = e.id AND p.actor = ? AND p.guest) AS guest "
+            + "EXISTS (SELECT 1 FROM group_event_participant p WHERE p.event_id = e.id AND p.actor = ? AND p.guest) AS guest, "
+            + "(SELECT COUNT(*) FROM group_event_waitlist w WHERE w.event_id = e.id) AS waitlist, "
+            + "(SELECT COUNT(*) FROM group_event_waitlist w JOIN group_event_waitlist mine ON mine.event_id = w.event_id "
+            + "AND mine.actor = ? WHERE w.event_id = e.id AND w.id <= mine.id) AS waiting_position "
             + "FROM group_club_event e JOIN group_club c ON c.id = e.club_id "
             + "LEFT JOIN group_club_event_rules r ON r.event_id = e.id "
             + "LEFT JOIN group_recruitment_rules g ON g.event_id = e.id AND g.lifecycle NOT IN ('CANCELLED', 'DELETED')";
@@ -62,9 +65,13 @@ public class ClubCommunityDao {
     }
 
     public List<MemberRequest> pending(long clubId) {
-        return jdbc.query("SELECT a.id, a.message, " + MemberNames.name("m") + " AS member_name FROM group_club_member a"
+        return jdbc.query("SELECT a.id, a.message, " + MemberNames.levelColumns("m") + ", " + MemberNames.name("m") + " AS member_name FROM group_club_member a"
                         + MemberNames.join("m", "a.actor") + "WHERE a.club_id = ? AND a.status = 'PENDING' ORDER BY a.id",
-                (row, index) -> new MemberRequest(row.getLong("id"), row.getString("member_name"), row.getString("message")), clubId);
+                (row, index) -> {
+                    MemberRequest request = new MemberRequest(row.getLong("id"), row.getString("member_name"), row.getString("message"));
+                    request.level = MemberNames.level(row);
+                    return request;
+                }, clubId);
     }
 
     public List<String> members(long clubId) {
@@ -73,15 +80,18 @@ public class ClubCommunityDao {
 
     public List<MemberProfile> memberProfiles(long clubId, boolean manager) {
         List<String> actors = new ArrayList<>();
-        List<MemberProfile> profiles = jdbc.query("SELECT r.actor, r.manager, r.membership_id, " + MemberNames.name("m") + " AS member_name FROM ("
-                        + "SELECT owner AS actor, TRUE AS manager, NULL AS membership_id FROM group_club WHERE id = ? "
-                        + "UNION ALL SELECT actor, FALSE AS manager, id FROM group_club_member "
+        List<MemberProfile> profiles = jdbc.query("SELECT r.actor, r.manager, r.membership_id, r.staff, " + MemberNames.levelColumns("m") + ", " + MemberNames.name("m") + " AS member_name FROM ("
+                        + "SELECT owner AS actor, TRUE AS manager, NULL AS membership_id, FALSE AS staff FROM group_club WHERE id = ? "
+                        + "UNION ALL SELECT actor, FALSE AS manager, id, staff FROM group_club_member "
                         + "WHERE club_id = ? AND status = 'MEMBER') r" + MemberNames.join("m", "r.actor")
-                        + "ORDER BY r.manager DESC, member_name, r.actor",
+                        + "ORDER BY r.manager DESC, r.staff DESC, member_name, r.actor",
                 (row, index) -> {
                     actors.add(row.getString("actor"));
-                    return new MemberProfile(row.getString("member_name"), row.getBoolean("manager"),
+                    MemberProfile profile = new MemberProfile(row.getString("member_name"), row.getBoolean("manager"),
                             manager ? row.getObject("membership_id", Long.class) : null);
+                    profile.staff = row.getBoolean("staff");
+                    profile.level = MemberNames.level(row);
+                    return profile;
                 }, clubId, clubId);
         if (!manager) return profiles;
         // Removing a member or handing over the club must not hit someone with the same nickname.
@@ -90,8 +100,11 @@ public class ClubCommunityDao {
         for (int index = 0; index < profiles.size(); index++) {
             MemberProfile profile = profiles.get(index);
             if (sameName.get(profile.name) > 1) {
-                profiles.set(index, new MemberProfile(MemberNames.withHint(profile.name, actors.get(index)),
-                        profile.owner, profile.id));
+                MemberProfile distinct = new MemberProfile(MemberNames.withHint(profile.name, actors.get(index)),
+                        profile.owner, profile.id);
+                distinct.staff = profile.staff;
+                distinct.level = profile.level;
+                profiles.set(index, distinct);
             }
         }
         return profiles;
@@ -111,6 +124,20 @@ public class ClubCommunityDao {
     public Optional<String> activeMemberActor(long clubId, long memberId) {
         return jdbc.query("SELECT actor FROM group_club_member WHERE club_id = ? AND id = ? AND status = 'MEMBER'",
                 (row, index) -> row.getString(1), clubId, memberId).stream().findFirst();
+    }
+
+    public boolean isStaff(long clubId, String actor) {
+        return Boolean.TRUE.equals(jdbc.queryForObject("SELECT EXISTS (SELECT 1 FROM group_club_member "
+                + "WHERE club_id = ? AND actor = ? AND status = 'MEMBER' AND staff)", Boolean.class, clubId, actor));
+    }
+
+    public List<String> staffActors(long clubId) {
+        return jdbc.query("SELECT actor FROM group_club_member WHERE club_id = ? AND status = 'MEMBER' AND staff",
+                (row, index) -> row.getString(1), clubId);
+    }
+
+    public void setStaff(long clubId, long memberId, boolean staff) {
+        jdbc.update("UPDATE group_club_member SET staff = ? WHERE club_id = ? AND id = ? AND status = 'MEMBER'", staff, clubId, memberId);
     }
 
     public Optional<String> pendingActor(long clubId, long memberId) {
@@ -137,7 +164,9 @@ public class ClubCommunityDao {
         jdbc.update("DELETE FROM group_club_attendance WHERE actor = ? "
                 + "AND event_id IN (SELECT id FROM group_club_event WHERE club_id = ? AND starts_at_utc > UTC_TIMESTAMP(3))",
                 actor, clubId);
-        jdbc.update("UPDATE group_club_member SET status = 'CANCELLED' WHERE club_id = ? AND actor = ?", clubId, actor);
+        jdbc.update("DELETE FROM group_event_waitlist WHERE actor = ? "
+                + "AND event_id IN (SELECT id FROM group_club_event WHERE club_id = ?)", actor, clubId);
+        jdbc.update("UPDATE group_club_member SET status = 'CANCELLED', staff = FALSE WHERE club_id = ? AND actor = ?", clubId, actor);
         // A previously issued BLE lease must not revive if this member rejoins.
         long now = System.currentTimeMillis();
         jdbc.update("UPDATE group_proximity_lease SET stopped_at_ms = GREATEST(issued_at_ms, ?) "
@@ -178,7 +207,7 @@ public class ClubCommunityDao {
                 + "ON DUPLICATE KEY UPDATE status = 'APPROVED'", clubId, to);
         jdbc.update("DELETE s FROM group_membership_source s JOIN group_club_member m ON m.id = s.member_id "
                 + "WHERE m.club_id = ? AND m.actor = ?", clubId, to);
-        jdbc.update("UPDATE group_club_member SET status = 'CANCELLED' WHERE club_id = ? AND actor = ?", clubId, to);
+        jdbc.update("UPDATE group_club_member SET status = 'CANCELLED', staff = FALSE WHERE club_id = ? AND actor = ?", clubId, to);
         jdbc.update("INSERT INTO group_club_member (club_id, actor, status) VALUES (?, ?, 'MEMBER') "
                 + "ON DUPLICATE KEY UPDATE status = 'MEMBER'", clubId, from);
         // Club posts are managed by their author, so they move along. A finished partner match keeps its two people.
@@ -235,7 +264,7 @@ public class ClubCommunityDao {
     public Optional<Event> scheduledOccurrence(long clubId, String title, String venue, LocalDateTime startsAt) {
         return jdbc.query(EVENTS + " WHERE e.club_id = ? AND e.starts_at_utc = ? AND e.title = ? AND e.venue = ? "
                         + "AND COALESCE(r.cancelled, FALSE) = FALSE ORDER BY e.id LIMIT 1",
-                eventMapper(false), null, null, clubId, startsAt, title, venue).stream().findFirst();
+                eventMapper(false), null, null, null, clubId, startsAt, title, venue).stream().findFirst();
     }
 
     public List<CheckIn> checkIns(long eventId, String actor, boolean owner) {
@@ -275,6 +304,8 @@ public class ClubCommunityDao {
                     row.getBoolean("attending"), row.getBoolean("guest"), row.getBoolean("cancelled"),
                     row.getObject("guest_post", Long.class), roster ? roster(id) : List.of());
             event.venueInfo = VenueInfoStorage.read(row.getString("venue_info"));
+            event.waitlist = row.getInt("waitlist");
+            event.waitingPosition = row.getInt("waiting_position");
             LocalDateTime end = row.getObject("ends_at_utc", LocalDateTime.class);
             event.endsAt = end == null ? null : end.toInstant(ZoneOffset.UTC).toString();
             return event;
@@ -290,11 +321,11 @@ public class ClubCommunityDao {
 
     public List<Event> events(long clubId, String actor) {
         return jdbc.query(EVENTS + " WHERE e.club_id = ? ORDER BY e.starts_at_utc, e.id", eventMapper(true),
-                actor, actor, clubId);
+                actor, actor, actor, clubId);
     }
 
     public Optional<Event> event(long clubId, long eventId, String actor) {
-        return jdbc.query(EVENTS + " WHERE e.club_id = ? AND e.id = ?", eventMapper(false), actor, actor, clubId, eventId)
+        return jdbc.query(EVENTS + " WHERE e.club_id = ? AND e.id = ?", eventMapper(false), actor, actor, actor, clubId, eventId)
                 .stream().findFirst();
     }
 
@@ -302,7 +333,7 @@ public class ClubCommunityDao {
         return jdbc.query(EVENTS + " WHERE EXISTS (SELECT 1 FROM group_event_participant p "
                         + "WHERE p.event_id = e.id AND p.actor = ?) ORDER BY e.starts_at_utc DESC, e.id DESC",
                 (row, index) -> new MyEvent(row.getLong("club_id"), row.getString("club_name"),
-                        eventMapper(false).mapRow(row, index)), actor, actor, actor);
+                        eventMapper(false).mapRow(row, index)), actor, actor, actor, actor);
     }
 
     public void cancelEvent(Event event) {
@@ -310,6 +341,27 @@ public class ClubCommunityDao {
                         + "VALUES (?, ?, ?, ?, ?, TRUE) ON DUPLICATE KEY UPDATE cancelled = TRUE",
                 event.id, event.type.name(), LocalDateTime.ofInstant(Instant.parse(event.deadline), ZoneOffset.UTC),
                 event.capacity == null ? Math.max(999, event.attendees) : event.capacity, event.fee);
+        jdbc.update("DELETE FROM group_event_waitlist WHERE event_id = ?", event.id);
+    }
+
+    public void joinWaitlist(long eventId, String actor) {
+        jdbc.update("INSERT INTO group_event_waitlist (event_id, actor, created_at) VALUES (?, ?, UTC_TIMESTAMP(3))", eventId, actor);
+    }
+
+    public void leaveWaitlist(long eventId, String actor) {
+        jdbc.update("DELETE FROM group_event_waitlist WHERE event_id = ? AND actor = ?", eventId, actor);
+    }
+
+    /** The people who waited longest, in order. */
+    public List<String> waiting(long eventId, int limit) {
+        return jdbc.query("SELECT actor FROM group_event_waitlist WHERE event_id = ? ORDER BY id LIMIT ?",
+                (row, index) -> row.getString(1), eventId, limit);
+    }
+
+    public List<Long> waitedEvents(long clubId) {
+        return jdbc.query("SELECT DISTINCT w.event_id FROM group_event_waitlist w JOIN group_club_event e ON e.id = w.event_id "
+                        + "WHERE e.club_id = ? AND e.starts_at_utc > UTC_TIMESTAMP(3) ORDER BY w.event_id",
+                (row, index) -> row.getLong(1), clubId);
     }
 
     public void setAttendance(long eventId, String actor, boolean attending) {

@@ -177,6 +177,8 @@ class _RecruitmentActivityScreenState extends State<RecruitmentActivityScreen> {
           Text(
             member && status == ApplicationStatus.approved
                 ? '가입 승인'
+                : status == ApplicationStatus.pending && full && !member
+                ? '대기 중 · 자리가 나면 작성자가 확정합니다.'
                 : status.label,
           ),
         ],
@@ -216,6 +218,7 @@ class _RecruitmentActivityScreenState extends State<RecruitmentActivityScreen> {
             ),
           ),
         if (activity.canApply) ...[
+          if (full) const Text('정원이 찼습니다. 대기를 신청하면 자리가 났을 때 작성자가 확정합니다.'),
           ApplicationMessageField(controller: _message, enabled: !_saving),
           FilledButton(
             onPressed: _saving
@@ -226,7 +229,13 @@ class _RecruitmentActivityScreenState extends State<RecruitmentActivityScreen> {
                       message: _message.text.trim(),
                     ),
                   ),
-            child: Text(member ? '가입 신청' : '참가 신청'),
+            child: Text(
+              member
+                  ? '가입 신청'
+                  : full
+                  ? '대기 신청'
+                  : '참가 신청',
+            ),
           ),
         ],
         if (widget.api.guest && open) const Text('신청하려면 로그인해 주세요.'),
@@ -292,6 +301,7 @@ class _RecruitmentActivityScreenState extends State<RecruitmentActivityScreen> {
                   member && applicant.status == ApplicationStatus.approved
                       ? '가입 승인'
                       : applicant.status.label,
+                  ?applicant.level,
                   ?applicant.message,
                 ].join('\n'),
               ),

@@ -90,6 +90,9 @@ try:
         "ALTER TABLE group_application DROP COLUMN message;"
         "ALTER TABLE group_club_member DROP COLUMN message;"
         "DROP TABLE group_recruitment_talk;"
+        "DROP TABLE group_event_waitlist;"
+        "ALTER TABLE group_club_member DROP COLUMN staff;"
+        "ALTER TABLE member DROP COLUMN local_grade, DROP COLUMN national_grade, DROP COLUMN playing_since;"
         "ALTER TABLE group_club_notice DROP COLUMN created_at, DROP COLUMN edited_at;"
         "INSERT INTO group_club(name,region,venue,schedule_label,owner)"
         " VALUES('legacy','test','court','weekly','user:legacy');"
@@ -109,6 +112,11 @@ try:
     talk = (resources / "migrations/006-group-talk.sql").read_text(encoding="utf-8")
     sql(talk)
     sql(talk)
+    roles = (resources / "migrations/007-group-roles-levels.sql").read_text(encoding="utf-8")
+    sql(roles)
+    sql(roles)
+    assert sql("USE rally; SELECT CONCAT(nickname,':',local_grade IS NULL,':',playing_since IS NULL)"
+        " FROM member WHERE id='test';") == "preserve:1:1"
     sql(schema)
     assert sql("USE rally; SELECT CONCAT(n.body,':',n.created_at IS NULL,':',c.closed_at IS NULL)"
         " FROM group_club_notice n JOIN group_club c ON c.id=n.club_id;") == "kept:1:1"

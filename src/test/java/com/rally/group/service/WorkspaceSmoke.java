@@ -226,6 +226,171 @@ public final class WorkspaceSmoke {
         check(personal.unread(two) == 0, "all read");
     }
 
+    private static ClubCommunity.Event event(ClubCommunityService clubs, long id, long eventId, String actor) {
+        return clubs.view(id, actor).events.stream().filter(e -> e.id == eventId).findFirst().orElseThrow();
+    }
+
+    private static void rolesAndWaiting(JdbcTemplate jdbc, ClubCommunityService clubs, ClubBoardService board,
+            ClubFinanceService finance, TransactionTemplate tx) {
+        String chief = "user:w_chief", staff = "user:w_staff", a = "user:w_a", b = "user:w_b", c = "user:w_c",
+                guest = "user:w_guest", late = "user:w_late";
+        for (String actor : new String[]{chief, staff, a, b, c, guest, late}) {
+            jdbc.update("INSERT INTO member(id,pw,nickname,name) VALUES (?,'x',?,'-')", actor.substring(5), actor.substring(7));
+        }
+        // Level: optional values, fixed grade list, no future year.
+        var levels = new MemberLevelService(new MemberLevelDao(jdbc));
+        check(levels.view(a).localGrade == null && levels.view(a).playingSince == null, "empty level");
+        int year = java.time.Year.now(java.time.ZoneId.of("Asia/Seoul")).getValue();
+        var level = new com.rally.group.dto.MemberLevel();
+        level.localGrade = "C"; level.nationalGrade = "D"; level.playingSince = year - 3;
+        check(levels.save(a, level).playingSince == year - 3, "level saved");
+        var broken = new com.rally.group.dto.MemberLevel();
+        broken.localGrade = "Z";
+        rejected(HttpStatus.BAD_REQUEST, () -> levels.save(a, broken));
+        broken.localGrade = ""; broken.playingSince = year + 1;
+        rejected(HttpStatus.BAD_REQUEST, () -> levels.save(a, broken));
+        rejected(HttpStatus.NOT_FOUND, () -> levels.view("user:w_nobody"));
+        var fresh = new com.rally.group.dto.MemberLevel();
+        fresh.playingSince = year;
+        levels.save(guest, fresh);
+
+        var info = new com.rally.group.dto.ClubDto.Input();
+        info.name = "waiting"; info.region = "test"; info.venue = "court"; info.schedule = "weekly";
+        long id = clubs.save(null, chief, info).id;
+        for (String actor : new String[]{staff, a, b, c}) clubs.join(id, actor, null);
+        check(clubs.view(id, chief).requests.stream().filter(m -> m.name.equals("a")).findFirst().orElseThrow()
+                .level.equals("지역 C · 전국 D · 구력 3년"), "request level");
+        for (var request : clubs.view(id, chief).requests) clubs.decide(id, request.id, chief, true);
+        check(clubs.view(id, b).memberProfiles.stream().filter(m -> m.name.equals("a")).findFirst().orElseThrow().level != null
+                && clubs.view(id, b).memberProfiles.stream().filter(m -> m.name.equals("b")).findFirst().orElseThrow().level == null, "roster level");
+
+        // Staff: only the owner appoints, staff run the day-to-day work but not the club itself.
+        long staffId = memberId(clubs, id, chief, "staff"), aId = memberId(clubs, id, chief, "a");
+        rejected(HttpStatus.FORBIDDEN, () -> clubs.addNotice(id, staff, "x", "y"));
+        rejected(HttpStatus.FORBIDDEN, () -> clubs.appoint(id, staffId, a, true));
+        clubs.appoint(id, staffId, chief, true);
+        clubs.appoint(id, staffId, chief, true);
+        check(alerts(jdbc, staff, "동호회 운영진으로") == 1, "appointed once");
+        var seen = clubs.view(id, staff);
+        check(seen.staff && seen.membership == ClubCommunity.Membership.MEMBER && !clubs.view(id, chief).staff
+                && !clubs.view(id, a).staff && seen.memberProfiles.stream().allMatch(m -> m.id == null)
+                && seen.memberProfiles.get(1).staff, "staff view");
+        clubs.join(id, late, "안녕하세요");
+        check(alerts(jdbc, staff, "새 동호회 가입 신청") == 1 && alerts(jdbc, a, "새 동호회 가입 신청") == 0, "staff hear about requests");
+        check(clubs.view(id, a).requests.isEmpty(), "requests hidden from members");
+        clubs.decide(id, clubs.view(id, staff).requests.get(0).id, staff, false);
+        clubs.addNotice(id, staff, "from staff", "body");
+        var write = new ClubBoard.Input(); write.category = ClubBoard.Category.GENERAL; write.title = "post"; write.body = "text";
+        long postId = board.save(id, null, a, write).post.id;
+        rejected(HttpStatus.FORBIDDEN, () -> board.delete(id, postId, b));
+        rejected(HttpStatus.FORBIDDEN, () -> board.save(id, postId, staff, write));
+        board.delete(id, postId, staff);
+        rejected(HttpStatus.FORBIDDEN, () -> clubs.appoint(id, aId, staff, true));
+        rejected(HttpStatus.FORBIDDEN, () -> clubs.removeMember(id, aId, staff));
+        rejected(HttpStatus.FORBIDDEN, () -> clubs.handOver(id, aId, staff));
+        rejected(HttpStatus.FORBIDDEN, () -> clubs.close(id, staff));
+        rejected(HttpStatus.FORBIDDEN, () -> clubs.save(id, staff, info));
+        var charge = new com.rally.group.dto.ClubFinance.ChargeInput();
+        charge.month = java.time.YearMonth.now().toString(); charge.amount = 1000;
+        charge.dueOn = java.time.LocalDate.now().plusDays(5).toString();
+        rejected(HttpStatus.FORBIDDEN, () -> finance.issue(id, staff, charge));
+        check(!finance.view(id, staff, null).manager, "finance stays with the owner");
+
+        // Event waiting: first come, first served, and only while the event is full.
+        String soon = Instant.now().plus(5, ChronoUnit.DAYS).truncatedTo(ChronoUnit.MILLIS).toString();
+        var input = new ClubCommunity.EventInput();
+        input.title = "full game"; input.venue = "court"; input.startsAt = soon; input.capacity = 1;
+        long eventId = clubs.addEvent(id, staff, input).events.get(0).id;
+        rejected(HttpStatus.CONFLICT, () -> clubs.waitFor(id, eventId, a, true));
+        clubs.attend(id, eventId, chief, true);
+        rejected(HttpStatus.CONFLICT, () -> clubs.waitFor(id, eventId, chief, true));
+        rejected(HttpStatus.FORBIDDEN, () -> clubs.waitFor(id, eventId, guest, true));
+        for (String actor : new String[]{a, b, c, c}) clubs.waitFor(id, eventId, actor, true);
+        var waited = event(clubs, id, eventId, b);
+        check(waited.waitlist == 3 && waited.waitingPosition == 2 && !waited.attending
+                && event(clubs, id, eventId, chief).waitingPosition == 0, "waiting order");
+        clubs.attend(id, eventId, chief, false);
+        check(event(clubs, id, eventId, a).attending && event(clubs, id, eventId, a).waitingPosition == 0
+                && event(clubs, id, eventId, b).waitingPosition == 1 && event(clubs, id, eventId, b).attendees == 1
+                && alerts(jdbc, a, "대기하던 일정 참석 확정") == 1, "first in line confirmed");
+        rejected(HttpStatus.CONFLICT, () -> clubs.attend(id, eventId, chief, true));
+        clubs.waitFor(id, eventId, b, false);
+        clubs.waitFor(id, eventId, b, true);
+        check(event(clubs, id, eventId, b).waitingPosition == 2, "rejoining goes to the end");
+        clubs.removeMember(id, aId, chief);
+        check(event(clubs, id, eventId, c).attending && event(clubs, id, eventId, b).waitingPosition == 1, "leaving member frees a place");
+        input.capacity = 2;
+        clubs.editEvent(id, eventId, staff, input);
+        check(event(clubs, id, eventId, b).attending && event(clubs, id, eventId, b).waitlist == 0, "larger capacity fills up");
+        clubs.waitFor(id, eventId, chief, true);
+        clubs.waitFor(id, eventId, staff, true);
+        clubs.leave(id, staff);
+        check(event(clubs, id, eventId, chief).waitlist == 1, "leaving also stops waiting");
+        clubs.join(id, staff, null);
+        clubs.decide(id, clubs.view(id, chief).requests.get(0).id, chief, true);
+        check(!clubs.view(id, staff).staff, "staff role ends with membership");
+        jdbc.update("UPDATE group_club_event_rules SET deadline_utc = UTC_TIMESTAMP(3) - INTERVAL 1 HOUR WHERE event_id=?", eventId);
+        clubs.attend(id, eventId, b, false);
+        check(!event(clubs, id, eventId, chief).attending && event(clubs, id, eventId, chief).waitlist == 1, "no confirmation after the deadline");
+        clubs.waitFor(id, eventId, chief, false);
+        rejected(HttpStatus.CONFLICT, () -> clubs.waitFor(id, eventId, chief, true));
+
+        // Guest place on a linked event: a waiting member goes first, then the author hears about waiting guests.
+        var alerts = new GroupAlertDao(jdbc);
+        var applications = new RecruitmentApplicationDao(jdbc);
+        var posts = new RecruitmentService(new RecruitmentDao(jdbc), applications, new ClubCommunityDao(jdbc), clubs, alerts, tx);
+        var applying = new RecruitmentApplicationService(posts, applications, clubs, new ClubCommunityDao(jdbc), alerts);
+        var approve = com.rally.group.dto.RecruitmentActivity.Status.APPROVED;
+        input.title = "guest game"; input.capacity = 2;
+        long guestEvent = clubs.addEvent(id, chief, input).events.stream().filter(e -> e.title.equals("guest game")).findFirst().orElseThrow().id;
+        var wanted = new com.rally.group.dto.RecruitmentDto.CreateRequest();
+        wanted.title = "guest"; wanted.type = com.rally.group.dto.RecruitmentDto.Type.GUEST;
+        wanted.capacity = 1; wanted.clubId = id; wanted.eventId = guestEvent;
+        long guestPost = posts.create(wanted, chief).id;
+        applying.apply(guestPost, guest, null);
+        check(applying.activity(guestPost, chief).applicants.get(0).level.equals("구력 1년 미만"), "applicant level");
+        applying.decide(guestPost, applying.activity(guestPost, chief).applicants.get(0).id, chief, approve);
+        check(applying.activity(guestPost, late).canApply, "full post accepts waiting applicants");
+        applying.apply(guestPost, late, "대기할게요");
+        check(alerts(jdbc, chief, "새 대기 신청") == 1, "author told about waiting");
+        long lateId = applying.activity(guestPost, chief).applicants.stream().filter(m -> m.name.equals("late")).findFirst().orElseThrow().id;
+        rejected(HttpStatus.CONFLICT, () -> applying.decide(guestPost, lateId, chief, approve));
+        clubs.attend(id, guestEvent, c, true);
+        clubs.waitFor(id, guestEvent, b, true);
+        applying.cancel(guestPost, guest);
+        check(event(clubs, id, guestEvent, b).attending && alerts(jdbc, chief, "빈자리 발생") == 0, "member first, no place left for guests");
+        clubs.attend(id, guestEvent, b, false);
+        applying.decide(guestPost, lateId, chief, approve);
+        applying.apply(guestPost, guest, null);
+        applying.cancel(guestPost, late);
+        check(alerts(jdbc, chief, "빈자리 발생 · 대기 1명") == 1, "author told about the free place");
+        applying.decide(guestPost, applying.activity(guestPost, chief).applicants.get(0).id, chief, approve);
+        clubs.waitFor(id, guestEvent, b, true);
+        posts.changeState(guestPost, com.rally.group.dto.RecruitmentDto.Lifecycle.CANCELLED, chief);
+        check(event(clubs, id, guestEvent, b).attending, "cancelled guest post frees a place");
+        clubs.waitFor(id, guestEvent, chief, true);
+        clubs.cancelEvent(id, guestEvent, chief);
+        check(event(clubs, id, guestEvent, chief).waitlist == 0, "cancelled event has no waiting list");
+
+        // Closed posts do not take waiting applications.
+        var pickup = new com.rally.group.dto.RecruitmentDto.CreateRequest();
+        pickup.title = "small"; pickup.type = com.rally.group.dto.RecruitmentDto.Type.PICKUP; pickup.capacity = 1;
+        pickup.location = "court"; pickup.startsAt = soon;
+        long small = posts.create(pickup, chief).id;
+        applying.apply(small, a, null);
+        applying.decide(small, applying.activity(small, chief).applicants.get(0).id, chief, approve);
+        check(applying.activity(small, b).canApply && !applying.activity(small, null).canApply, "waiting needs a login");
+        posts.changeState(small, com.rally.group.dto.RecruitmentDto.Lifecycle.CLOSED, chief);
+        rejected(HttpStatus.CONFLICT, () -> applying.apply(small, b, null));
+
+        // A handed over club keeps no stale staff mark for the new owner.
+        clubs.appoint(id, memberId(clubs, id, chief, "staff"), chief, true);
+        clubs.handOver(id, memberId(clubs, id, chief, "staff"), chief);
+        check(!clubs.view(id, staff).staff && !clubs.view(id, chief).staff
+                && clubs.view(id, staff).memberProfiles.stream().noneMatch(m -> m.staff), "handover clears staff");
+        rejected(HttpStatus.FORBIDDEN, () -> clubs.addNotice(id, chief, "x", "y"));
+    }
+
     public static void main(String[] args) throws Exception {
         if (args.length != 2 || !args[0].matches("jdbc:mysql://127\\.0\\.0\\.1:[0-9]+/rally\\?.+")) {
             throw new IllegalArgumentException("Isolated JDBC URL and data directory required");
@@ -403,6 +568,8 @@ public final class WorkspaceSmoke {
 
         management(jdbc, clubs, board, finance, tx);
         talk(jdbc, clubs, tx);
+        rolesAndWaiting(jdbc, clubs, board, finance, tx);
+        System.out.println("PASS: member level, staff duties, event and recruitment waiting");
         System.out.println("PASS: application message, confirmed talk, unread count");
         System.out.println("PASS: notices, owner handover, club closing");
         System.out.println("PASS: phase4 membership removal, historical preservation, finance retries, ledger integrity, alert scope");
