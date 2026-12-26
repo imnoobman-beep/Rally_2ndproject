@@ -42,8 +42,7 @@ void main() {
   test(
     'radar keeps missing data distinct from zero and uses mode specific axes',
     () {
-      expect(GrowthRadar.axes(true), hasLength(6));
-      expect(GrowthRadar.axes(false), hasLength(5));
+      expect(GrowthRadar.axes(), hasLength(5));
       expect(GrowthRadar.fraction(null, 1), isNull);
       expect(GrowthRadar.fraction(0, 0), 0);
       expect(GrowthRadar.fraction(30, 60), 0.5);
@@ -119,7 +118,7 @@ void main() {
     );
     await tester.pumpAndSettle();
     final radar = tester.widget<GrowthRadar>(find.byType(GrowthRadar));
-    expect(GrowthRadar.axes(radar.current!.doubles), hasLength(5));
+    expect(GrowthRadar.axes(), hasLength(5));
     expect(radar.current!.metrics['전위 비중'], 100);
     expect(radar.current!.metrics['분당 이동거리'], isNull);
     expect(radar.previous, isNull);
@@ -147,20 +146,21 @@ void main() {
     expect(find.textContaining('늘었어요'), findsOneWidget);
     final radar = find.byType(GrowthRadar);
     expect(tester.widget<GrowthRadar>(radar).previous, isNotNull);
-    final gap = find.descendant(of: radar, matching: find.text('파트너 간격'));
+    expect(find.text('파트너 간격'), findsNothing);
+    final gap = find.descendant(of: radar, matching: find.text('활동 일관성'));
     await tester.ensureVisible(gap);
     await tester.pumpAndSettle();
     await tester.tap(gap);
     await tester.pumpAndSettle();
-    expect(tester.widget<GrowthRadar>(radar).selected, '파트너 간격');
+    expect(tester.widget<GrowthRadar>(radar).selected, '활동 일관성');
     await tester.ensureVisible(find.text('#1'));
     await tester.pumpAndSettle();
     await tester.tap(find.text('#1'));
     await tester.pumpAndSettle();
     expect(find.textContaining('첫 번째 기록'), findsOneWidget);
-    await tester.ensureVisible(find.text('단식 1개'));
+    await tester.ensureVisible(find.text('단식'));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('단식 1개'));
+    await tester.tap(find.text('단식'));
     await tester.pumpAndSettle();
     expect(find.textContaining('하나 더 저장'), findsOneWidget);
     expect(find.text('AI 코치에게 두 영상 비교 받기'), findsNothing);

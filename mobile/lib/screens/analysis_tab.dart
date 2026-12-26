@@ -339,7 +339,7 @@ class _AnalysisTabState extends State<AnalysisTab> {
             if (_useLocal)
               AnalysisVideoPlayer(
                 key: ObjectKey(selectedVideo),
-                localDetection: true,
+                localDetection: _supportsLocal,
                 video: selectedVideo!,
                 forest: forest,
                 lime: lime,
@@ -369,10 +369,20 @@ class _AnalysisTabState extends State<AnalysisTab> {
               ),
             ),
 
+            if (_useLocal && !_supportsLocal)
+              const Text('웹에서 영상 분석을 시작하려면 로그인해 주세요.'),
             // 영상 다시 선택
             TextButton(
               onPressed: isUploading ? null : pickVideo,
               child: const Text('다시 선택'),
+            ),
+          ],
+          if (selectedVideo == null || (_useLocal && !_supportsLocal)) ...[
+            const SizedBox(height: 8),
+            FilledButton.icon(
+              onPressed: null,
+              icon: const Icon(Icons.play_arrow_rounded),
+              label: const Text('분석 시작'),
             ),
           ],
         ],
