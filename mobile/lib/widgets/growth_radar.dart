@@ -1,3 +1,5 @@
+import '../theme/app_text.dart';
+
 import 'dart:math' as math;
 
 import 'package:material_ui/material_ui.dart';
@@ -92,18 +94,14 @@ class GrowthRadar extends StatelessWidget {
         : values(match);
     final old = previous == null ? null : values(previous!);
     final focus = names.indexOf(selected);
-    final theme = Theme.of(context);
-    final colors = theme.colorScheme;
+    final colors = Theme.of(context).colorScheme;
     final currentColor = colors.primary;
     final previousColor = colors.tertiary;
-    final small = theme.textTheme.bodySmall?.copyWith(
+    final small = AppText.detail.copyWith(
       color: colors.onSurfaceVariant,
       height: 1.45,
     );
-    final bright = theme.textTheme.titleSmall?.copyWith(
-      color: colors.onSurface,
-      fontWeight: FontWeight.w700,
-    );
+    final bright = AppText.item.copyWith(color: colors.onSurface);
     final note = server
         ? '웹 서버 분석에서 계산된 지표만 표시해요.'
         : switch (selected) {
@@ -134,12 +132,12 @@ class GrowthRadar extends StatelessWidget {
               if (current != null || _serverMetrics != null)
                 Text(
                   '●  선택 영상',
-                  style: TextStyle(color: currentColor, fontSize: 13),
+                  style: AppText.detail.copyWith(color: currentColor),
                 ),
               if (previous != null)
                 Text(
                   '◇  이전 영상',
-                  style: TextStyle(color: previousColor, fontSize: 13),
+                  style: AppText.detail.copyWith(color: previousColor),
                 ),
             ],
           ),
@@ -189,11 +187,12 @@ class GrowthRadar extends StatelessWidget {
                                           Text(
                                             name,
                                             style: TextStyle(
+                                              fontFamily: AppText.family,
+                                              fontSize: AppText.detailSize,
+                                              fontWeight: AppText.detailWeight,
                                               color: i == focus
                                                   ? currentColor
                                                   : colors.onSurface,
-                                              fontSize: 13,
-                                              fontWeight: FontWeight.w600,
                                             ),
                                           ),
                                           Text(display(name), style: small),
@@ -223,11 +222,11 @@ class GrowthRadar extends StatelessWidget {
               if (previous != null)
                 Text(
                   '이전  ${previous!.display(selected)}',
-                  style: small?.copyWith(color: previousColor),
+                  style: small.copyWith(color: previousColor),
                 ),
               Text(
                 '선택  ${display(selected)}',
-                style: small?.copyWith(color: currentColor),
+                style: small.copyWith(color: currentColor),
               ),
             ],
           ),

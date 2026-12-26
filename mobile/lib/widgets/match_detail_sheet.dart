@@ -1,3 +1,7 @@
+import '../theme/app_text.dart';
+
+import '../design/rally_theme.dart';
+
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -130,7 +134,7 @@ class _MatchDetailSheetState extends State<MatchDetailSheet> {
     child: OutlinedButton.icon(
       style: OutlinedButton.styleFrom(
         foregroundColor: widget.forestColor,
-        backgroundColor: Colors.white,
+        backgroundColor: RallyDesign.raised,
         minimumSize: const Size(0, 46),
       ),
       onPressed: () {
@@ -138,7 +142,14 @@ class _MatchDetailSheetState extends State<MatchDetailSheet> {
         onTap();
       },
       icon: Icon(icon, size: 19),
-      label: Text(label, style: const TextStyle(fontWeight: FontWeight.w800)),
+      label: Text(
+        label,
+        style: const TextStyle(
+          fontFamily: AppText.family,
+          fontSize: AppText.itemSize,
+          fontWeight: AppText.itemWeight,
+        ),
+      ),
     ),
   );
 
@@ -146,17 +157,19 @@ class _MatchDetailSheetState extends State<MatchDetailSheet> {
     return Row(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Icon(icon, size: 17, color: widget.forestColor),
+        Icon(icon, size: 17, color: RallyDesign.green),
         const SizedBox(width: 8),
         Text(
           '$label: ',
           style: TextStyle(
-            fontWeight: FontWeight.w700,
-            color: widget.forestColor,
+            fontFamily: AppText.family,
+            fontSize: AppText.itemSize,
+            fontWeight: AppText.itemWeight,
+            color: RallyDesign.green,
           ),
         ),
         Expanded(
-          child: Text(value, style: const TextStyle(color: Colors.black87)),
+          child: Text(value, style: const TextStyle(color: RallyDesign.text)),
         ),
       ],
     );
@@ -210,8 +223,9 @@ class _MatchDetailSheetState extends State<MatchDetailSheet> {
                   child: Text(
                     resultBadge,
                     style: TextStyle(
-                      fontSize: 12,
-                      fontWeight: FontWeight.w800,
+                      fontFamily: AppText.family,
+                      fontSize: AppText.detailSize,
+                      fontWeight: AppText.detailWeight,
                       color: widget.isCompleted && outcome > 0
                           ? forest
                           : Colors.white,
@@ -222,8 +236,12 @@ class _MatchDetailSheetState extends State<MatchDetailSheet> {
               const SizedBox(height: 8),
               Text(
                 (widget.match['title'] ?? '').toString(),
-                style: Theme.of(context).textTheme.headlineSmall
-                    ?.copyWith(color: forest, fontWeight: FontWeight.w800),
+                style: Theme.of(context).textTheme.headlineSmall?.copyWith(
+                  fontFamily: AppText.family,
+                  fontSize: AppText.titleSize,
+                  fontWeight: AppText.titleWeight,
+                  color: RallyDesign.green,
+                ),
               ),
               const SizedBox(height: 14),
               Card(
@@ -268,7 +286,7 @@ class _MatchDetailSheetState extends State<MatchDetailSheet> {
                       OutlinedButton.icon(
                         style: OutlinedButton.styleFrom(
                           foregroundColor: forest,
-                          backgroundColor: Colors.white,
+                          backgroundColor: RallyDesign.raised,
                           side: BorderSide(
                             color: forest.withValues(alpha: 0.3),
                           ),
@@ -335,7 +353,11 @@ class _MatchDetailSheetState extends State<MatchDetailSheet> {
                     icon: const Icon(Icons.star_rate_rounded),
                     label: const Text(
                       '배드민턴장 별점·리뷰 남기기',
-                      style: TextStyle(fontWeight: FontWeight.w800),
+                      style: TextStyle(
+                        fontFamily: AppText.family,
+                        fontSize: AppText.itemSize,
+                        fontWeight: AppText.itemWeight,
+                      ),
                     ),
                   ),
                 ],

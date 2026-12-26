@@ -1,3 +1,5 @@
+import '../theme/app_text.dart';
+
 import 'package:flutter_map/flutter_map.dart';
 import 'package:latlong2/latlong.dart';
 import 'package:material_ui/material_ui.dart';
@@ -111,8 +113,11 @@ class _ClubDirectoryMapState extends State<ClubDirectoryMap> {
                                           child: Text(
                                             '${entry.value.length}',
                                             style: const TextStyle(
+                                              fontFamily: AppText.family,
+                                              fontSize: AppText.subtitleSize,
+                                              fontWeight:
+                                                  AppText.subtitleWeight,
                                               color: Colors.white,
-                                              fontWeight: FontWeight.bold,
                                             ),
                                           ),
                                         ),
@@ -131,8 +136,10 @@ class _ClubDirectoryMapState extends State<ClubDirectoryMap> {
                             child: Text(
                               '© OpenStreetMap contributors',
                               style: TextStyle(
+                                fontFamily: AppText.family,
+                                fontSize: AppText.detailSize,
+                                fontWeight: AppText.detailWeight,
                                 color: Colors.black,
-                                fontSize: 10,
                               ),
                             ),
                           ),

@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../widgets/glass_popup.dart';
+import '../design/rally_theme.dart';
 
 import '../services/club_api.dart';
 import '../services/club_community_api.dart';
@@ -255,6 +256,13 @@ class _ClubEditorState extends State<ClubEditor> {
                               FilterChip(
                                 label: Text(weekday),
                                 selected: (_weekdayMask & (1 << index)) != 0,
+                                showCheckmark: false,
+                                selectedColor: RallyDesign.lime,
+                                labelStyle: TextStyle(
+                                  color: (_weekdayMask & (1 << index)) != 0
+                                      ? RallyDesign.ink
+                                      : Theme.of(context).colorScheme.onSurface,
+                                ),
                                 onSelected: _saving
                                     ? null
                                     : (_) => setState(

@@ -1,3 +1,5 @@
+import '../theme/app_text.dart';
+
 import 'package:material_ui/material_ui.dart';
 
 import '../services/group_client.dart';
@@ -202,7 +204,11 @@ class _GroupInboxScreenState extends State<GroupInboxScreen> {
                   alert.title,
                   style: alert.read
                       ? null
-                      : const TextStyle(fontWeight: FontWeight.w700),
+                      : const TextStyle(
+                          fontFamily: AppText.family,
+                          fontSize: AppText.itemSize,
+                          fontWeight: AppText.itemWeight,
+                        ),
                 ),
                 subtitle: Text(groupDate(context, alert.createdAt)),
                 onTap: _busy ? null : () => _read(alert),

@@ -1,3 +1,5 @@
+import '../theme/app_text.dart';
+
 import 'dart:math' as math;
 
 import 'package:image_picker/image_picker.dart';
@@ -17,9 +19,10 @@ void mark(Canvas c, Offset p, Color color, String text) {
     text: TextSpan(
       text: text,
       style: const TextStyle(
+        fontFamily: AppText.family,
+        fontSize: AppText.detailSize,
+        fontWeight: AppText.detailWeight,
         color: Colors.black,
-        fontSize: 12,
-        fontWeight: FontWeight.bold,
       ),
     ),
     textDirection: TextDirection.ltr,

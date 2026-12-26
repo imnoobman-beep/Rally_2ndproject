@@ -1,7 +1,12 @@
+import '../theme/app_text.dart';
+
 import 'local_detection.dart';
+
 import 'package:flutter/foundation.dart';
+
 import '../services/local_video.dart'
     if (dart.library.js_interop) '../services/local_video_web.dart';
+
 import 'package:material_ui/material_ui.dart';
 import 'package:video_player/video_player.dart';
 import 'package:image_picker/image_picker.dart';
@@ -212,16 +217,22 @@ class _AnalysisVideoPlayerState extends State<AnalysisVideoPlayer> {
                   '${formatTime(value.position)} / '
                   '${formatTime(value.duration)}',
 
-                  style: TextStyle(fontSize: 12, color: widget.forest),
+                  style: TextStyle(
+                    fontFamily: AppText.family,
+                    fontSize: AppText.detailSize,
+                    fontWeight: AppText.detailWeight,
+                    color: widget.forest,
+                  ),
                 ),
               ],
             ),
-            if (widget.localDetection && !kIsWeb && defaultTargetPlatform == TargetPlatform.android)
+            if (widget.localDetection &&
+                !kIsWeb &&
+                defaultTargetPlatform == TargetPlatform.android)
               LocalDetection(path: widget.video.path, controller: controller),
           ],
         );
       },
     );
   }
-  
 }

@@ -1,3 +1,5 @@
+import '../theme/app_text.dart';
+
 import 'dart:async';
 
 import 'package:flutter/services.dart';
@@ -238,9 +240,10 @@ class ClubProximitySuccessView extends StatelessWidget {
                         '근접 인식 성공!',
                         textAlign: TextAlign.center,
                         style: TextStyle(
+                          fontFamily: AppText.family,
+                          fontSize: AppText.titleSize,
+                          fontWeight: AppText.titleWeight,
                           color: Colors.white,
-                          fontSize: 30,
-                          fontWeight: FontWeight.bold,
                         ),
                       ),
                       const SizedBox(height: 12),
@@ -248,8 +251,10 @@ class ClubProximitySuccessView extends StatelessWidget {
                         '동호회원 $newlyConfirmed명과 근접 확인',
                         textAlign: TextAlign.center,
                         style: const TextStyle(
+                          fontFamily: AppText.family,
+                          fontSize: AppText.subtitleSize,
+                          fontWeight: AppText.subtitleWeight,
                           color: Colors.white,
-                          fontSize: 18,
                         ),
                       ),
                       const SizedBox(height: 8),
@@ -257,8 +262,10 @@ class ClubProximitySuccessView extends StatelessWidget {
                         '현재 근접 인식 $confirmedCount명 · 공동 활동 기록은 구간 종료 후 확인',
                         textAlign: TextAlign.center,
                         style: const TextStyle(
+                          fontFamily: AppText.family,
+                          fontSize: AppText.detailSize,
+                          fontWeight: AppText.detailWeight,
                           color: Color(0xffc8e2d3),
-                          fontSize: 14,
                         ),
                       ),
                     ],

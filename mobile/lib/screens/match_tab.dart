@@ -1,3 +1,7 @@
+import '../theme/app_text.dart';
+
+import '../design/rally_theme.dart';
+
 import 'dart:async';
 
 import 'package:flutter/services.dart';
@@ -150,7 +154,7 @@ class _MatchTabState extends State<MatchTab> {
       useSafeArea: true,
       enableDrag: false,
       isDismissible: false,
-      backgroundColor: const Color(0xfff7f6f0),
+      backgroundColor: RallyDesign.background,
       builder: (_) => MatchFormSheet(
         calendar: widget.calendar,
         forestColor: widget.forestColor,
@@ -175,7 +179,7 @@ class _MatchTabState extends State<MatchTab> {
       context: context,
       isScrollControlled: true,
       showDragHandle: true,
-      backgroundColor: const Color(0xfff7f6f0),
+      backgroundColor: RallyDesign.background,
       builder: (_) => VenueReviewWriterSheet(
         forestColor: widget.forestColor,
         match: match,
@@ -222,7 +226,7 @@ class _MatchTabState extends State<MatchTab> {
       context: context,
       isScrollControlled: true,
       showDragHandle: true,
-      backgroundColor: const Color(0xfff7f6f0),
+      backgroundColor: RallyDesign.background,
       builder: (_) => MatchDetailSheet(
         forestColor: widget.forestColor,
         limeColor: widget.limeColor,
@@ -266,8 +270,9 @@ class _MatchTabState extends State<MatchTab> {
       child: Text(
         text,
         style: TextStyle(
-          fontSize: 11,
-          fontWeight: FontWeight.w800,
+          fontFamily: AppText.family,
+          fontSize: AppText.detailSize,
+          fontWeight: AppText.detailWeight,
           color: lime ? widget.forestColor : Colors.white,
         ),
       ),
@@ -342,8 +347,13 @@ class _MatchTabState extends State<MatchTab> {
       elevation: 0,
       margin: const EdgeInsets.only(bottom: 10),
       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
-      child: Padding(
+      child: Ink(
         padding: const EdgeInsets.all(12),
+        decoration: BoxDecoration(
+          borderRadius: BorderRadius.circular(14),
+          border: Border.all(color: RallyDesign.stroke),
+          gradient: RallyDesign.glassGradient,
+        ),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
@@ -359,9 +369,10 @@ class _MatchTabState extends State<MatchTab> {
                 Text(
                   '참여 ${match['participantCount'] ?? 1}명',
                   style: TextStyle(
-                    fontSize: 12,
-                    fontWeight: FontWeight.w700,
-                    color: widget.forestColor,
+                    fontFamily: AppText.family,
+                    fontSize: AppText.detailSize,
+                    fontWeight: AppText.detailWeight,
+                    color: RallyDesign.green,
                   ),
                 ),
               ],
@@ -378,20 +389,25 @@ class _MatchTabState extends State<MatchTab> {
                         Text(
                           titleText,
                           style: TextStyle(
-                            fontSize: 15.5,
-                            fontWeight: FontWeight.w800,
-                            color: widget.forestColor,
+                            fontFamily: AppText.family,
+                            fontSize: AppText.itemSize,
+                            fontWeight: AppText.itemWeight,
+                            color: RallyDesign.green,
                           ),
                         ),
                         const SizedBox(height: 4),
                         Text(
                           '${match['matchDate'] ?? ''} · ${match['locationName'] ?? ''}',
-                          style: const TextStyle(fontSize: 12.5),
+                          style: const TextStyle(
+                            fontFamily: AppText.family,
+                            fontSize: AppText.detailSize,
+                            fontWeight: AppText.detailWeight,
+                          ),
                         ),
                       ],
                     ),
                   ),
-                  Icon(Icons.chevron_right, color: widget.forestColor),
+                  const Icon(Icons.chevron_right, color: RallyDesign.muted),
                 ],
               ),
             ),
@@ -408,21 +424,31 @@ class _MatchTabState extends State<MatchTab> {
                 icon: const Icon(Icons.map_outlined, size: 15),
                 label: const Text(
                   '카카오맵 링크 복사',
-                  style: TextStyle(fontSize: 12.5),
+                  style: TextStyle(
+                    fontFamily: AppText.family,
+                    fontSize: AppText.itemSize,
+                    fontWeight: AppText.itemWeight,
+                  ),
                 ),
               ),
             ),
             if (!isRegisterTab && isHost)
               const Text(
                 '✓ 내가 등록한 경기 · 참가 확정',
-                style: TextStyle(fontWeight: FontWeight.w700),
+                style: TextStyle(
+                  fontFamily: AppText.family,
+                  fontSize: AppText.itemSize,
+                  fontWeight: AppText.itemWeight,
+                ),
               ),
             if (!isCompleted && !isRegisterTab && !isHost) ...[
               const SizedBox(height: 6),
               FilledButton(
                 style: FilledButton.styleFrom(
-                  backgroundColor: joined ? Colors.white : widget.forestColor,
-                  foregroundColor: joined ? widget.forestColor : Colors.white,
+                  backgroundColor: joined
+                      ? RallyDesign.raised
+                      : RallyDesign.lime,
+                  foregroundColor: joined ? RallyDesign.text : RallyDesign.ink,
                   side: BorderSide(color: widget.forestColor),
                 ),
                 onPressed:
@@ -436,7 +462,11 @@ class _MatchTabState extends State<MatchTab> {
                       ),
                 child: Text(
                   joined ? '✓ 참가확정 (취소하기)' : '참가 신청하기',
-                  style: const TextStyle(fontWeight: FontWeight.w800),
+                  style: const TextStyle(
+                    fontFamily: AppText.family,
+                    fontSize: AppText.itemSize,
+                    fontWeight: AppText.itemWeight,
+                  ),
                 ),
               ),
             ],
@@ -465,13 +495,15 @@ class _MatchTabState extends State<MatchTab> {
                     ],
                   ])
                     ActionChip(
-                      backgroundColor: Colors.white,
-                      avatar: Icon(icon, size: 17, color: widget.forestColor),
+                      backgroundColor: RallyDesign.raised,
+                      avatar: Icon(icon, size: 17, color: RallyDesign.green),
                       label: Text(
                         label,
                         style: TextStyle(
-                          color: widget.forestColor,
-                          fontWeight: FontWeight.w700,
+                          fontFamily: AppText.family,
+                          fontSize: AppText.itemSize,
+                          fontWeight: AppText.itemWeight,
+                          color: RallyDesign.green,
                         ),
                       ),
                       onPressed: action,
@@ -490,7 +522,11 @@ class _MatchTabState extends State<MatchTab> {
                 icon: const Icon(Icons.star_rate_rounded),
                 label: const Text(
                   '경기 종료 · 별점·리뷰 작성',
-                  style: TextStyle(fontWeight: FontWeight.w800),
+                  style: TextStyle(
+                    fontFamily: AppText.family,
+                    fontSize: AppText.itemSize,
+                    fontWeight: AppText.itemWeight,
+                  ),
                 ),
               ),
             ],
@@ -499,9 +535,10 @@ class _MatchTabState extends State<MatchTab> {
               const Text(
                 '✓ 배드민턴장 리뷰 작성 완료',
                 style: TextStyle(
-                  fontSize: 12.5,
-                  fontWeight: FontWeight.w700,
-                  color: Colors.black54,
+                  fontFamily: AppText.family,
+                  fontSize: AppText.detailSize,
+                  fontWeight: AppText.detailWeight,
+                  color: RallyDesign.muted,
                 ),
               ),
             ],
@@ -517,9 +554,10 @@ class _MatchTabState extends State<MatchTab> {
       child: Text(
         text,
         style: TextStyle(
-          color: widget.forestColor,
-          fontSize: 18,
-          fontWeight: FontWeight.w800,
+          fontFamily: AppText.family,
+          fontSize: AppText.subtitleSize,
+          fontWeight: AppText.subtitleWeight,
+          color: RallyDesign.green,
         ),
       ),
     );
@@ -535,8 +573,8 @@ class _MatchTabState extends State<MatchTab> {
             padding: EdgeInsets.only(right: i < tabs.length - 1 ? 6 : 0),
             child: FilledButton(
               style: FilledButton.styleFrom(
-                backgroundColor: active ? widget.forestColor : widget.sandColor,
-                foregroundColor: active ? Colors.white : widget.forestColor,
+                backgroundColor: active ? RallyDesign.lime : widget.sandColor,
+                foregroundColor: active ? RallyDesign.ink : RallyDesign.text,
                 elevation: 0,
                 padding: const EdgeInsets.symmetric(
                   vertical: 11,
@@ -552,8 +590,9 @@ class _MatchTabState extends State<MatchTab> {
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
                 style: const TextStyle(
-                  fontWeight: FontWeight.w800,
-                  fontSize: 13,
+                  fontFamily: AppText.family,
+                  fontSize: AppText.detailSize,
+                  fontWeight: AppText.detailWeight,
                 ),
               ),
             ),
@@ -572,10 +611,12 @@ class _MatchTabState extends State<MatchTab> {
     visualDensity: VisualDensity.compact,
     selected: selected,
     selectedColor: widget.limeColor,
-    backgroundColor: Colors.white,
+    backgroundColor: RallyDesign.raised,
     labelStyle: TextStyle(
-      color: widget.forestColor,
-      fontWeight: FontWeight.w700,
+      fontFamily: AppText.family,
+      fontSize: AppText.itemSize,
+      fontWeight: AppText.itemWeight,
+      color: selected ? RallyDesign.ink : RallyDesign.text,
     ),
     onSelected: (_) => onTap(),
   );
@@ -595,7 +636,7 @@ class _MatchTabState extends State<MatchTab> {
       height: 40,
       padding: const EdgeInsets.only(left: 12, right: 6),
       decoration: BoxDecoration(
-        color: _venueFilter == '전체' ? Colors.white : widget.limeColor,
+        color: _venueFilter == '전체' ? RallyDesign.raised : widget.limeColor,
         borderRadius: BorderRadius.circular(10),
         border: Border.all(color: widget.forestColor.withValues(alpha: 0.35)),
       ),
@@ -605,11 +646,16 @@ class _MatchTabState extends State<MatchTab> {
           Text(
             _venueFilter == '전체' ? '시설' : _venueFilter,
             style: TextStyle(
-              color: widget.forestColor,
-              fontWeight: FontWeight.w700,
+              fontFamily: AppText.family,
+              fontSize: AppText.itemSize,
+              fontWeight: AppText.itemWeight,
+              color: _venueFilter == '전체' ? RallyDesign.text : RallyDesign.ink,
             ),
           ),
-          Icon(Icons.arrow_drop_down, color: widget.forestColor),
+          Icon(
+            Icons.arrow_drop_down,
+            color: _venueFilter == '전체' ? RallyDesign.text : RallyDesign.ink,
+          ),
         ],
       ),
     ),
@@ -650,8 +696,8 @@ class _MatchTabState extends State<MatchTab> {
           style: OutlinedButton.styleFrom(
             minimumSize: const Size(0, 48),
             padding: const EdgeInsets.symmetric(horizontal: 6),
-            foregroundColor: widget.forestColor,
-            backgroundColor: Colors.white,
+            foregroundColor: RallyDesign.text,
+            backgroundColor: RallyDesign.raised,
           ),
           onPressed: onPressed,
           icon: icon,
@@ -674,7 +720,7 @@ class _MatchTabState extends State<MatchTab> {
     ),
     child: Column(
       children: [
-        Icon(icon, size: 36, color: widget.forestColor),
+        Icon(icon, size: 36, color: RallyDesign.green),
         const SizedBox(height: 10),
         Text(text, textAlign: TextAlign.center),
         if (action != null)
@@ -683,8 +729,10 @@ class _MatchTabState extends State<MatchTab> {
             child: Text(
               action,
               style: TextStyle(
-                color: widget.forestColor,
-                fontWeight: FontWeight.w800,
+                fontFamily: AppText.family,
+                fontSize: AppText.itemSize,
+                fontWeight: AppText.itemWeight,
+                color: RallyDesign.green,
               ),
             ),
           ),
@@ -751,10 +799,12 @@ class _MatchTabState extends State<MatchTab> {
             FilledButton.icon(
               style: FilledButton.styleFrom(
                 minimumSize: const Size(0, 52),
-                backgroundColor: widget.forestColor,
+                backgroundColor: RallyDesign.lime,
+                foregroundColor: RallyDesign.ink,
                 textStyle: const TextStyle(
-                  fontSize: 16,
-                  fontWeight: FontWeight.w800,
+                  fontFamily: AppText.family,
+                  fontSize: AppText.itemSize,
+                  fontWeight: AppText.itemWeight,
                 ),
               ),
               onPressed: widget.guest ? _loginNotice : _openMatchFormSheet,

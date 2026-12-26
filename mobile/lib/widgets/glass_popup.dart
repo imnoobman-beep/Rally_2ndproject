@@ -1,5 +1,8 @@
 import 'dart:ui' show ImageFilter;
 
+import '../design/rally_theme.dart';
+import '../theme/app_text.dart';
+
 import 'package:material_ui/material_ui.dart';
 
 /// Keeps the popup presentation when a MyPage screen opens another page.
@@ -21,14 +24,10 @@ Route<T> glassPopupRoute<T>(
   if (!force && !isInGlassPopup(context)) {
     return MaterialPageRoute<T>(builder: builder);
   }
-  return PageRouteBuilder<T>(
-    opaque: false,
-    barrierColor: const Color(0x38121e16),
-    barrierDismissible: false,
-    fullscreenDialog: true,
-    transitionDuration: Duration.zero,
-    reverseTransitionDuration: Duration.zero,
-    pageBuilder: (context, _, _) => _GlassPopup(builder: builder),
+  return _RallySheetRoute<T>(
+    builder: (_) => _RallySheet(builder: builder),
+    barrierLabel: MaterialLocalizations.of(context).modalBarrierDismissLabel,
+    isDismissible: false,
   );
 }
 
@@ -62,17 +61,7 @@ Widget glassPopupPage(
 
 Widget glassFieldLabel(BuildContext context, String label) => Align(
   alignment: AlignmentDirectional.centerStart,
-  child: DecoratedBox(
-    decoration: BoxDecoration(
-      color: const Color(0xffeaf1e9),
-      borderRadius: BorderRadius.circular(6),
-      border: Border.all(color: const Color(0xffa5b9aa)),
-    ),
-    child: Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 3),
-      child: Text(label, style: Theme.of(context).textTheme.labelMedium),
-    ),
-  ),
+  child: Text(label, style: AppText.item.copyWith(color: RallyDesign.green)),
 );
 
 Widget glassFormField(
@@ -108,20 +97,44 @@ Future<T?> showGlassPopupDialog<T>({
   required WidgetBuilder builder,
   bool barrierDismissible = true,
 }) {
-  final glass = isInGlassPopup(context);
-  return showDialog<T>(
-    context: context,
-    barrierDismissible: barrierDismissible,
-    useSafeArea: !glass,
-    barrierColor: glass ? const Color(0x38121e16) : null,
-    builder: glass
-        ? (context) => _BlurredBackdrop(
-            child: SafeArea(
-              child: _GlassPopupScope(child: Builder(builder: builder)),
-            ),
-          )
-        : builder,
+  if (!isInGlassPopup(context)) {
+    return showDialog<T>(
+      context: context,
+      barrierDismissible: barrierDismissible,
+      builder: builder,
+    );
+  }
+  return Navigator.of(context, rootNavigator: true).push<T>(
+    _RallySheetRoute<T>(
+      builder: (_) => _RallySheet(builder: builder),
+      barrierLabel: MaterialLocalizations.of(context).modalBarrierDismissLabel,
+      isDismissible: barrierDismissible,
+    ),
   );
+}
+
+class _RallySheetRoute<T> extends ModalBottomSheetRoute<T> {
+  _RallySheetRoute({
+    required super.builder,
+    required super.barrierLabel,
+    required super.isDismissible,
+  }) : super(
+         isScrollControlled: true,
+         useSafeArea: true,
+         enableDrag: false,
+         showDragHandle: false,
+         constraints: const BoxConstraints(maxWidth: 560),
+         backgroundColor: RallyDesign.background,
+         modalBarrierColor: const Color(0x5508120d),
+         shape: const RoundedRectangleBorder(
+           borderRadius: BorderRadius.vertical(top: Radius.circular(26)),
+         ),
+         clipBehavior: Clip.antiAlias,
+       );
+
+  @override
+  Widget buildModalBarrier() =>
+      _BlurredBackdrop(child: super.buildModalBarrier());
 }
 
 class _BlurredBackdrop extends StatelessWidget {
@@ -223,192 +236,62 @@ class _InsetInputBorder extends OutlineInputBorder {
         ..shader = const LinearGradient(
           begin: Alignment.topCenter,
           end: Alignment.bottomCenter,
-          colors: [Color(0x00ffffff), Color(0xd9ffffff)],
+          colors: [Color(0x0092d4ae), Color(0x2592d4ae)],
         ).createShader(bottom),
     );
     canvas.restore();
   }
 }
 
-class _GlassPopup extends StatelessWidget {
-  const _GlassPopup({required this.builder});
+class _RallySheet extends StatelessWidget {
+  const _RallySheet({required this.builder});
 
   final WidgetBuilder builder;
 
-  static const _forest = Color(0xff213c2e);
-  static const _rim = Color(0xffaab9aa);
-  static const _radius = BorderRadius.all(Radius.circular(26));
-
   @override
   Widget build(BuildContext context) {
-    final base = Theme.of(context);
-    final scheme = ColorScheme.fromSeed(
-      seedColor: _forest,
-      primary: _forest,
-      surface: const Color(0xfff3f5ef),
-    );
-    final border = _InsetInputBorder(
-      borderRadius: BorderRadius.circular(12),
-      borderSide: const BorderSide(color: Color(0x8c607569), width: 0.8),
+    final base = RallyDesign.theme();
+    const border = _InsetInputBorder(
+      borderRadius: BorderRadius.all(Radius.circular(12)),
+      borderSide: BorderSide(color: RallyDesign.stroke),
     );
     final theme = base.copyWith(
-      colorScheme: scheme,
-      scaffoldBackgroundColor: Colors.transparent,
-      canvasColor: scheme.surface,
-      textTheme: base.textTheme.apply(
-        bodyColor: _forest,
-        displayColor: _forest,
-      ),
-      appBarTheme: const AppBarTheme(
-        backgroundColor: Color(0x80f3f5ef),
-        foregroundColor: _forest,
-        elevation: 0,
+      appBarTheme: base.appBarTheme.copyWith(
+        backgroundColor: RallyDesign.background,
+        foregroundColor: RallyDesign.green,
         scrolledUnderElevation: 0,
-        centerTitle: false,
-        titleSpacing: 14,
       ),
-      inputDecorationTheme: InputDecorationTheme(
-        filled: true,
-        fillColor: const Color(0xffe3ebe4),
-        contentPadding: const EdgeInsets.symmetric(
-          horizontal: 12,
-          vertical: 12,
-        ),
+      inputDecorationTheme: base.inputDecorationTheme.copyWith(
         border: border,
         enabledBorder: border,
-        disabledBorder: border,
-        errorBorder: border.copyWith(
-          borderSide: BorderSide(color: scheme.error),
-        ),
-        focusedErrorBorder: border.copyWith(
-          borderSide: BorderSide(color: scheme.error, width: 1.2),
-        ),
         focusedBorder: border.copyWith(
-          borderSide: const BorderSide(color: _forest, width: 1.2),
-        ),
-        labelStyle: const TextStyle(color: _forest),
-      ),
-      filledButtonTheme: FilledButtonThemeData(
-        style:
-            FilledButton.styleFrom(
-              padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 14),
-              backgroundColor: _forest,
-              foregroundColor: Colors.white,
-              elevation: 4,
-              shadowColor: const Color(0x80213c2e),
-            ).copyWith(
-              backgroundBuilder: (context, states, child) =>
-                  states.contains(WidgetState.disabled)
-                  ? child ?? const SizedBox.shrink()
-                  : DecoratedBox(
-                      decoration: const BoxDecoration(
-                        gradient: LinearGradient(
-                          begin: Alignment.topCenter,
-                          end: Alignment.bottomCenter,
-                          colors: [Color(0xff436b53), Color(0xff203d2e)],
-                        ),
-                      ),
-                      child: child,
-                    ),
-            ),
-      ),
-      outlinedButtonTheme: OutlinedButtonThemeData(
-        style: OutlinedButton.styleFrom(
-          foregroundColor: _forest,
-          backgroundColor: const Color(0xd9f8fbf7),
-          side: const BorderSide(color: Color(0xd9ffffff), width: 0.8),
-          elevation: 3,
-          shadowColor: const Color(0x70213c2e),
+          borderSide: const BorderSide(color: RallyDesign.lime),
         ),
       ),
-      chipTheme: base.chipTheme.copyWith(
-        elevation: 3,
-        pressElevation: 1,
-        shadowColor: const Color(0x6e213c2e),
-        backgroundColor: const Color(0xadffffff),
-        selectedColor: const Color(0xffd4e6d2),
-        secondarySelectedColor: const Color(0xffd4e6d2),
-        side: const BorderSide(color: Color(0xbfffffff), width: 0.8),
-      ),
-      cardTheme: CardThemeData(
-        elevation: 3,
-        shadowColor: const Color(0x54213c2e),
-        color: const Color(0xaff7faf4),
+      dialogTheme: base.dialogTheme.copyWith(
+        alignment: Alignment.bottomCenter,
+        insetPadding: EdgeInsets.zero,
+        constraints: const BoxConstraints(minWidth: 560),
+        backgroundColor: RallyDesign.background,
         surfaceTintColor: Colors.transparent,
-        margin: const EdgeInsets.symmetric(vertical: 5, horizontal: 3),
-        shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(14),
-          side: const BorderSide(color: Color(0xc9ffffff), width: 0.8),
-        ),
+        shape: const RoundedRectangleBorder(),
       ),
-      dialogTheme: DialogThemeData(
-        backgroundColor: const Color(0xd9edf2ea),
-        surfaceTintColor: Colors.transparent,
-        shape: RoundedRectangleBorder(
-          borderRadius: _radius,
-          side: const BorderSide(color: Color(0xeaffffff), width: 1),
-        ),
-        elevation: 16,
-      ),
-      dividerColor: const Color(0xffc9d4c8),
     );
     final keyboard = MediaQuery.viewInsetsOf(context).bottom;
-    return _BlurredBackdrop(
-      child: SafeArea(
-        minimum: const EdgeInsets.fromLTRB(14, 12, 14, 18),
-        child: Padding(
-          padding: EdgeInsets.only(bottom: keyboard),
-          child: Center(
-            child: ConstrainedBox(
-              constraints: const BoxConstraints(maxWidth: 560, maxHeight: 860),
-              child: DecoratedBox(
-                decoration: const BoxDecoration(
-                  borderRadius: _radius,
-                  boxShadow: [
-                    BoxShadow(color: _rim, offset: Offset(0, 5)),
-                    BoxShadow(
-                      color: Color(0x75142118),
-                      offset: Offset(0, 14),
-                      blurRadius: 30,
-                    ),
-                  ],
-                ),
-                child: ClipRRect(
-                  borderRadius: _radius,
-                  child: Container(
-                    foregroundDecoration: BoxDecoration(
-                      borderRadius: _radius,
-                      border: Border.all(
-                        color: const Color(0xeaffffff),
-                        width: 1,
-                      ),
-                    ),
-                    decoration: const BoxDecoration(
-                      borderRadius: _radius,
-                      gradient: LinearGradient(
-                        begin: Alignment.topLeft,
-                        end: Alignment.bottomRight,
-                        colors: [
-                          Color(0xfaf6f9f4),
-                          Color(0xf5dce8de),
-                          Color(0xfae8efe6),
-                        ],
-                        stops: [0, .46, 1],
-                      ),
-                    ),
-                    child: MediaQuery.removeViewInsets(
-                      context: context,
-                      removeBottom: true,
-                      child: Theme(
-                        data: theme,
-                        child: _GlassPopupScope(
-                          child: Builder(builder: builder),
-                        ),
-                      ),
-                    ),
-                  ),
-                ),
-              ),
+    return Padding(
+      padding: EdgeInsets.only(bottom: keyboard),
+      child: MediaQuery.removeViewInsets(
+        context: context,
+        removeBottom: true,
+        child: SafeArea(
+          top: false,
+          child: ConstrainedBox(
+            constraints: BoxConstraints(
+              maxHeight: MediaQuery.sizeOf(context).height * .92,
+            ),
+            child: Theme(
+              data: theme,
+              child: _GlassPopupScope(child: Builder(builder: builder)),
             ),
           ),
         ),

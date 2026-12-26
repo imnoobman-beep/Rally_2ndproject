@@ -1,11 +1,15 @@
+import '../theme/app_text.dart';
+
 import 'dart:math';
 
 import 'package:material_ui/material_ui.dart';
 
+import '../design/rally_theme.dart';
+
 import '../widgets/shuttle_icon.dart';
 
-const _forest = Color(0xff123e2c);
-const _sand = Color(0xfff1ead7);
+const _forest = RallyDesign.green;
+const _sand = RallyDesign.surface;
 
 class ShuttleDraw extends StatefulWidget {
   const ShuttleDraw({super.key});
@@ -85,7 +89,12 @@ class _ShuttleDrawState extends State<ShuttleDraw>
       children: [
         Text(
           team,
-          style: const TextStyle(color: _forest, fontWeight: FontWeight.bold),
+          style: const TextStyle(
+            fontFamily: AppText.family,
+            fontSize: AppText.subtitleSize,
+            fontWeight: AppText.subtitleWeight,
+            color: _forest,
+          ),
         ),
         const SizedBox(height: 6),
         Text(members.map(_name).join(' · '), textAlign: TextAlign.center),
@@ -166,10 +175,12 @@ class _ShuttleDrawState extends State<ShuttleDraw>
                               overflow: TextOverflow.ellipsis,
                               textAlign: TextAlign.center,
                               style: TextStyle(
+                                fontFamily: AppText.family,
+                                fontSize: AppText.subtitleSize,
+                                fontWeight: AppText.subtitleWeight,
                                 color: i == _server
                                     ? const Color(0xffeaff7a)
                                     : Colors.white,
-                                fontWeight: FontWeight.w800,
                               ),
                             ),
                           ),
@@ -205,8 +216,10 @@ class _ShuttleDrawState extends State<ShuttleDraw>
                       const Text(
                         'VS',
                         style: TextStyle(
+                          fontFamily: AppText.family,
+                          fontSize: AppText.subtitleSize,
+                          fontWeight: AppText.subtitleWeight,
                           color: _forest,
-                          fontWeight: FontWeight.w900,
                         ),
                       ),
                       _team('B팀', _teams.skip(_count ~/ 2)),
@@ -225,8 +238,10 @@ class _ShuttleDrawState extends State<ShuttleDraw>
                         : '첫 서브  ·  ${_name(_server!)}',
                     textAlign: TextAlign.center,
                     style: const TextStyle(
+                      fontFamily: AppText.family,
+                      fontSize: AppText.itemSize,
+                      fontWeight: AppText.itemWeight,
                       color: _forest,
-                      fontWeight: FontWeight.bold,
                     ),
                   ),
                 ),

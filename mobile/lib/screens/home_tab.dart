@@ -1,3 +1,7 @@
+import '../theme/app_text.dart';
+
+import '../design/rally_theme.dart';
+
 import 'package:material_ui/material_ui.dart';
 
 import '../services/auth_service.dart';
@@ -15,7 +19,7 @@ class HomeTab extends StatefulWidget {
 }
 
 class _HomeTabState extends State<HomeTab> {
-  static const forest = Color(0xff123e2c);
+  static const forest = RallyDesign.green;
   int index = 0;
   late final RallyCalendar _calendar =
       widget.calendar ??
@@ -43,7 +47,7 @@ class _HomeTabState extends State<HomeTab> {
                   decoration: BoxDecoration(
                     border: Border(
                       bottom: BorderSide(
-                        color: index == i ? forest : Colors.black12,
+                        color: index == i ? forest : RallyDesign.stroke,
                         width: index == i ? 3 : 1,
                       ),
                     ),
@@ -51,8 +55,10 @@ class _HomeTabState extends State<HomeTab> {
                   child: Text(
                     name,
                     style: TextStyle(
-                      fontWeight: FontWeight.bold,
-                      color: index == i ? forest : Colors.black54,
+                      fontFamily: AppText.family,
+                      fontSize: AppText.itemSize,
+                      fontWeight: AppText.itemWeight,
+                      color: index == i ? forest : RallyDesign.muted,
                     ),
                   ),
                 ),

@@ -1,3 +1,5 @@
+import '../theme/app_text.dart';
+
 import 'dart:async';
 import 'dart:ui' as ui;
 
@@ -99,9 +101,10 @@ class _SplashScreenState extends State<SplashScreen>
             ? const Text(
                 'Rally',
                 style: TextStyle(
-                  fontSize: 60,
+                  fontFamily: AppText.family,
+                  fontSize: AppText.titleSize,
+                  fontWeight: AppText.titleWeight,
                   fontStyle: FontStyle.italic,
-                  fontWeight: FontWeight.bold,
                   color: Color(0xffd5f347),
                 ),
               )

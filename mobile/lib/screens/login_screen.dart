@@ -1,3 +1,7 @@
+import '../theme/app_text.dart';
+
+import '../design/rally_theme.dart';
+
 import '../services/social_login.dart'
     if (dart.library.js_interop) '../services/social_login_web.dart';
 
@@ -11,15 +15,18 @@ class LoginScreen extends StatefulWidget {
   final WidgetBuilder homeBuilder;
   final WidgetBuilder guestBuilder;
 
-  const LoginScreen({super.key, required this.homeBuilder, required this.guestBuilder});
+  const LoginScreen({
+    super.key,
+    required this.homeBuilder,
+    required this.guestBuilder,
+  });
 
   @override
   State<LoginScreen> createState() => _LoginScreenState();
 }
 
 class _LoginScreenState extends State<LoginScreen> {
-  static const Color _forest = Color(0xff123e2c);
-  static const Color _cream = Color(0xfffff9ec);
+  static const Color _cream = RallyDesign.background;
 
   final TextEditingController _idCtrl = TextEditingController();
   final TextEditingController _pwCtrl = TextEditingController();
@@ -32,7 +39,9 @@ class _LoginScreenState extends State<LoginScreen> {
     final navigator = Navigator.of(context);
     navigator.pushReplacement(MaterialPageRoute(builder: widget.homeBuilder));
     if (AuthService.isAdmin) {
-      navigator.push(MaterialPageRoute(builder: (_) => const AdminMemberScreen()));
+      navigator.push(
+        MaterialPageRoute(builder: (_) => const AdminMemberScreen()),
+      );
     }
   }
 
@@ -135,9 +144,10 @@ class _LoginScreenState extends State<LoginScreen> {
                     'RALLY',
                     textAlign: TextAlign.center,
                     style: TextStyle(
-                      color: _forest,
-                      fontSize: 44,
-                      fontWeight: FontWeight.w900,
+                      fontFamily: AppText.family,
+                      fontSize: AppText.titleSize,
+                      fontWeight: AppText.titleWeight,
+                      color: RallyDesign.green,
                       fontStyle: FontStyle.italic,
                     ),
                   ),
@@ -145,7 +155,12 @@ class _LoginScreenState extends State<LoginScreen> {
                   const Text(
                     '배드민턴 매칭 & 코트 커뮤니티',
                     textAlign: TextAlign.center,
-                    style: TextStyle(color: Colors.black54, fontSize: 14),
+                    style: TextStyle(
+                      fontFamily: AppText.family,
+                      fontSize: AppText.detailSize,
+                      fontWeight: AppText.detailWeight,
+                      color: RallyDesign.muted,
+                    ),
                   ),
                   const SizedBox(height: 32),
                   TextField(
@@ -153,7 +168,7 @@ class _LoginScreenState extends State<LoginScreen> {
                     decoration: InputDecoration(
                       labelText: '아이디 (예: admin)',
                       filled: true,
-                      fillColor: Colors.white,
+                      fillColor: RallyDesign.surface,
                       border: OutlineInputBorder(
                         borderRadius: BorderRadius.circular(12),
                       ),
@@ -167,7 +182,7 @@ class _LoginScreenState extends State<LoginScreen> {
                     decoration: InputDecoration(
                       labelText: '비밀번호',
                       filled: true,
-                      fillColor: Colors.white,
+                      fillColor: RallyDesign.surface,
                       border: OutlineInputBorder(
                         borderRadius: BorderRadius.circular(12),
                       ),
@@ -178,8 +193,8 @@ class _LoginScreenState extends State<LoginScreen> {
                     height: 50,
                     child: ElevatedButton(
                       style: ElevatedButton.styleFrom(
-                        backgroundColor: _forest,
-                        foregroundColor: Colors.white,
+                        backgroundColor: RallyDesign.lime,
+                        foregroundColor: RallyDesign.ink,
                         shape: RoundedRectangleBorder(
                           borderRadius: BorderRadius.circular(12),
                         ),
@@ -190,20 +205,23 @@ class _LoginScreenState extends State<LoginScreen> {
                           : const Text(
                               '로그인',
                               style: TextStyle(
-                                fontSize: 16,
-                                fontWeight: FontWeight.bold,
+                                fontFamily: AppText.family,
+                                fontSize: AppText.itemSize,
+                                fontWeight: AppText.itemWeight,
                               ),
                             ),
                     ),
                   ),
                   const SizedBox(height: 12),
                   OutlinedButton.icon(
-                    onPressed: _loading ? null : () {
-                      FocusScope.of(context).unfocus();
-                      Navigator.of(context).push(
-                        MaterialPageRoute(builder: widget.guestBuilder),
-                      );
-                    },
+                    onPressed: _loading
+                        ? null
+                        : () {
+                            FocusScope.of(context).unfocus();
+                            Navigator.of(context).push(
+                              MaterialPageRoute(builder: widget.guestBuilder),
+                            );
+                          },
                     icon: const Icon(Icons.person_outline),
                     label: const Text('게스트로 시작하기'),
                   ),
@@ -217,8 +235,10 @@ class _LoginScreenState extends State<LoginScreen> {
                     child: const Text(
                       '계정이 없으신가요? 회원가입',
                       style: TextStyle(
-                        color: _forest,
-                        fontWeight: FontWeight.bold,
+                        fontFamily: AppText.family,
+                        fontSize: AppText.itemSize,
+                        fontWeight: AppText.itemWeight,
+                        color: RallyDesign.green,
                       ),
                     ),
                   ),
@@ -230,7 +250,12 @@ class _LoginScreenState extends State<LoginScreen> {
                         padding: EdgeInsets.symmetric(horizontal: 12),
                         child: Text(
                           '소셜 계정으로 간편 로그인',
-                          style: TextStyle(color: Colors.black54, fontSize: 12),
+                          style: TextStyle(
+                            fontFamily: AppText.family,
+                            fontSize: AppText.detailSize,
+                            fontWeight: AppText.detailWeight,
+                            color: RallyDesign.muted,
+                          ),
                         ),
                       ),
                       Expanded(child: Divider()),
@@ -250,7 +275,11 @@ class _LoginScreenState extends State<LoginScreen> {
                       onPressed: _loading ? null : () => _startSocial('KAKAO'),
                       child: const Text(
                         '카카오로 로그인',
-                        style: TextStyle(fontWeight: FontWeight.bold),
+                        style: TextStyle(
+                          fontFamily: AppText.family,
+                          fontSize: AppText.itemSize,
+                          fontWeight: AppText.itemWeight,
+                        ),
                       ),
                     ),
                   ),
@@ -268,7 +297,11 @@ class _LoginScreenState extends State<LoginScreen> {
                       onPressed: _loading ? null : () => _startSocial('NAVER'),
                       child: const Text(
                         '네이버로 로그인',
-                        style: TextStyle(fontWeight: FontWeight.bold),
+                        style: TextStyle(
+                          fontFamily: AppText.family,
+                          fontSize: AppText.itemSize,
+                          fontWeight: AppText.itemWeight,
+                        ),
                       ),
                     ),
                   ),
@@ -287,7 +320,11 @@ class _LoginScreenState extends State<LoginScreen> {
                       onPressed: _loading ? null : () => _startSocial('GOOGLE'),
                       child: const Text(
                         'Google 계정으로 로그인',
-                        style: TextStyle(fontWeight: FontWeight.bold),
+                        style: TextStyle(
+                          fontFamily: AppText.family,
+                          fontSize: AppText.itemSize,
+                          fontWeight: AppText.itemWeight,
+                        ),
                       ),
                     ),
                   ),
