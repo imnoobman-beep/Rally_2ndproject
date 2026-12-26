@@ -290,27 +290,6 @@ class _MyPageTabState extends State<MyPageTab> with WidgetsBindingObserver {
             ),
           ),
         ),
-        if (kIsWeb)
-          WebGrowthCard(
-            key: ValueKey(AuthService.currentId),
-            signedIn: AuthService.isLoggedIn,
-          ),
-        if (!kIsWeb && io.Platform.isAndroid)
-          Card(
-            child: ExpansionTile(
-              leading: const Icon(Icons.sports_tennis, color: _forest),
-              initiallyExpanded: true,
-              title: const Text('내 영상 기록'),
-              subtitle: const Text('영상별 성장 분석 · 본인 지정 기록'),
-              childrenPadding: const EdgeInsets.fromLTRB(12, 0, 12, 16),
-              children: [
-                GuestHistory(
-                  key: ValueKey(AuthService.currentId),
-                  mineOnly: true,
-                ),
-              ],
-            ),
-          ),
         if (due.isNotEmpty)
           Card(
             color: const Color(0xffeaf5bb),
@@ -335,6 +314,38 @@ class _MyPageTabState extends State<MyPageTab> with WidgetsBindingObserver {
         const SizedBox(height: 12),
         _MyPageMenuGrid(
           tiles: [
+            if (kIsWeb || io.Platform.isAndroid)
+              _MyPageMenuTile(
+                icon: Icons.sports_tennis,
+                title: '내 영상 기록',
+                subtitle: '영상별 성장 분석',
+                tone: const Color(0xffd0e8df),
+                accent: const Color(0xff226452),
+                onTap: () => _show(
+                  Builder(
+                    builder: (context) => glassPopupPage(
+                      context,
+                      appBar: AppBar(title: const Text('내 영상 기록')),
+                      body: ListView(
+                        shrinkWrap: true,
+                        padding: const EdgeInsets.all(16),
+                        children: [
+                          if (kIsWeb)
+                            WebGrowthCard(
+                              key: ValueKey(AuthService.currentId),
+                              signedIn: AuthService.isLoggedIn,
+                            )
+                          else
+                            GuestHistory(
+                              key: ValueKey(AuthService.currentId),
+                              mineOnly: true,
+                            ),
+                        ],
+                      ),
+                    ),
+                  ),
+                ),
+              ),
             _MyPageMenuTile(
               icon: Icons.groups_outlined,
               title: '모임',
