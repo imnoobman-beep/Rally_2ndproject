@@ -17,7 +17,7 @@ import 'screens/admin_member_screen.dart';
 import 'screens/mypage_tab.dart' show MyPageTab, openTournamentRecords;
 import 'services/auth_service.dart';
 import 'services/rally_calendar.dart';
-import 'widgets/home_calendar.dart';
+import 'screens/group_schedule.dart';
 import 'services/social_login.dart'
     if (dart.library.js_interop) 'services/social_login_web.dart';
 
@@ -84,6 +84,7 @@ class _RallyScreenState extends State<RallyScreen>
     Icons.person_outline,
   ];
   int tab = 0;
+  int _matchRefresh = 0;
   late final RallyCalendar _calendar = RallyCalendar(
     guest: widget.guest,
     memberId: AuthService.currentId,
@@ -147,6 +148,7 @@ class _RallyScreenState extends State<RallyScreen>
     setState(() {
       _swiping = false;
       tab = value;
+      if (value == 1) _matchRefresh++;
     });
     // 버튼으로 여러 페이지를 넘을 때 중간 페이지를 새 선택으로 처리하지 않습니다.
     final version = ++_buttonScrollVersion;
@@ -233,6 +235,7 @@ class _RallyScreenState extends State<RallyScreen>
       final changed = destination != _swipeOrigin;
       setState(() {
         tab = destination;
+        if (changed && destination == 1) _matchRefresh++;
         _swiping = false;
         _swipePage = destination.toDouble();
       });
@@ -276,8 +279,8 @@ class _RallyScreenState extends State<RallyScreen>
     super.dispose();
   }
 
-  void _openCalendar({bool showTournament = true}) {
-    showModalBottomSheet<void>(
+  Future<void> _openCalendar({bool showTournament = true}) async {
+    await showModalBottomSheet<void>(
       context: context,
       isScrollControlled: true,
       useSafeArea: true,
@@ -309,12 +312,13 @@ class _RallyScreenState extends State<RallyScreen>
                   icon: const Icon(Icons.emoji_events_outlined),
                   label: const Text('대회 참가 기록'),
                 ),
-              RallyCalendarPanel(calendar: _calendar),
+              GroupCalendarPanel(calendar: _calendar),
             ],
           ),
         ),
       ),
     );
+    if (mounted) setState(() => _matchRefresh++);
   }
 
   Widget _pageHeading(int pageIndex) => Row(
@@ -359,6 +363,7 @@ class _RallyScreenState extends State<RallyScreen>
             guest: widget.guest,
             currentUserId: AuthService.currentId,
             calendar: _calendar,
+            refresh: _matchRefresh,
             forestColor: forest,
             limeColor: lime,
             sandColor: sand,

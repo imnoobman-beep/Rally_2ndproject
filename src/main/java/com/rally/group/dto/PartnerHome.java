@@ -38,6 +38,9 @@ public final class PartnerHome {
     public static class Match {
         public final RecruitmentDto post;
         public final String partner;
+        @com.fasterxml.jackson.annotation.JsonIgnore public String partnerActor;
+        /** Korean calendar days Bluetooth recorded both partners near each other. */
+        public int daysTogether;
 
         public Match(RecruitmentDto post, String partner) {
             this.post = post;

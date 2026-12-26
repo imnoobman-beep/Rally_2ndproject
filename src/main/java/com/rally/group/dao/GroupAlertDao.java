@@ -39,6 +39,13 @@ public class GroupAlertDao {
                 + "VALUES (?, 'RECRUITMENT', ?, ?, ?, ?, UTC_TIMESTAMP(3))", actor, title, clubId, recruitmentId, key);
     }
 
+    /** One invitation per recruitment, however often the author repeats it. */
+    public void invite(String actor, String title, Long clubId, long recruitmentId) {
+        jdbc.update("INSERT INTO group_inbox (actor, kind, title, club_id, recruitment_id, reminder_key, created_at) "
+                + "VALUES (?, 'RECRUITMENT', ?, ?, ?, ?, UTC_TIMESTAMP(3))" + KEEP_ORIGINAL,
+                actor, title, clubId, recruitmentId, "INVITE:" + recruitmentId);
+    }
+
     public void readTalk(String actor, long recruitmentId) {
         jdbc.update("UPDATE group_inbox SET read_at = UTC_TIMESTAMP(3) WHERE actor = ? AND reminder_key = ? AND read_at IS NULL",
                 actor, "TALK:" + recruitmentId);

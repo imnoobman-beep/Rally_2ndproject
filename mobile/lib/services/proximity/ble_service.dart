@@ -202,15 +202,20 @@ class BleService {
     return ClubBleObservation(token, device.rssi);
   }
 
-  Stream<ClubBleObservation> scanClub(String ownToken) async* {
-    await for (final device in _scanner.scanForDevices(
-      withServices: [],
-      scanMode: ScanMode.lowLatency,
-    )) {
-      final observation = parseClubObservation(device, ownToken);
-      if (observation != null) yield observation;
-    }
-  }
+  Stream<ClubBleObservation> scanClub(String ownToken) => clubObservations(
+    _scanner.scanForDevices(withServices: [], scanMode: ScanMode.lowLatency),
+    ownToken,
+  );
+
+  // async*의 await for로 만들면 다음 회원 신호가 올 때까지 구독 취소가 끝나지 않는다.
+  // 상대가 먼저 종료하면 신호가 더 오지 않으므로 변환만 하여 취소를 바로 전달한다.
+  static Stream<ClubBleObservation> clubObservations(
+    Stream<DiscoveredDevice> devices,
+    String ownToken,
+  ) => devices.expand((device) {
+    final observation = parseClubObservation(device, ownToken);
+    return [?observation];
+  });
 
   // BLE 신호 송신 종료
   Future<void> stopAdvertising() async {

@@ -224,7 +224,8 @@ class _ClubDirectoryState extends State<ClubDirectory> {
           value: _nearby,
           onChanged: (value) => setState(() => _nearby = value),
         ),
-        if (_filtersOpen) _filters(),
+        if (_filtersOpen)
+          Padding(padding: const EdgeInsets.only(top: 12), child: _filters()),
         Align(
           alignment: Alignment.centerRight,
           child: TextButton.icon(
@@ -376,18 +377,22 @@ class _ClubDirectoryState extends State<ClubDirectory> {
     ],
   );
 
+  static InputDecoration _filterField(String label) =>
+      InputDecoration(labelText: label, border: const OutlineInputBorder());
+
   Widget _filters() => Column(
     crossAxisAlignment: CrossAxisAlignment.stretch,
+    spacing: 14,
     children: [
       TextField(
         controller: _region,
-        decoration: const InputDecoration(labelText: '활동 지역'),
+        decoration: _filterField('활동 지역'),
         onSubmitted: (_) => _reload(),
       ),
       DropdownButtonFormField<int>(
         key: ValueKey('day-$_day'),
         initialValue: _day,
-        decoration: const InputDecoration(labelText: '활동 요일'),
+        decoration: _filterField('활동 요일'),
         items: [
           const DropdownMenuItem(value: 0, child: Text('전체')),
           for (var i = 0; i < clubWeekdays.length; i++)
@@ -401,7 +406,7 @@ class _ClubDirectoryState extends State<ClubDirectory> {
       DropdownButtonFormField<String>(
         key: ValueKey('period-$_period'),
         initialValue: _period,
-        decoration: const InputDecoration(labelText: '활동 시간대'),
+        decoration: _filterField('활동 시간대'),
         items: [
           for (final item in clubPeriods.entries)
             DropdownMenuItem(value: item.key, child: Text(item.value)),
@@ -414,7 +419,7 @@ class _ClubDirectoryState extends State<ClubDirectory> {
       DropdownButtonFormField<int>(
         key: ValueKey('fee-$_maxFee'),
         initialValue: _maxFee ?? -1,
-        decoration: const InputDecoration(labelText: '월 회비 상한'),
+        decoration: _filterField('월 회비 상한'),
         items: [
           const DropdownMenuItem(value: -1, child: Text('전체')),
           for (final fee in [0, 20000, 50000, 100000])
@@ -431,7 +436,7 @@ class _ClubDirectoryState extends State<ClubDirectory> {
       DropdownButtonFormField<String>(
         key: ValueKey('sort-$_sort'),
         initialValue: _sort,
-        decoration: const InputDecoration(labelText: '정렬'),
+        decoration: _filterField('정렬'),
         items: const [
           DropdownMenuItem(value: '', child: Text('이름순')),
           DropdownMenuItem(value: 'members', child: Text('회원 수순')),

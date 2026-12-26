@@ -1,9 +1,12 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:url_launcher/url_launcher.dart';
 
+import '../services/activity_link_api.dart';
 import '../services/group_venue.dart';
+import '../services/recruitment_api.dart';
 import '../widgets/glass_popup.dart';
 import '../widgets/map_search_dialog.dart';
+import 'group_venue_screen.dart';
 
 class GroupVenueField extends StatelessWidget {
   const GroupVenueField({
@@ -88,8 +91,11 @@ class GroupVenueField extends StatelessWidget {
 }
 
 class GroupVenueLink extends StatelessWidget {
-  const GroupVenueLink({super.key, required this.venue});
+  const GroupVenueLink({super.key, required this.venue, this.api});
   final GroupVenue venue;
+
+  /// 있으면 구장 리뷰와 이 장소의 공개 모임을 볼 수 있습니다.
+  final RecruitmentApi? api;
 
   @override
   Widget build(BuildContext context) => Wrap(
@@ -116,6 +122,18 @@ class GroupVenueLink extends StatelessWidget {
           }
         },
       ),
+      if (api case final api?)
+        TextButton.icon(
+          icon: const Icon(Icons.star_outline),
+          label: const Text('구장 리뷰·모임'),
+          onPressed: () => Navigator.of(context).push<void>(
+            glassPopupRoute(
+              context,
+              builder: (_) =>
+                  GroupVenueScreen(api: api, place: PlaceQuery.venue(venue)),
+            ),
+          ),
+        ),
     ],
   );
 }

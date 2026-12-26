@@ -1,12 +1,15 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../widgets/glass_popup.dart';
+import '../widgets/login_prompt.dart';
 
+import '../services/activity_link_api.dart';
 import '../services/club_community_api.dart';
 import '../services/group_client.dart';
 import '../services/group_personal_api.dart';
 import '../services/recruitment_api.dart';
 import '../services/recruitment_talk_api.dart';
+import 'activity_links_section.dart';
 import 'club_checkin_screen.dart';
 import 'group_favorite_button.dart';
 import 'group_widgets.dart';
@@ -160,7 +163,8 @@ class _RecruitmentActivityScreenState extends State<RecruitmentActivityScreen> {
         if (!member) Text('활동 ${groupDate(context, post.startsAt)}'),
         Text('신청 마감 ${groupDate(context, post.deadline)}'),
         Text(post.location),
-        if (post.venueInfo case final venue?) GroupVenueLink(venue: venue),
+        if (post.venueInfo case final venue?)
+          GroupVenueLink(venue: venue, api: widget.api),
         if ((post.clubName ?? post.author) case final author?)
           Text('작성 · $author'),
         Text(
@@ -223,6 +227,20 @@ class _RecruitmentActivityScreenState extends State<RecruitmentActivityScreen> {
               label: const Text('확정자 대화'),
             ),
           ),
+        // 확정된 사람이 있는 모집만 경기와 영상 분석으로 이어집니다.
+        if (activity.canTalk && !member)
+          ActivityLinksSection(
+            key: ValueKey(activity),
+            transport: widget.api.transport,
+            target: ActivityTarget.recruitment,
+            id: post.id,
+            plan: ActivityPlan(
+              title: post.title,
+              startsAt: post.startsAt,
+              place: post.location,
+              venue: post.venueInfo,
+            ),
+          ),
         if (activity.canApply) ...[
           if (full) const Text('정원이 찼습니다. 대기를 신청하면 자리가 났을 때 작성자가 확정합니다.'),
           ApplicationMessageField(controller: _message, enabled: !_saving),
@@ -244,7 +262,7 @@ class _RecruitmentActivityScreenState extends State<RecruitmentActivityScreen> {
             ),
           ),
         ],
-        if (widget.api.guest && open) const Text('신청하려면 로그인해 주세요.'),
+        if (widget.api.guest && open) const LoginPrompt('신청하려면 로그인해 주세요.'),
         if (activity.canCancel)
           OutlinedButton(
             onPressed: _saving

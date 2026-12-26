@@ -9,6 +9,7 @@ import java.sql.Timestamp;
 import java.sql.Types;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.function.BooleanSupplier;
 
 import javax.sql.DataSource;
 
@@ -206,21 +207,59 @@ public class MatchDao {
         }
     }
 
-    public void delete(Long id) {
-        String sql = "DELETE FROM match_entry WHERE id = ?";
+    /** 점수, 활동 기록, 자기 리뷰, 구장 리뷰 중 하나라도 남은 경기인지 확인합니다. */
+    public boolean hasRecords(Long id) {
+        String sql = "SELECT EXISTS (SELECT 1 FROM match_entry WHERE id = ? AND score_version > 0) "
+                + "OR EXISTS (SELECT 1 FROM match_journal WHERE match_id = ?) "
+                + "OR EXISTS (SELECT 1 FROM venue_review WHERE match_id = ?)";
+        try (Connection conn = getConnection();
+             PreparedStatement ps = conn.prepareStatement(sql)) {
+            for (int i = 1; i <= 3; i++) ps.setLong(i, id);
+            try (ResultSet rs = ps.executeQuery()) {
+                return rs.next() && rs.getBoolean(1);
+            }
+        } catch (SQLException e) {
+            throw new IllegalStateException("Failed to read match records", e);
+        }
+    }
+
+    /** 확인한 뒤 점수가 저장되었다면 삭제하지 않고 false를 돌려줍니다. */
+    public boolean delete(Long id, int scoreVersion) {
+        String sql = "DELETE FROM match_entry WHERE id = ? AND score_version = ?";
         try (Connection conn = getConnection();
              PreparedStatement ps = conn.prepareStatement(sql)) {
             ps.setLong(1, id);
-            ps.executeUpdate();
+            ps.setInt(2, scoreVersion);
+            return ps.executeUpdate() == 1;
         } catch (Exception e) {
             throw new IllegalStateException("Failed to delete match", e);
         }
     }
 
-    public void joinMatch(Long matchId, String memberId) {
+    /** 경기를 잠근 채 확인해 동시에 신청해도 정원을 넘지 않습니다. 정원이 찼거나 [closed]이면 false. */
+    public boolean joinMatch(Long matchId, String memberId, int capacity, BooleanSupplier closed) {
+        String lock = "SELECT id FROM match_entry WHERE id = ? FOR UPDATE";
+        String count = "SELECT COUNT(*) FROM match_participant WHERE match_id = ? AND member_id <> ?";
         try (Connection conn = getConnection()) {
-            insertParticipant(conn, matchId, memberId);
-        } catch (Exception e) {
+            conn.setAutoCommit(false);
+            try (PreparedStatement ps = conn.prepareStatement(lock);
+                 PreparedStatement others = conn.prepareStatement(count)) {
+                ps.setLong(1, matchId);
+                ps.executeQuery().close();
+                others.setLong(1, matchId);
+                others.setString(2, memberId);
+                boolean open;
+                try (ResultSet rs = others.executeQuery()) {
+                    open = rs.next() && rs.getInt(1) < capacity && !closed.getAsBoolean();
+                }
+                if (open) insertParticipant(conn, matchId, memberId);
+                conn.commit();
+                return open;
+            } catch (SQLException | RuntimeException e) {
+                conn.rollback();
+                throw e;
+            }
+        } catch (SQLException e) {
             throw new IllegalStateException("Failed to join match", e);
         }
     }
@@ -235,13 +274,15 @@ public class MatchDao {
         }
     }
 
-    public void cancelJoin(Long matchId, String memberId) {
-        String sql = "DELETE FROM match_participant WHERE match_id = ? AND member_id = ?";
+    /** 점수가 저장된 경기의 참가자는 바꾸지 않고 false를 돌려줍니다. */
+    public boolean cancelJoin(Long matchId, String memberId) {
+        String sql = "DELETE p FROM match_participant p JOIN match_entry m ON m.id = p.match_id "
+                + "WHERE p.match_id = ? AND p.member_id = ? AND m.score_version = 0";
         try (Connection conn = getConnection();
              PreparedStatement ps = conn.prepareStatement(sql)) {
             ps.setLong(1, matchId);
             ps.setString(2, memberId);
-            ps.executeUpdate();
+            return ps.executeUpdate() == 1;
         } catch (Exception e) {
             throw new IllegalStateException("Failed to cancel participation", e);
         }

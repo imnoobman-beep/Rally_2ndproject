@@ -32,15 +32,18 @@ public class RecruitmentService {
     private final ClubCommunityService clubs;
     private final TransactionTemplate transactions;
     private final GroupAlertDao alerts;
+    private final MatchLinkService matches;
 
     public RecruitmentService(RecruitmentDao posts, RecruitmentApplicationDao applications, ClubCommunityDao community,
-            ClubCommunityService clubs, GroupAlertDao alerts, @Qualifier("groupTransactions") TransactionTemplate transactions) {
+            ClubCommunityService clubs, GroupAlertDao alerts, MatchLinkService matches,
+            @Qualifier("groupTransactions") TransactionTemplate transactions) {
         this.posts = posts;
         this.applications = applications;
         this.community = community;
         this.clubs = clubs;
         this.transactions = transactions;
         this.alerts = alerts;
+        this.matches = matches;
     }
 
     public List<RecruitmentDto> list() {
@@ -126,6 +129,7 @@ public class RecruitmentService {
                     community.cancelLinkedRequests(id);
                 } else {
                     applications.cancelApplications(id, cancelApproved);
+                    matches.syncRecruitment(id, post.clubId);
                     if (cancelApproved && post.eventId != null) clubs.fillFromWaitlist(post.clubId, post.eventId);
                 }
             }

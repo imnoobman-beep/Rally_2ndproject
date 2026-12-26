@@ -8,6 +8,7 @@ import 'package:http/testing.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:rally_mobile/main.dart' show RallyScreen;
 import 'package:rally_mobile/screens/match_tab.dart';
+import 'package:rally_mobile/services/match_api.dart';
 import 'package:rally_mobile/services/rally_calendar.dart';
 import 'package:rally_mobile/widgets/calendar_prompt.dart';
 import 'package:rally_mobile/widgets/home_calendar.dart';
@@ -100,6 +101,8 @@ void main() {
           }
           return http.Response('[]', 200);
         });
+        MatchApi.testClient = client;
+        addTearDown(() => MatchApi.testClient = null);
         await http.runWithClient(() async {
           await tester.pumpWidget(
             MaterialApp(
@@ -165,6 +168,8 @@ void main() {
         return http.Response('[]', 200);
       });
 
+      MatchApi.testClient = client;
+      addTearDown(() => MatchApi.testClient = null);
       await http.runWithClient(() async {
         await tester.pumpWidget(
           MaterialApp(

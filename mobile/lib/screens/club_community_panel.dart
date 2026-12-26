@@ -2,6 +2,7 @@ import 'package:flutter/foundation.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../widgets/glass_popup.dart';
+import '../widgets/login_prompt.dart';
 
 import '../services/club_api.dart';
 import '../services/club_board_api.dart';
@@ -319,7 +320,7 @@ class _ClubCommunityPanelState extends State<ClubCommunityPanel> {
 
   Widget? _membershipAction(ClubCommunity data) {
     if (data.closed) return const Text('운영이 종료된 동호회입니다.');
-    if (!data.signedIn) return const Text('가입하려면 로그인해 주세요.');
+    if (!data.signedIn) return const LoginPrompt('가입하려면 로그인해 주세요.');
     return switch (data.membership) {
       ClubMembership.none ||
       ClubMembership.cancelled ||
@@ -374,7 +375,12 @@ class _ClubCommunityPanelState extends State<ClubCommunityPanel> {
       return Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          if (club != null) ClubProfileCard(club: club, compact: !public),
+          if (club != null)
+            ClubProfileCard(
+              club: club,
+              compact: !public,
+              api: widget.recruitmentApi,
+            ),
           Row(
             children: [
               Expanded(

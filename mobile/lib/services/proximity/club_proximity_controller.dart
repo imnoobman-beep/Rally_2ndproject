@@ -845,6 +845,9 @@ class ClubProximityController extends ChangeNotifier
     _cleanupIfIdle();
   }
 
+  // 기기가 응답하지 않아도 관측 기록 저장과 서버 종료 요청은 진행한다.
+  static const _radioStopLimit = Duration(seconds: 5);
+
   // A failed platform stop keeps the device reserved until cleanup succeeds.
   // Stop scan and advertising independently; a scan error must not prevent stopping transmission.
   Future<void> _stopRadio() async {
@@ -855,14 +858,14 @@ class ClubProximityController extends ChangeNotifier
     await Future.wait([
       () async {
         try {
-          await status?.cancel();
+          await status?.cancel().timeout(_radioStopLimit);
         } catch (_) {
           /* observer only */
         }
       }(),
       () async {
         try {
-          await scan?.cancel();
+          await scan?.cancel().timeout(_radioStopLimit);
           _subscription = null;
         } catch (_) {
           scanFailed = true;
@@ -871,7 +874,7 @@ class ClubProximityController extends ChangeNotifier
       () async {
         if (!_advertisingAttempted) return;
         try {
-          await _ble.stopAdvertising();
+          await _ble.stopAdvertising().timeout(_radioStopLimit);
           _advertisingAttempted = false;
         } catch (_) {
           // Retain ownership and retry until the platform confirms the stop.

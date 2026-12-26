@@ -23,14 +23,17 @@ public class RecruitmentApplicationService {
     private final ClubCommunityService clubs;
     private final ClubCommunityDao community;
     private final GroupAlertDao alerts;
+    private final MatchLinkService matches;
 
     public RecruitmentApplicationService(RecruitmentService posts, RecruitmentApplicationDao applications,
-            ClubCommunityService clubs, ClubCommunityDao community, GroupAlertDao alerts) {
+            ClubCommunityService clubs, ClubCommunityDao community, GroupAlertDao alerts,
+            MatchLinkService matches) {
         this.posts = posts;
         this.applications = applications;
         this.clubs = clubs;
         this.community = community;
         this.alerts = alerts;
+        this.matches = matches;
     }
 
     public RecruitmentActivity activity(long id, String actor) {
@@ -67,6 +70,7 @@ public class RecruitmentApplicationService {
             if (!view(post, actor, false).canCancel) throw conflict("취소할 수 있는 신청이 없습니다.");
             if (post.type == Type.MEMBER) community.leave(post.clubId, actor);
             else applications.changeOwn(id, actor, Status.CANCELLED);
+            matches.syncRecruitment(id, post.clubId);
             // Club members waiting for the linked event come first; the author then picks from the waiting applicants.
             if (post.eventId != null) clubs.fillFromWaitlist(post.clubId, post.eventId);
             if (post.remaining == 0 && posts.requirePost(id).canApprove()) {

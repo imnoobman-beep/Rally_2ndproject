@@ -17,6 +17,9 @@ import '../services/analysis_api.dart';
 
 class AnalysisTab extends StatefulWidget {
   final bool guest;
+
+  /// 모임에는 서버에서 분석한 영상만 연결할 수 있어 그 화면에서는 서버 분석을 먼저 고릅니다.
+  final bool preferServer;
   final Color forest;
   final Color lime;
   final Color sand;
@@ -24,6 +27,7 @@ class AnalysisTab extends StatefulWidget {
   const AnalysisTab({
     super.key,
     this.guest = false,
+    this.preferServer = false,
     required this.forest,
     required this.lime,
     required this.sand,
@@ -40,7 +44,7 @@ class _AnalysisTabState extends State<AnalysisTab> {
   Color get sand => widget.sand;
 
   // Android의 기존 기기 내 분석을 회원도 사용할 수 있도록 한다.
-  bool _preferLocal = true;
+  late bool _preferLocal = !widget.preferServer;
   bool get _supportsLocal =>
       !kIsWeb && defaultTargetPlatform == TargetPlatform.android;
   bool get _useLocal => widget.guest || (_supportsLocal && _preferLocal);

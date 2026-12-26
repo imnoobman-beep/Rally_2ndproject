@@ -9,10 +9,13 @@ import java.nio.charset.StandardCharsets;
 import java.time.LocalDateTime;
 import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
+import java.util.Set;
 
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
@@ -21,6 +24,7 @@ import org.springframework.web.server.ResponseStatusException;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.rally.group.service.MatchLinkService;
 import com.rally.match.dao.MatchDao;
 import com.rally.match.dto.MatchDto;
 import com.rally.match.dto.MatchJournalDto;
@@ -33,11 +37,24 @@ public class MatchService {
     @Autowired
     private MatchDao matchDao;
 
+    // 모임에서 등록하거나 연결한 경기의 공개 여부를 확인합니다.
+    @Autowired
+    private MatchLinkService matchLinks;
+
     private final ObjectMapper objectMapper = new ObjectMapper();
 
+    /** 모임에 연결된 경기는 로그인한 참가자에게만 목록에 보여 줍니다. */
+    public List<MatchDto> getVisibleMatches(String loginId) {
+        Set<Long> hidden = matchLinks.hiddenFrom(loginId);
+        List<MatchDto> list = getMatches(loginId);
+        list.removeIf(match -> hidden.contains(match.getId()));
+        return list;
+    }
+
     public List<MatchDto> getMatches(String memberId) {
-        String userId = (memberId != null && !memberId.isEmpty()) ? memberId : "test";
+        String userId = memberId == null ? "" : memberId; // 비회원은 참가·리뷰 여부가 모두 false입니다.
         List<MatchDto> list = matchDao.findAll(userId);
+        Set<Long> reviewedElsewhere = matchLinks.reviewedElsewhere(userId);
         for (MatchDto m : list) {
             boolean timePassed = isMatchTimePassed(m.getMatchDate(), m.getEndTime());
             if ("SCHEDULED".equalsIgnoreCase(m.getStatus()) && timePassed) {
@@ -46,7 +63,7 @@ public class MatchService {
             }
             boolean isParticipant = m.isJoined() || userId.equals(m.getHostId());
             boolean isDone = "COMPLETED".equalsIgnoreCase(m.getStatus()) || timePassed;
-            m.setCanReview(isParticipant && isDone && !m.isReviewed());
+            m.setCanReview(isParticipant && isDone && !m.isReviewed() && !reviewedElsewhere.contains(m.getId()));
         }
         return list;
     }
@@ -127,24 +144,50 @@ public class MatchService {
     }
 
     // 끝난 경기의 참여자가 바뀌면 점수·리뷰 권한도 바뀌므로 참가 신청과 취소를 막습니다.
-    private void requireOpen(Long matchId, String memberId) {
+    private MatchDto requireOpen(Long matchId, String memberId) {
         MatchDto match = matchDao.findById(matchId, memberId);
         if (match == null) throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Match not found");
         if (isFinished(match)) throw new ResponseStatusException(HttpStatus.CONFLICT, "Match is finished");
+        return match;
     }
 
-    public void deleteMatch(Long id) {
-        matchDao.delete(id);
+    /** 등록자만 삭제합니다. 다른 참가자와 함께한 기록이 남은 경기는 모두의 이력이므로 삭제하지 않습니다. */
+    public void deleteMatch(Long id, String loginId) {
+        MatchDto match = matchDao.findById(id, loginId);
+        if (match == null) return;
+        if (!loginId.equals(match.getHostId())) {
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Only the host can delete a match");
+        }
+        boolean alone = match.getParticipantCount() <= (match.isJoined() ? 1 : 0);
+        if ((!alone && hasRecords(id)) || !matchDao.delete(id, match.getScoreVersion())) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "Match has records");
+        }
+    }
+
+    /** 점수, 활동, 리뷰, 연결된 영상 분석 중 하나라도 남은 경기. */
+    public boolean hasRecords(long matchId) {
+        return matchDao.hasRecords(matchId) || matchLinks.hasAnalysis(matchId);
     }
 
     public void joinMatch(Long matchId, String memberId) {
-        requireOpen(matchId, memberId);
-        matchDao.joinMatch(matchId, memberId);
+        if (matchLinks.isLinked(matchId)) {
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Club match: participants are chosen in the club");
+        }
+        int capacity = capacity(requireOpen(matchId, memberId).getMatchType());
+        if (!matchDao.joinMatch(matchId, memberId, capacity, () -> matchLinks.isLinked(matchId))) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "Match is full");
+        }
+    }
+
+    private static int capacity(String matchType) {
+        return "단식".equals(matchType) ? 2 : "복식".equals(matchType) ? 4 : Integer.MAX_VALUE;
     }
 
     public void cancelJoin(Long matchId, String memberId) {
-        requireOpen(matchId, memberId);
-        matchDao.cancelJoin(matchId, memberId);
+        MatchDto match = requireOpen(matchId, memberId);
+        if (!matchDao.cancelJoin(matchId, memberId) && match.isJoined()) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "Match has a score");
+        }
     }
 
     public Map<String, Object> submitReview(Long matchId, String userId, VenueReviewDto review) {
@@ -171,6 +214,12 @@ public class MatchService {
             return res;
         }
 
+        if (matchLinks.reviewedElsewhere(userId).contains(matchId)) {
+            res.put("ok", false);
+            res.put("message", "같은 모임에서 이미 구장 리뷰를 작성했습니다.");
+            return res;
+        }
+
         review.setMatchId(matchId);
         review.setMemberId(userId);
         review.setLocationName(match.getLocationName());
@@ -188,7 +237,19 @@ public class MatchService {
     }
 
     public List<VenueReviewDto> getVenueReviews(String venueType, String keyword) {
-        return matchDao.findReviews(venueType, keyword);
+        List<VenueReviewDto> list = matchDao.findReviews(venueType, keyword);
+        Set<Long> repeated = matchLinks.repeatedReviews();
+        list.removeIf(review -> repeated.contains(review.getId()));
+        // 모임 참가자가 쓴 리뷰도 같은 조건으로 함께 보여 줍니다.
+        String word = keyword == null ? "" : keyword.trim().toLowerCase(Locale.ROOT);
+        for (VenueReviewDto review : matchLinks.eventReviews()) {
+            boolean typed = venueType == null || venueType.isEmpty() || "전체".equals(venueType)
+                    || venueType.equals(review.getVenueType());
+            String place = review.getLocationName() + "\n" + review.getLocationAddress();
+            if (typed && place.toLowerCase(Locale.ROOT).contains(word)) list.add(review);
+        }
+        list.sort(Comparator.comparing(VenueReviewDto::getCreatedAt).reversed());
+        return list;
     }
 
     @SuppressWarnings("rawtypes")
