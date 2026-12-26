@@ -1,8 +1,5 @@
 package com.rally.group.proximity.service;
 
-import com.rally.group.dao.ClubDao;
-import com.rally.group.dao.ClubCommunityDao;
-import com.rally.group.dto.ClubCommunity.Membership;
 import com.rally.group.exception.GroupActionException;
 import com.rally.group.proximity.dao.ClubProximityDao;
 import com.rally.group.proximity.dao.ClubProximityDao.LeaseRow;
@@ -24,83 +21,77 @@ public class ClubProximityService {
     public static final long MIN_OVERLAP_MS = 10_000L;
     private static final long UPLOAD_GRACE_MS = 10 * 60 * 1000L;
     private static final long MAX_FUTURE_SKEW_MS = 2_000L;
-    private final ClubDao clubs;
-    private final ClubCommunityDao community;
     private final ClubProximityDao dao;
     private final TransactionTemplate transactions;
     private final Clock clock;
     private final SecureRandom random = new SecureRandom();
 
     @Autowired
-    public ClubProximityService(ClubDao clubs, ClubCommunityDao community, ClubProximityDao dao,
+    public ClubProximityService(ClubProximityDao dao,
             @Qualifier("groupTransactions") TransactionTemplate transactions) {
-        this(clubs, community, dao, transactions, Clock.systemUTC());
+        this(dao, transactions, Clock.systemUTC());
     }
 
-    public ClubProximityService(ClubDao clubs, ClubCommunityDao community, ClubProximityDao dao,
-            TransactionTemplate transactions, Clock clock) {
-        this.clubs = clubs;
-        this.community = community;
+    public ClubProximityService(ClubProximityDao dao, TransactionTemplate transactions, Clock clock) {
         this.dao = dao;
         this.transactions = transactions;
         this.clock = clock;
     }
 
-    // 시작 버튼이 동의를 의미한다. 한 동호회에서 내 기존 활성 토큰은 만료 처리한다.
-    public Lease start(long clubId, String actor) {
+    public Setting setting(String actor) {
+        return new Setting(dao.enabled(actor));
+    }
+
+    // 켜는 것이 근접 인식 동의를 의미한다. 끄면 이 계정의 모든 휴대전화에서 참여가 끝난다.
+    public Setting change(String actor, Setting input) {
+        if (input == null || input.enabled == null) throw invalid("켜기 또는 끄기를 선택해 주세요.");
         return transactions.execute(tx -> {
-            lockMember(clubId, actor);
-            if (clubs.closed(clubId)) throw conflict("운영이 종료된 동호회입니다.");
+            dao.saveSetting(actor, input.enabled);
+            if (!input.enabled) dao.stopActive(actor, clock.millis());
+            return new Setting(input.enabled);
+        });
+    }
+
+    // 계정마다 활성 토큰은 하나다. 다른 휴대전화에서 시작하면 이전 토큰은 만료 처리한다.
+    public Lease start(String actor) {
+        return transactions.execute(tx -> {
+            if (!dao.lockSetting(actor) || !dao.enabled(actor)) throw conflict("함께 운동하기가 꺼져 있습니다.");
             long now = clock.millis();
-            dao.stopActive(clubId, actor, now);
+            dao.stopActive(actor, now);
             String token;
             do { token = randomToken(); } while (dao.lease(token).isPresent());
-            LeaseRow row = new LeaseRow(token, clubId, actor, now, now + LEASE_MS, null);
+            LeaseRow row = new LeaseRow(token, actor, now, now + LEASE_MS, null);
             dao.insertLease(row);
             return new Lease(token, now, row.expiresAtMs);
         });
     }
 
-    // 해지한 회원도 자신의 토큰을 중지할 수 있다. 다른 사람의 토큰은 중지할 수 없다.
-    public void stop(long clubId, String actor, String token) {
-        transactions.executeWithoutResult(tx -> {
-            lockClub(clubId);
-            LeaseRow own = ownLease(clubId, actor, token);
-            dao.stop(own.token, clock.millis());
-        });
+    // 설정을 끈 회원도 자신의 토큰을 중지할 수 있다. 다른 사람의 토큰은 중지할 수 없다.
+    public void stop(String actor, String token) {
+        transactions.executeWithoutResult(tx -> dao.stop(ownLease(actor, token).token, clock.millis()));
     }
 
-    // 외부 동호회 신호나 알 수 없는 토큰은 이름/회원 정보 없이 거절한다.
-    public Eligibility checkPeer(long clubId, String actor, TokenInput input) {
+    // 참여 중이 아닌 상대나 알 수 없는 토큰은 이름/회원 정보 없이 거절한다.
+    public Eligibility checkPeer(String actor, TokenInput input) {
         if (input == null) throw invalid("식별 토큰이 필요합니다.");
-        String[] found = new String[1];
-        Eligibility result = transactions.execute(tx -> {
-            lockMember(clubId, actor);
-            long now = clock.millis();
-            LeaseRow own = ownLease(clubId, actor, input.ownToken);
-            if (!own.active(now)) throw conflict("근접 인식 참여 시간이 만료되었습니다.");
-            LeaseRow peer = tokenFormat(input.peerToken) ? dao.lease(input.peerToken).orElse(null) : null;
-            if (peer == null || peer.clubId != clubId || peer.actor.equals(actor)
-                    || !peer.active(now) || !isMember(clubId, peer.actor)) {
-                return new Eligibility(false, 0);
-            }
-            found[0] = peer.actor;
-            return new Eligibility(true, Math.min(own.activeUntil(), peer.activeUntil()));
-        });
-        // Read after the club lock is released: everyone nearby asks at the same time.
-        if (result.allowed) result.peer = dao.peer(actor, found[0]);
+        long now = clock.millis();
+        LeaseRow own = ownLease(actor, input.ownToken);
+        if (!own.active(now)) throw conflict("근접 인식 참여 시간이 만료되었습니다.");
+        LeaseRow peer = tokenFormat(input.peerToken) ? dao.lease(input.peerToken).orElse(null) : null;
+        if (peer == null || peer.actor.equals(actor) || !peer.active(now) || !dao.enabled(peer.actor)) {
+            return new Eligibility(false, 0);
+        }
+        Eligibility result = new Eligibility(true, Math.min(own.activeUntil(), peer.activeUntil()));
+        result.peer = dao.peer(actor, peer.actor);
         return result;
     }
 
-    public void requireActive(long clubId, String actor, String token) {
-        transactions.executeWithoutResult(tx -> {
-            lockMember(clubId, actor);
-            if (!ownLease(clubId, actor, token).active(clock.millis()))
-                throw conflict("근접 인식 참여 시간이 만료되었습니다.");
-        });
+    public void requireActive(String actor, String token) {
+        if (!ownLease(actor, token).active(clock.millis()))
+            throw conflict("근접 인식 참여 시간이 만료되었습니다.");
     }
 
-    public ObservationResult observe(long clubId, String actor, ObservationInput input) {
+    public ObservationResult observe(String actor, ObservationInput input) {
         if (input == null || input.startedAtMs == null || input.endedAtMs == null)
             throw invalid("근접 시작·종료 시각이 필요합니다.");
         long start = input.startedAtMs, end = input.endedAtMs;
@@ -108,12 +99,13 @@ public class ClubProximityService {
             throw invalid("최소 근접 시간은 10초입니다.");
 
         return transactions.execute(tx -> {
-            // 동호회 행 잠금으로 이 동호회의 동시 제출, 중지, 회원 변경 및 매칭을 직렬화한다.
-            lockMember(clubId, actor);
-            LeaseRow own = ownLease(clubId, actor, input.ownToken);
+            // 두 참여 토큰의 행 잠금으로 서로의 동시 제출, 중지 및 매칭을 직렬화한다.
+            // 조회보다 먼저 잠가야 상대가 방금 저장한 관측이 보인다.
+            if (tokenFormat(input.ownToken) && tokenFormat(input.peerToken)) dao.lockLeases(input.ownToken, input.peerToken);
+            LeaseRow own = ownLease(actor, input.ownToken);
             LeaseRow peer = tokenFormat(input.peerToken) ? dao.lease(input.peerToken).orElse(null) : null;
-            if (peer == null || peer.clubId != clubId || peer.actor.equals(actor) || !isMember(clubId, peer.actor))
-                throw forbidden("같은 동호회의 승인 회원만 기록할 수 있습니다.");
+            if (peer == null || peer.actor.equals(actor))
+                throw forbidden("함께 운동하기를 켠 회원만 기록할 수 있습니다.");
 
             // 동일 요청이 이미 저장되었다면 늦게 재시도해도 같은 ID를 반환한다.
             ObservationRow existing = dao.existingObservation(own.token, peer.token, start, end).orElse(null);
@@ -127,44 +119,37 @@ public class ClubProximityService {
                 throw conflict("관측 시간이 양쪽의 참여 유효 시간 또는 전송 허용 범위를 벗어났습니다.");
             }
 
-            if (dao.overlapsObservation(clubId, own.token, peer.token, start, end)) {
+            if (dao.overlapsObservation(own.token, peer.token, start, end)) {
                 throw conflict("이미 저장된 동일 방향 관측 시간과 겹칩니다.");
             }
 
-            ObservationRow saved = dao.saveObservation(clubId, own.token, peer.token, start, end);
+            ObservationRow saved = dao.saveObservation(own.token, peer.token, start, end);
             // Each direction contains disjoint intervals. Match every reciprocal
             // intersection, not just one; a long observation may cover several short ones.
-            for (ObservationRow other : dao.reverseAll(clubId, own.token, peer.token, saved)) {
+            for (ObservationRow other : dao.reverseAll(own.token, peer.token, saved)) {
                 long sharedStart = Math.max(saved.startedAtMs, other.startedAtMs);
                 long sharedEnd = Math.min(saved.endedAtMs, other.endedAtMs);
                 if (sharedEnd - sharedStart >= MIN_OVERLAP_MS) {
-                    dao.insertActivity(clubId, saved.id, other.id, sharedStart, sharedEnd);
+                    dao.insertActivity(saved.id, other.id, sharedStart, sharedEnd);
                 }
             }
             return new ObservationResult(saved.id, dao.matched(saved.id));
         });
     }
 
-    public List<Activity> history(long clubId, String actor) {
-        return history(clubId, actor, null, null);
+    public List<Activity> history(String actor) {
+        return history(actor, null, null);
     }
 
-    public List<Activity> history(long clubId, String actor, Long fromMs, Long toMs) {
+    public List<Activity> history(String actor, Long fromMs, Long toMs) {
         validateDay(fromMs, toMs);
-        return transactions.execute(tx -> {
-            lockMember(clubId, actor);
-            return fromMs == null ? dao.history(clubId, actor) : dao.history(clubId, actor, fromMs, toMs);
-        });
+        return fromMs == null ? dao.history(actor) : dao.history(actor, fromMs, toMs);
     }
 
-    public DayHistory dayHistory(long clubId, String actor, Long fromMs, Long toMs) {
+    public DayHistory dayHistory(String actor, Long fromMs, Long toMs) {
         if (fromMs == null || toMs == null) throw invalid("조회 날짜를 선택해 주세요.");
         validateDay(fromMs, toMs);
-        return transactions.execute(tx -> {
-            lockMember(clubId, actor);
-            return new DayHistory(dao.history(clubId, actor, fromMs, toMs),
-                    dao.observationCounts(clubId, actor, fromMs, toMs));
-        });
+        return new DayHistory(dao.history(actor, fromMs, toMs), dao.observationCounts(actor, fromMs, toMs));
     }
 
     private static void validateDay(Long fromMs, Long toMs) {
@@ -173,25 +158,10 @@ public class ClubProximityService {
             throw invalid("조회 기간은 하루 단위로 입력해 주세요.");
     }
 
-    private LeaseRow ownLease(long clubId, String actor, String token) {
+    private LeaseRow ownLease(String actor, String token) {
         LeaseRow row = tokenFormat(token) ? dao.lease(token).orElse(null) : null;
-        if (row == null || row.clubId != clubId || !row.actor.equals(actor))
-            throw forbidden("본인의 동호회 참여 토큰만 사용할 수 있습니다.");
+        if (row == null || !row.actor.equals(actor)) throw forbidden("본인의 참여 토큰만 사용할 수 있습니다.");
         return row;
-    }
-
-    private void lockClub(long clubId) {
-        if (!clubs.lock(clubId)) throw new GroupActionException(HttpStatus.NOT_FOUND, "동호회를 찾을 수 없습니다.");
-    }
-
-    private void lockMember(long clubId, String actor) {
-        lockClub(clubId);
-        if (!isMember(clubId, actor)) throw forbidden("승인된 동호회 회원만 이용할 수 있습니다.");
-    }
-
-    private boolean isMember(long clubId, String actor) {
-        return clubs.owner(clubId).filter(actor::equals).isPresent()
-                || community.membership(clubId, actor) == Membership.MEMBER;
     }
 
     private static boolean tokenFormat(String token) {

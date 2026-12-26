@@ -151,7 +151,7 @@ class _GroupPartnerScreenState extends State<GroupPartnerScreen> {
                 ),
                 if (data.companions.isEmpty)
                   const GroupEmpty(
-                    '함께 운동한 기록이 없습니다.\n동호회에서 서로 근접 인식을 켜면 자주 함께한 회원을 추천합니다.',
+                    '함께 운동한 기록이 없습니다.\n앱 상단의 블루투스 아이콘으로 서로 함께 운동하기를 켜면 자주 함께한 회원을 추천합니다.',
                     icon: Icons.bluetooth_searching,
                   ),
                 for (final person in data.companions) ...[

@@ -90,6 +90,10 @@ try:
         "ALTER TABLE group_proximity_activity ADD UNIQUE KEY uq_proximity_activity_a (observation_a),"
         " ADD UNIQUE KEY uq_proximity_activity_b (observation_b);"
         "ALTER TABLE group_proximity_activity DROP INDEX uq_proximity_activity_pair, DROP INDEX ix_proximity_activity_b;"
+        "DROP TABLE group_proximity_setting;"
+        "ALTER TABLE group_proximity_lease DROP INDEX ix_proximity_lease_account, MODIFY club_id BIGINT NOT NULL;"
+        "ALTER TABLE group_proximity_observation MODIFY club_id BIGINT NOT NULL;"
+        "ALTER TABLE group_proximity_activity MODIFY club_id BIGINT NOT NULL;"
         "ALTER TABLE group_club_post DROP COLUMN image_data;"
         "ALTER TABLE group_club DROP COLUMN closed_at;"
         "ALTER TABLE group_application DROP COLUMN message;"
@@ -108,7 +112,11 @@ try:
         " VALUES(1,'old event','2030-01-01','court');"
         "INSERT INTO group_club_notice(club_id,title,body) VALUES(1,'old notice','kept');"
         "INSERT INTO group_club_post(club_id,actor,category,title,body,created_at)"
-        " VALUES(1,'user:legacy','GENERAL','old post','legacy text',UTC_TIMESTAMP(3));")
+        " VALUES(1,'user:legacy','GENERAL','old post','legacy text',UTC_TIMESTAMP(3));"
+        "INSERT INTO group_proximity_lease(token,club_id,actor,issued_at_ms,expires_at_ms)"
+        " VALUES('00000000000000a1',1,'user:legacy',1,90000),('00000000000000b1',1,'user:friend',1,90000);"
+        "INSERT INTO group_proximity_observation(club_id,observer_token,peer_token,started_at_ms,ended_at_ms)"
+        " VALUES(1,'00000000000000a1','00000000000000b1',1000,31000),(1,'00000000000000b1','00000000000000a1',2000,32000);")
     # Existing teams run only the consolidated file, including all legacy upgrades.
     sql(schema)
     assert sql("SELECT COUNT(*) FROM information_schema.columns WHERE table_schema='rally' "
@@ -117,6 +125,12 @@ try:
         "AND table_name='group_proximity_activity' AND index_name IN ('uq_proximity_activity_pair','ix_proximity_activity_b');") == "2"
     assert sql("SELECT COUNT(*) FROM information_schema.statistics WHERE table_schema='rally' "
         "AND table_name='group_proximity_activity' AND index_name IN ('uq_proximity_activity_a','uq_proximity_activity_b');") == "0"
+    # The records made in a club keep it, and records of an account need none.
+    assert sql("USE rally; SELECT club_id,started_at_ms,ended_at_ms FROM group_proximity_activity;") == "1\t2000\t31000"
+    assert sql("SELECT COUNT(*) FROM information_schema.columns WHERE table_schema='rally' AND column_name='club_id'"
+        " AND table_name LIKE 'group\\_proximity\\_%' AND is_nullable='YES';") == "3"
+    assert sql("USE rally; SELECT COUNT(*) FROM group_proximity_setting;") == "0"  # nobody is switched on by the update
+    sql("USE rally; DELETE FROM group_proximity_activity; DELETE FROM group_proximity_observation; DELETE FROM group_proximity_lease;")
     sql("USE rally; INSERT INTO group_match_link(match_id,event_id,actor,created_here,created_at)"
         " VALUES(1,1,'user:legacy',TRUE,UTC_TIMESTAMP(3));")
     sql(schema)

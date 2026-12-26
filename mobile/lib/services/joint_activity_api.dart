@@ -32,11 +32,13 @@ class JointEvent {
   JointEvent.fromJson(Object? value) : this._(GroupClient.object(value));
   JointEvent._(Map<String, dynamic> data)
     : id = data['id'] as int,
+      clubId = data['clubId'] as int,
+      clubName = data['clubName'] as String? ?? '',
       title = data['title'] as String,
       attending = data['attending'] == true;
 
-  final int id;
-  final String title;
+  final int id, clubId;
+  final String clubName, title;
   final bool attending;
 }
 
@@ -77,12 +79,11 @@ class JointVideo {
   final DateTime uploadedAt;
 }
 
-/// 한 동호회에서 하루 동안의 공동 운동.
+/// 하루 동안의 공동 운동. 동호회별로 켜던 때의 기록에만 동호회가 있습니다.
 class JointSession {
   JointSession.fromJson(Object? value) : this._(GroupClient.object(value));
   JointSession._(Map<String, dynamic> data)
-    : clubId = data['clubId'] as int,
-      clubName = data['clubName'] as String? ?? '',
+    : clubName = data['clubName'] as String?,
       startedAt = DateTime.fromMillisecondsSinceEpoch(
         data['startedAtMs'] as int,
       ),
@@ -94,8 +95,7 @@ class JointSession {
       analyses = GroupClient.listOf(data['analyses'], LinkedAnalysis.fromJson),
       videos = GroupClient.listOf(data['videos'], JointVideo.fromJson);
 
-  final int clubId;
-  final String clubName;
+  final String? clubName;
   final DateTime startedAt, endedAt;
 
   /// 여러 명과 겹친 시간도 한 번만 셉니다.
@@ -123,7 +123,7 @@ class JointActivity {
   /// 최근 기록부터 최대 100회. 아래 합계는 여기에 없는 기록까지 모두 셉니다.
   final List<JointSession> sessions;
 
-  /// 공동 운동일(날짜)과 운동 횟수(동호회·날짜마다 1회), 함께한 회원과 같은 시간에 뛴 경기 수.
+  /// 공동 운동일(날짜)과 운동 횟수(날짜마다 1회, 이전 기록은 동호회마다 1회), 함께한 회원과 같은 시간에 뛴 경기 수.
   final int days, count, matches;
 
   /// 여러 회원이나 겹친 기록도 한 번만 센 시간.
@@ -137,7 +137,7 @@ class JointActivityApi {
   const JointActivityApi(this.transport);
   final GroupClient transport;
 
-  /// [clubId]가 없으면 모든 동호회의 기록입니다.
+  /// [clubId]가 있으면 그 동호회의 현재 회원과 함께한 기록만 봅니다.
   Future<JointActivity> view({int? clubId}) => transport.request(
     'GET',
     ['mine', 'joint-activity'],

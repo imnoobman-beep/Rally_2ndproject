@@ -5,6 +5,13 @@ import java.util.List;
 public final class ClubProximity {
     private ClubProximity() { }
 
+    /** Belongs to the account and stays until the member turns it off. */
+    public static class Setting {
+        public Boolean enabled;
+        public Setting() { }
+        public Setting(boolean enabled) { this.enabled = enabled; }
+    }
+
     public static class TokenInput {
         public String ownToken;
         public String peerToken;
@@ -32,7 +39,7 @@ public final class ClubProximity {
     public static class Eligibility {
         public final boolean allowed;
         public final long validUntilMs;
-        /** Only for an allowed member of the same club. */
+        /** Only for an allowed member who has turned the setting on as well. */
         public Peer peer;
         public Eligibility(boolean allowed, long validUntilMs) {
             this.allowed = allowed;

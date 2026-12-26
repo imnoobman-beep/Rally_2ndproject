@@ -21,7 +21,7 @@ class ClubProximityLease {
   }
 }
 
-/// 서버가 같은 동호회 회원임을 확인한 상대. [key]는 활동 이력의 peerKey와 같고 로그인 아이디가 아니다.
+/// 서버가 함께 운동하기를 켠 회원임을 확인한 상대. [key]는 활동 이력의 peerKey와 같고 로그인 아이디가 아니다.
 class ClubPeer {
   final String key, name;
   final String? level;
@@ -132,18 +132,26 @@ class ClubObservationResult {
 }
 
 /// 기존 GroupClient를 사용하여 실제 로그인 세션을 전달한다.
-/// observerId나 회원 ID는 앱에서 보내지 않는다.
+/// observerId나 회원 ID는 앱에서 보내지 않는다. 동호회와 무관하게 계정 하나로 동작한다.
 class ClubProximityApi {
   final GroupClient transport;
-  final int clubId;
-  const ClubProximityApi(this.transport, this.clubId);
+  const ClubProximityApi(this.transport);
 
-  List<String> _path(String action) => [
-    'clubs',
-    '$clubId',
-    'proximity',
-    ...action.split('/'),
-  ];
+  List<String> _path(String action) => ['proximity', ...action.split('/')];
+
+  static bool _enabled(Object? data) =>
+      GroupClient.object(data)['enabled'] as bool;
+
+  /// 이 계정이 함께 운동하기를 켜 두었는지. 직접 끄기 전까지 서버에 남는다.
+  Future<bool> enabled() =>
+      transport.request('GET', _path('setting'), _enabled);
+
+  Future<void> setEnabled(bool value) =>
+      transport.request('PUT', _path('setting'), (data) {
+        if (_enabled(data) != value) {
+          throw const FormatException('설정 응답 오류');
+        }
+      }, body: {'enabled': value});
 
   Future<ClubProximityLease> start() =>
       transport.request('POST', _path('start'), ClubProximityLease.fromJson);

@@ -57,18 +57,14 @@ Future<void> main() async {
     var box = await Hive.openBox<String>('outbox');
     final server = FakeServer();
     var clock = base + 20000;
-    ClubProximityOutbox queue({
-      String account = 'a',
-      int club = 1,
-      String url = 'server',
-    }) => ClubProximityOutbox(
-      TestStore(box),
-      server,
-      account: account,
-      server: url,
-      clubId: club,
-      now: () => clock,
-    );
+    ClubProximityOutbox queue({String account = 'a', String url = 'server'}) =>
+        ClubProximityOutbox(
+          TestStore(box),
+          server,
+          account: account,
+          server: url,
+          now: () => clock,
+        );
     final session = ProximitySession<String>(
       participantId: peer,
       startedAt: DateTime.fromMillisecondsSinceEpoch(base),
@@ -93,7 +89,14 @@ Future<void> main() async {
     outbox = queue();
     equal(2, await outbox.pending());
     equal(0, await queue(account: 'b').pending());
-    equal(0, await queue(club: 2).pending());
+    // The "turned off" marker is not a queued record and survives every read.
+    await outbox.rememberOff();
+    equal(true, await queue().offPending());
+    equal(false, await queue(account: 'b').offPending());
+    equal(2, await outbox.pending());
+    equal(true, await queue().offPending());
+    await outbox.forgetOff();
+    equal(false, await queue().offPending());
     equal(0, await queue(url: 'other').pending());
     equal(2, (await outbox.drain(canSend: () => false)).pending);
     server.failure = null;

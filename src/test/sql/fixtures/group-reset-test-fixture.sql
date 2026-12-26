@@ -52,11 +52,12 @@ BEGIN
             'group_proximity_activity',
             'group_proximity_observation',
             'group_proximity_lease',
+            'group_proximity_setting',
             'group_competition_fixture',
             'group_analysis_link',
             'group_match_link',
             'group_venue_review'
-          )) <> 36 THEN
+          )) <> 37 THEN
         SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'Run group-schema.sql first; all group tables must be InnoDB';
     END IF;
 
@@ -96,6 +97,7 @@ BEGIN
             'group_proximity_activity',
             'group_proximity_observation',
             'group_proximity_lease',
+            'group_proximity_setting',
             'group_competition_fixture',
             'group_analysis_link',
             'group_match_link',
@@ -134,6 +136,7 @@ BEGIN
             'group_proximity_activity',
             'group_proximity_observation',
             'group_proximity_lease',
+            'group_proximity_setting',
             'group_competition_fixture',
             'group_analysis_link',
             'group_match_link',
@@ -151,6 +154,7 @@ BEGIN
     DELETE FROM group_proximity_activity;
     DELETE FROM group_proximity_observation;
     DELETE FROM group_proximity_lease;
+    DELETE FROM group_proximity_setting;
     DELETE FROM group_competition_fixture;
     DELETE FROM group_competition_club;
     DELETE FROM group_competition;

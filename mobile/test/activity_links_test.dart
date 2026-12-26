@@ -647,8 +647,9 @@ void main() {
         'companions': [companion],
         'sessions': [
           {
-            'clubId': 1,
-            'clubName': '클럽',
+            // 계정 단위 기록에는 동호회가 없고, 일정이 자기 동호회를 가집니다.
+            'clubId': null,
+            'clubName': null,
             'startedAtMs': start,
             'endedAtMs': start + 3600000,
             'totalMs': 3600000,
@@ -662,7 +663,9 @@ void main() {
                 'first': true,
               },
             ],
-            'events': [],
+            'events': [
+              {'id': 5, 'clubId': 3, 'clubName': '클럽', 'title': '번개 모임'},
+            ],
             'matches': [match(1, true), match(2, false)],
             'analyses': [],
             'videos': [
@@ -679,6 +682,7 @@ void main() {
       });
     });
     await _pump(t, JointActivityScreen(transport: api.transport));
+    expect(find.text('같은 시간의 동호회 일정'), findsOneWidget);
     expect(find.textContaining('연결된 경기'), findsOneWidget);
     expect(find.textContaining('같은 시간의 내 경기'), findsOneWidget);
     expect(find.textContaining('이날 영상일 수 있어요'), findsOneWidget);

@@ -123,8 +123,8 @@ public final class WorkspaceSmoke {
         charge.month = java.time.YearMonth.from(today).toString(); charge.dueOn = today.plusDays(5).toString(); charge.amount = 1000;
         finance.issue(id, chief, charge);
         jdbc.update("INSERT INTO group_saved_club(actor,club_id) VALUES (?,?)", guest, id);
-        jdbc.update("INSERT INTO group_proximity_lease(token,club_id,actor,issued_at_ms,expires_at_ms) VALUES ('aaaaaaaaaaaaaaaa',?,?,1,?)",
-                id, twin, System.currentTimeMillis() + 600000);
+        jdbc.update("INSERT INTO group_proximity_lease(token,club_id,actor,issued_at_ms,expires_at_ms) VALUES ('aaaaaaaaaaaaaaaa',NULL,?,1,?)",
+                twin, System.currentTimeMillis() + 600000);
         var directory = new ClubDao(jdbc);
         java.util.function.BooleanSupplier listed = () -> directory.search(guest, "management", "", 0, "", null, false, "").size() == 1;
         check(listed.getAsBoolean() && directory.saved(guest).size() == 1, "listed before closing");
@@ -142,7 +142,7 @@ public final class WorkspaceSmoke {
         check(alerts(jdbc, twin, "동호회 운영 종료") == 1 && alerts(jdbc, waiting, "동호회 운영 종료") == 1
                 && alerts(jdbc, guest, "연결된 일정 취소") == 1 && alerts(jdbc, guest, "모집 신청 취소") == 0
                 && alerts(jdbc, chief, "동호회 운영 종료") == 0, "closing alerts once each");
-        check(jdbc.queryForObject("SELECT COUNT(*) FROM group_proximity_lease WHERE club_id=? AND stopped_at_ms IS NULL", Integer.class, id) == 0, "proximity stopped");
+        check(jdbc.queryForObject("SELECT COUNT(*) FROM group_proximity_lease WHERE actor=? AND stopped_at_ms IS NULL", Integer.class, twin) == 1, "recognition belongs to the account, not the club");
         check(clubs.view(id, twin).notices.size() == 1 && board.detail(id, postId, twin).post.title.equals("kept"), "records readable");
         long line = finance.view(id, twin, charge.month).charges.get(0).id;
         finance.markPaid(id, line, chief, true);

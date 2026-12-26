@@ -12,8 +12,7 @@ import 'joint_activity_section.dart';
 
 class ClubProximityScreen extends StatefulWidget {
   final ClubProximityApi api;
-  final String? clubName;
-  const ClubProximityScreen({super.key, required this.api, this.clubName});
+  const ClubProximityScreen({super.key, required this.api});
 
   @override
   State<ClubProximityScreen> createState() => _ClubProximityScreenState();
@@ -26,10 +25,7 @@ class _ClubProximityScreenState extends State<ClubProximityScreen> {
   @override
   void initState() {
     super.initState();
-    _activity = ClubProximityController.acquire(
-      widget.api,
-      clubName: widget.clubName,
-    );
+    _activity = ClubProximityController.acquire(widget.api);
     _changes = Listenable.merge([
       _activity,
       ClubProximityController.activityChanges,
@@ -53,20 +49,22 @@ class _ClubProximityScreenState extends State<ClubProximityScreen> {
     ClubActivityEndReason.bluetoothUnavailable =>
       '블루투스 상태가 바뀌어 잠시 멈췄어요. 다시 켜면 이어서 인식해요.',
     ClubActivityEndReason.scanFailed => '탐색이 끊겨 잠시 멈췄어요. 자동으로 다시 시도해요.',
-    _ => '앱을 벗어난 동안 잠시 멈췄어요. 이어서 인식할 준비를 하고 있어요.',
+    ClubActivityEndReason.replaced =>
+      '같은 계정의 다른 휴대전화에서 인식 중이에요. 이 휴대전화로 옮기려면 아래에서 이어 주세요.',
+    ClubActivityEndReason.background =>
+      '앱을 벗어난 동안 잠시 멈췄어요. 이어서 인식할 준비를 하고 있어요.',
+    _ => '켜져 있어요. 이어서 인식할 준비를 하고 있어요.',
   };
 
   String? _endLabel(ClubActivityEndReason? reason) => switch (reason) {
     null => null,
-    ClubActivityEndReason.manual => '활동을 종료했어요.',
-    ClubActivityEndReason.background => '앱을 벗어나 활동이 자동 종료되었어요.',
-    ClubActivityEndReason.expired => '최대 활동 시간에 도달해 자동 종료되었어요.',
+    ClubActivityEndReason.manual => '함께 운동하기를 껐어요.',
     ClubActivityEndReason.accountChanged => '로그인 정보가 변경되어 활동이 종료되었어요.',
     ClubActivityEndReason.authorizationLost =>
       '회원 권한 또는 로그인 정보를 확인할 수 없어 활동이 종료되었어요.',
-    ClubActivityEndReason.bluetoothUnavailable => '블루투스 상태가 변경되어 활동이 종료되었어요.',
-    ClubActivityEndReason.scanFailed => '블루투스 탐색이 중단되어 활동이 종료되었어요.',
-    ClubActivityEndReason.startInterrupted => '활동 시작이 중단되었어요. 다시 시작해 주세요.',
+    ClubActivityEndReason.disabledElsewhere => '같은 계정의 다른 휴대전화에서 껐어요.',
+    // 나머지는 잠시 멈추는 이유라 꺼진 상태에서는 알리지 않습니다.
+    _ => null,
   };
 
   String _dayLabel(DateTime day) => '${day.year}년 ${day.month}월 ${day.day}일';
@@ -105,7 +103,9 @@ class _ClubProximityScreenState extends State<ClubProximityScreen> {
               const SizedBox(height: 16),
               const Text(proximityConsent),
               const SizedBox(height: 12),
-              const Text('앱을 완전히 닫으면 인식도 끝나요. 한 번에 한 동호회에서만 켤 수 있어요.'),
+              const Text(
+                '앱을 완전히 닫으면 인식도 멈추고, 다시 열면 이어져요. 한 계정은 한 번에 한 휴대전화에서만 인식해요.',
+              ),
               const SizedBox(height: 12),
               const Text(
                 '탐색 원은 블루투스 작동 표시이며 회원의 위치나 정확한 거리를 나타내지 않아요. 서로의 기록이 일치해야 함께 운동한 기록이 되고, 출석이나 경기 결과로 자동 등록되지 않아요.',
@@ -168,7 +168,6 @@ class _ClubProximityScreenState extends State<ClubProximityScreen> {
                     // 새 공동 기록이 확인되면 다시 읽습니다.
                     key: ValueKey(a.matchedObservations),
                     transport: widget.api.transport,
-                    clubId: widget.api.clubId,
                     title: '지금까지 함께 운동한 기록',
                     people: 0,
                     sessions: 0,
@@ -185,7 +184,6 @@ class _ClubProximityScreenState extends State<ClubProximityScreen> {
 
   Widget _hero(BuildContext context, ClubProximityController a) {
     final active = a.phase == ClubActivityPhase.active;
-    final title = a.clubName ?? widget.clubName;
     const muted = Color(0xffc8e2d3);
     return Container(
       decoration: BoxDecoration(
@@ -196,17 +194,6 @@ class _ClubProximityScreenState extends State<ClubProximityScreen> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          if (title != null)
-            Text(
-              title,
-              style: const TextStyle(
-                fontFamily: AppText.family,
-                fontSize: AppText.itemSize,
-                fontWeight: AppText.itemWeight,
-                color: muted,
-              ),
-            ),
-          const SizedBox(height: 6),
           Row(
             children: [
               Icon(
@@ -243,13 +230,13 @@ class _ClubProximityScreenState extends State<ClubProximityScreen> {
           Text(
             active
                 ? (a.confirmedCount > 0
-                      ? '동호회원과 근접 인식 중'
+                      ? '회원과 근접 인식 중'
                       : a.verifyingPeer || a.candidateCount > 0
                       ? '주변 회원 확인 중'
-                      : '주변 동호회원 탐색 중')
+                      : '주변 회원 탐색 중')
                 : a.enabled
-                ? '돌아오면 이어서 인식해요'
-                : '주변 동호회원과 함께 활동해 보세요',
+                ? '켜짐 · 잠시 멈춤'
+                : '주변 회원과 함께 운동해 보세요',
             textAlign: TextAlign.center,
             style: Theme.of(context).textTheme.titleMedium?.copyWith(
               fontFamily: AppText.family,
@@ -270,12 +257,6 @@ class _ClubProximityScreenState extends State<ClubProximityScreen> {
                 color: Colors.white,
               ),
             ),
-            if (a.remaining case final remaining?)
-              Text(
-                '남은 활동 시간 ${proximityClock(remaining)}',
-                textAlign: TextAlign.center,
-                style: const TextStyle(color: muted),
-              ),
             const SizedBox(height: 18),
             Row(
               crossAxisAlignment: CrossAxisAlignment.start,
@@ -298,7 +279,7 @@ class _ClubProximityScreenState extends State<ClubProximityScreen> {
             ),
           ] else
             const Text(
-              '같은 동호회 회원과 서로 동의하고 켜면 다른 화면에서도 인식해요. 최대 2시간 이어져요.',
+              '동호회에 상관없이 함께 운동하기를 켠 회원끼리 인식해요. 직접 끌 때까지 켜져 있어요.',
               textAlign: TextAlign.center,
               style: TextStyle(color: muted, height: 1.5),
             ),
@@ -322,15 +303,13 @@ class _ClubProximityScreenState extends State<ClubProximityScreen> {
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
               Text(
-                members.isEmpty
-                    ? '이번에 인식한 회원'
-                    : '이번에 인식한 회원 ${members.length}명',
+                members.isEmpty ? '오늘 인식한 회원' : '오늘 인식한 회원 ${members.length}명',
                 style: theme.textTheme.titleMedium,
               ),
               if (members.isEmpty)
                 const Padding(
                   padding: EdgeInsets.only(top: 8),
-                  child: Text('아직 없어요. 상대도 같은 동호회에서 근접 인식을 켜야 해요.'),
+                  child: Text('아직 없어요. 상대도 함께 운동하기를 켜야 해요.'),
                 ),
               for (final member in members)
                 ListTile(
@@ -400,7 +379,7 @@ class _ClubProximityScreenState extends State<ClubProximityScreen> {
         if (a.enabled) _pauseLabel(a.endReason) else ?_endLabel(a.endReason),
         ?proximityReadinessLabel(a.readiness),
       ],
-      if (a.anotherActivity) '다른 동호회 활동 또는 종료 처리가 진행 중이에요. 먼저 해당 활동을 종료해 주세요.',
+      if (a.anotherActivity) '이전 계정의 활동을 종료하고 있어요. 잠시 뒤 자동으로 이어져요.',
       if (a.accessDenied) '현재 회원 권한을 확인해 주세요.',
       if (a.error != null) a.error!,
       if (a.connectionError != null) a.connectionError!,
@@ -443,6 +422,14 @@ class _ClubProximityScreenState extends State<ClubProximityScreen> {
                   padding: const EdgeInsets.only(top: 8),
                   child: Text(message),
                 ),
+              if (a.enabled &&
+                  !a.active &&
+                  (a.endReason == ClubActivityEndReason.replaced ||
+                      a.readiness == ClubBleReadiness.permissionRequired))
+                TextButton(
+                  onPressed: a.busy ? null : a.continueHere,
+                  child: const Text('이 휴대전화에서 이어하기'),
+                ),
               if (a.enabled && !a.active && _needsSettings(a))
                 TextButton(
                   onPressed: a.openSettings,
@@ -474,13 +461,13 @@ class _ClubProximityScreenState extends State<ClubProximityScreen> {
   Widget _actionBar(BuildContext context, ClubProximityController a) {
     final String label;
     final VoidCallback? action;
-    if (a.active || a.cleanupPending || a.enabled) {
-      label = a.busy
-          ? (a.enabled ? '다시 연결하는 중' : '활동 종료 처리 중')
-          : a.cleanupPending
-          ? '블루투스 종료 재시도'
-          : '활동 종료';
-      action = a.busy ? null : a.stop;
+    if (a.enabled || a.cleanupPending) {
+      label = a.changing
+          ? '처리 중'
+          : a.enabled
+          ? '함께 운동하기 끄기'
+          : '블루투스 종료 재시도';
+      action = a.changing ? null : a.stop;
     } else if (a.busy ||
         a.phase == ClubActivityPhase.initializing ||
         a.checkingReadiness ||
@@ -491,31 +478,19 @@ class _ClubProximityScreenState extends State<ClubProximityScreen> {
       label = '회원 권한 다시 확인';
       action = a.loadingHistory ? null : a.refreshHistory;
     } else if (a.anotherActivity) {
-      final owner = ClubProximityController.ownerForTransport(
-        widget.api.transport,
-      );
-      label = owner == null ? '다른 활동 종료 대기 중' : '진행 중인 활동으로 이동';
-      action = owner == null
-          ? null
-          : () => Navigator.of(context).pushReplacement<void, void>(
-              MaterialPageRoute(
-                builder: (_) => ClubProximityScreen(
-                  api: owner.api,
-                  clubName: owner.clubName,
-                ),
-              ),
-            );
+      label = '이전 계정의 활동 종료 대기 중';
+      action = null;
     } else if (!a.ready) {
       label = '활동 준비 재시도';
       action = a.retryInitialization;
-    } else if (_needsSettings(a)) {
+    } else if (a.readiness == ClubBleReadiness.permissionBlocked) {
       label = '기기 설정 열기';
       action = a.openSettings;
     } else if (a.readiness == ClubBleReadiness.unsupported) {
       label = '지원하지 않는 기기';
       action = null;
     } else {
-      label = '동의하고 활동 시작';
+      label = '동의하고 켜기';
       action = a.canStart ? a.start : null;
     }
     return Material(

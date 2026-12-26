@@ -162,10 +162,7 @@ class _ClubEventDetailScreenState extends State<ClubEventDetailScreen> {
           final commenced = !event.cancelled && !upcoming;
           final android =
               !kIsWeb && defaultTargetPlatform == TargetPlatform.android;
-          final proximity = ClubProximityApi(
-            widget.api.transport,
-            widget.api.clubId,
-          );
+          final proximity = ClubProximityApi(widget.api.transport);
           final postId = event.guestRecruitmentId;
           return ListView(
             shrinkWrap: isInGlassPopup(context),
@@ -217,13 +214,8 @@ class _ClubEventDetailScreenState extends State<ClubEventDetailScreen> {
                   (owner || event.attending))
                 FilledButton.icon(
                   icon: const Icon(Icons.bluetooth_searching),
-                  onPressed: () => _open(
-                    ClubProximityScreen(
-                      api: proximity,
-                      clubName: widget.clubName ?? widget.club?.name,
-                    ),
-                  ),
-                  label: const Text('함께 운동하기'),
+                  onPressed: () => _open(ClubProximityScreen(api: proximity)),
+                  label: const Text('함께 운동 현황 보기'),
                 ),
               if (commenced && (manager || event.attending))
                 OutlinedButton(
@@ -444,7 +436,7 @@ class _ClubActivityDayScreenState extends State<ClubActivityDayScreen> {
               ),
             ],
           ),
-          const Text('선택한 날짜의 동호회 공동 활동 기록입니다. 일정별 출석 또는 경기 시간과 별개입니다.'),
+          const Text('선택한 날짜에 함께 운동한 모든 회원의 기록입니다. 일정별 출석 또는 경기 시간과 별개입니다.'),
           const SizedBox(height: 12),
           GroupLoad(
             future: _data,

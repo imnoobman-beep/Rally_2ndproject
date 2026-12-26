@@ -8,7 +8,7 @@ public final class JointActivity {
     public List<ActivityHistory.Companion> companions = List.of();
     /** Korean calendar days with any joint exercise, however many clubs or people there were. */
     public int days;
-    /** Exercises: one per club and day. This and the other totals cover every record, not only the listed sessions. */
+    /** Exercises: one per day, and one per club and day for older records made in a club. This and the other totals cover every record, not only the listed sessions. */
     public int count;
     /** Time with anyone nearby. Overlapping people and records are counted once. */
     public long totalMs;
@@ -20,7 +20,9 @@ public final class JointActivity {
     public List<String> unavailable = new ArrayList<>();
 
     public static class Session {
-        public long clubId, startedAtMs, endedAtMs;
+        public long startedAtMs, endedAtMs;
+        /** The club looked at, or the one an older record was made in. Null for a record of the account. */
+        public Long clubId;
         /** Time with anyone nearby, counted once however many people were there. */
         public long totalMs;
         public String clubName;
@@ -41,8 +43,8 @@ public final class JointActivity {
     }
 
     public static class Event {
-        public long id;
-        public String title;
+        public long id, clubId;
+        public String title, clubName;
         public boolean attending;
     }
 

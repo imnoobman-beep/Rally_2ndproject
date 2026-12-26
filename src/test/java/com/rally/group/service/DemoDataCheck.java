@@ -168,24 +168,95 @@ public final class DemoDataCheck {
         rejected(HttpStatus.NOT_FOUND, "no joint exercise", () -> partners.inviteCompanion("user:demo_active", "0", mine));
         check(posts.requirePost(mine).type == Type.PARTNER && posts.requirePost(mine).approved == 0, "an invitation confirms nobody");
 
-        // Recognition: members of one club see who it is and what they did before, nobody else does.
-        Lease a = proximity.start(songpa, "user:demo_active"), b = proximity.start(songpa, "user:demo_repeat"),
-                n = proximity.start(songpa, "user:demo_new"), other = proximity.start(bucheon, "user:demo_22");
-        TokenInput input = new TokenInput();
-        input.ownToken = a.token; input.peerToken = b.token;
-        Peer peer = proximity.checkPeer(songpa, "user:demo_active", input).peer;
-        check(peer.key.equals(repeat.key) && peer.name.equals("태오") && peer.days == 8 && peer.totalMs == repeat.totalMs && peer.level != null, "recognised partner");
-        input.peerToken = n.token;
-        check(proximity.checkPeer(songpa, "user:demo_active", input).peer.days == 0, "first meeting");
-        input.peerToken = other.token;
-        Eligibility outsider = proximity.checkPeer(songpa, "user:demo_active", input);
-        check(!outsider.allowed && outsider.peer == null, "another club's member stays unknown");
-        rejected(HttpStatus.FORBIDDEN, "applicant starts", () -> proximity.start(songpa, "user:demo_apply"));
-        rejected(HttpStatus.FORBIDDEN, "non-member starts", () -> proximity.start(songpa, "user:demo_noclub"));
-
+        accounts(beans, links, partners, songpa, bucheon, repeat);
         videos(links);
         totals(links, songpa, bucheon);
         times(links, wednesday, bucheon);
+    }
+
+    /** Recognition follows the account. A shared club is never needed, and the records still find their club and event. */
+    private static void accounts(AnnotationConfigApplicationContext beans, ActivityLinkController links, PartnerService partners,
+            long songpa, long bucheon, Companion repeat) throws Exception {
+        var proximity = beans.getBean(ClubProximityService.class);
+        String active = "user:demo_active", none = "user:demo_noclub", outside = "user:demo_22";
+        rejected(HttpStatus.CONFLICT, "never turned on", () -> proximity.start(active));
+        for (String actor : List.of(active, "user:demo_repeat", "user:demo_new", outside, none)) proximity.change(actor, new Setting(true));
+        proximity.change("user:nobody", new Setting(true));
+        check(!proximity.setting("user:nobody").enabled, "only a member of RALLY");
+        jdbc.update("UPDATE group_proximity_setting SET updated_at = '2000-01-01' WHERE actor = 'user:demo_new'");
+        check(!proximity.setting("user:demo_new").enabled, "an earlier account of the same ID agreed, not this one");
+        proximity.change("user:demo_new", new Setting(true));
+
+        Lease a = proximity.start(active), b = proximity.start("user:demo_repeat"), n = proximity.start("user:demo_new"), o = proximity.start(none);
+        TokenInput input = new TokenInput();
+        input.ownToken = a.token; input.peerToken = b.token;
+        Peer peer = proximity.checkPeer(active, input).peer;
+        check(peer.key.equals(repeat.key) && peer.name.equals("태오") && peer.days == 8 && peer.totalMs == repeat.totalMs && peer.level != null, "recognised partner");
+        input.peerToken = n.token;
+        check(proximity.checkPeer(active, input).peer.days == 0, "first meeting");
+        input.peerToken = o.token;
+        check(proximity.checkPeer(active, input).allowed, "a member without any club");
+        jdbc.update("INSERT INTO group_proximity_lease (token, club_id, actor, issued_at_ms, expires_at_ms) VALUES ('0000000000000abc', ?, ?, 1, ?)",
+                songpa, "user:demo_repeat", Long.MAX_VALUE);
+        input.peerToken = "0000000000000abc";
+        check(!proximity.checkPeer(active, input).allowed, "an old token was agreed to for one club only");
+
+        // Both phones report at the same moment. Whichever comes second has to see the first.
+        long now = System.currentTimeMillis();
+        jdbc.update("UPDATE group_proximity_lease SET issued_at_ms = ? WHERE token IN (?, ?)", now - 3_600_000L, a.token, o.token);
+        var pool = java.util.concurrent.Executors.newFixedThreadPool(2);
+        try {
+            for (int round = 0; round < 25; round++) {
+                long start = now - 540_000L + round * 20_000L;
+                var both = pool.invokeAll(List.of(
+                        () -> proximity.observe(active, seen(a.token, o.token, start)), () -> proximity.observe(none, seen(o.token, a.token, start))));
+                for (var one : both) one.get();
+            }
+        } finally {
+            pool.shutdown();
+        }
+        check(id("SELECT COUNT(*) FROM group_proximity_activity WHERE club_id IS NULL") == 25, "simultaneous reports always match");
+        check(proximity.dayHistory(none, now - 3_600_000L, now + 1000).records.size() == 25, "history without a club");
+        proximity.change(none, new Setting(false));
+        rejected(HttpStatus.CONFLICT, "turned off", () -> proximity.start(none));
+        check(!proximity.checkPeer(active, seen(a.token, o.token, now)).allowed, "turned off for everyone at once");
+        check(links.joint(null, as("demo_noclub")).companions.size() == 1, "turning off keeps the records");
+
+        // The same record in every connected feature.
+        Session today = links.joint(null, as("demo_noclub")).sessions.get(0);
+        check(today.clubId == null && today.clubName == null && today.people.size() == 1 && today.events.isEmpty(), "a record of the account");
+        String key = partners.view(none).companions.get(0).key;
+        check(partners.view(none).companions.size() == 1 && key.equals(proximity.dayHistory(none, now - 3_600_000L, now + 1000).records.get(0).peerKey), "suggested as a partner");
+        check(links.joint(songpa, as("demo_active")).companions.stream().noneMatch(person -> person.key.equals(links.joint(null, as("demo_active")).companions.stream()
+                .filter(row -> row.days == 1 && row.totalMs == 25 * 15_000L).findFirst().orElseThrow().key)), "not a companion of the club");
+
+        String from = java.time.LocalDateTime.ofInstant(java.time.Instant.ofEpochMilli(now - 40 * 86_400_000L), java.time.ZoneOffset.UTC).toString();
+        jdbc.update("INSERT INTO group_club_event (club_id, title, starts_at_utc, ends_at_utc, venue) VALUES (?, 'account event', ?, ? + INTERVAL 2 HOUR, 'v')", songpa, from, from);
+        long event = id("SELECT MAX(id) FROM group_club_event");
+        jdbc.update("INSERT INTO group_club_attendance (event_id, actor) VALUES (?, ?)", event, "user:demo_19");
+        long during = now - 40 * 86_400_000L + 600_000L;
+        record(null, "demo_19", "demo_20", during, 30);
+        record(null, "demo_19", "demo_noclub", during, 30);
+        var there = links.eventRecords(event, as("demo_19"));
+        check(there.size() == 1 && there.get(0).totalMs == 30 * 60_000L, "an event shows fellow members, not a passer-by");
+        Session joined = links.joint(null, as("demo_19")).sessions.stream().filter(session -> session.clubId == null).findFirst().orElseThrow();
+        check(joined.people.size() == 2 && joined.events.size() == 1 && joined.events.get(0).clubId == songpa
+                && joined.events.get(0).clubName != null && joined.events.get(0).attending, "the event is found without a club on the record");
+        check(links.joint(null, as("demo_noclub")).sessions.stream().allMatch(session -> session.events.isEmpty()), "an event of a club stays private");
+        Session club = links.joint(songpa, as("demo_19")).sessions.stream().filter(session -> session.startedAtMs == during).findFirst().orElseThrow();
+        check(club.clubId == songpa && club.people.size() == 1 && club.events.size() == 1, "the club shows its own members");
+        check(links.joint(bucheon, as("demo_19")).sessions.isEmpty(), "and no other club does");
+        // Leave the fixtures of the following checks as they were.
+        jdbc.update("DELETE FROM group_proximity_activity WHERE club_id IS NULL");
+        jdbc.update("DELETE FROM group_proximity_observation WHERE club_id IS NULL");
+        jdbc.update("DELETE FROM group_club_attendance WHERE event_id = ?", event);
+        jdbc.update("DELETE FROM group_club_event WHERE id = ?", event);
+    }
+
+    private static ObservationInput seen(String own, String peer, long start) {
+        ObservationInput input = new ObservationInput();
+        input.ownToken = own; input.peerToken = peer; input.startedAtMs = start; input.endedAtMs = start + 15_000L;
+        return input;
     }
 
     private static Session wednesday(ActivityLinkController links) {
@@ -213,7 +284,7 @@ public final class DemoDataCheck {
         check(links.joint(null, as("demo_member")).sessions.stream().allMatch(session -> session.videos.isEmpty()), "a failed analysis is not suggested");
     }
 
-    private static void record(long club, String first, String second, long startMs, long minutes) {
+    private static void record(Long club, String first, String second, long startMs, long minutes) {
         String[] tokens = {token(club, first), token(club, second)};
         long[] seen = new long[2];
         for (int side = 0; side < 2; side++) {
@@ -230,7 +301,7 @@ public final class DemoDataCheck {
                 club, seen[0], seen[1], startMs, startMs + minutes * 60_000);
     }
 
-    private static String token(long club, String login) {
+    private static String token(Long club, String login) {
         return String.format("%016x", (club + ":" + login).hashCode() & 0xffffffffL);
     }
 

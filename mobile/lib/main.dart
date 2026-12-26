@@ -15,8 +15,12 @@ import 'screens/login_screen.dart';
 import 'screens/splash_screen.dart';
 import 'screens/admin_member_screen.dart';
 import 'screens/club_proximity_celebration.dart';
+import 'screens/club_proximity_screen.dart';
+import 'screens/club_proximity_widgets.dart';
 import 'screens/mypage_tab.dart' show MyPageTab, openTournamentRecords;
 import 'services/auth_service.dart';
+import 'services/group_client.dart';
+import 'services/proximity/club_proximity_api.dart';
 import 'services/rally_calendar.dart';
 import 'screens/group_schedule.dart';
 import 'services/social_login.dart'
@@ -65,6 +69,8 @@ class MyApp extends StatelessWidget {
     ),
   );
 }
+
+const _proximityApi = ClubProximityApi(GroupClient());
 
 class RallyScreen extends StatefulWidget {
   final bool guest;
@@ -426,6 +432,16 @@ class _RallyScreenState extends State<RallyScreen>
               onPressed: () => Navigator.push(
                 context,
                 MaterialPageRoute(builder: (_) => const AdminMemberScreen()),
+              ),
+            ),
+          if (!widget.guest && AuthService.isLoggedIn)
+            ProximityHeaderButton(
+              api: _proximityApi,
+              onOpen: () => Navigator.push(
+                context,
+                MaterialPageRoute<void>(
+                  builder: (_) => const ClubProximityScreen(api: _proximityApi),
+                ),
               ),
             ),
           IconButton(

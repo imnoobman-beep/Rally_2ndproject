@@ -17,16 +17,18 @@ tables = dict(re.findall(
     r"CREATE TABLE IF NOT EXISTS (group_\w+)\s*\((.*?)\) ENGINE=InnoDB",
     schema, re.S,
 ))
-assert len(tables) == 37 and 'group_demo_initialization' in tables
+assert len(tables) == 38 and 'group_demo_initialization' in tables
 assert len(re.findall(r"CREATE OR REPLACE VIEW group_\w+", schema)) == 2
 deleted = re.findall(r"DELETE FROM (group_\w+);", reset)
-assert len(deleted) == 36 and set(deleted) == set(tables) - {'group_demo_initialization'}
+assert len(deleted) == 37 and set(deleted) == set(tables) - {'group_demo_initialization'}
 for table, definition in tables.items():
     for parent in re.findall(r"REFERENCES (group_\w+)\(", definition):
         assert parent in tables
         assert deleted.index(table) < deleted.index(parent), (table, parent)
 for table in ("group_club", "group_club_event", "group_recruitment"):
     assert "venue_info JSON NULL" in tables[table]
+for table in ("lease", "observation", "activity"):
+    assert "club_id BIGINT NULL" in tables["group_proximity_" + table]
 assert "ends_at_utc DATETIME(3) NULL" in tables["group_club_event"]
 assert "closed_at DATETIME(3) NULL" in tables["group_club"]
 assert "created_at DATETIME(3) NULL" in tables["group_club_notice"]
@@ -37,7 +39,7 @@ for procedure in (
     "rally_upgrade_group_proximity_pairs", "rally_upgrade_group_venue_info",
     "rally_upgrade_group_workspace", "rally_upgrade_group_club_management",
     "rally_upgrade_group_application_message", "rally_upgrade_group_roles_and_levels",
-    "rally_upgrade_match_score",
+    "rally_upgrade_match_score", "rally_upgrade_group_proximity_account",
 ):
     assert f"CALL {procedure}();" in schema, procedure
 demo = (resources / "group-demo-seed.sql").read_text(encoding="utf-8")
@@ -45,7 +47,7 @@ assert not re.search(r"\b(?:DELETE|TRUNCATE|ALTER|DROP TABLE|DROP DATABASE)\b", 
 assert set(re.findall(r"INSERT INTO (group_\w+)", demo)) <= set(tables)
 assert 'INSERT IGNORE INTO group_demo_initialization' in demo
 assert 'IF ROW_COUNT() = 0 THEN' in demo
-print("PASS: 36 group tables + seed marker, 2 views, test reset dependency order, single schema, one-time demo seed")
+print("PASS: 37 group tables + seed marker, 2 views, test reset dependency order, single schema, one-time demo seed")
 
 common = (resources / "rally.sql").read_text(encoding="utf-8")
 assert not re.search(r"\b(?:DROP DATABASE|DROP TABLE|TRUNCATE TABLE|DELETE FROM)\b", common, re.I)

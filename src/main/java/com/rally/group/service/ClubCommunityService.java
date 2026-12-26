@@ -240,7 +240,6 @@ public class ClubCommunityService {
             matches.syncClub(id);
             community.cancelPending(id);
             alerts.notifyOthers(community.memberActors(id), actor, "CLUB", "동호회 운영 종료 · " + name, id, null);
-            community.stopProximity(id);
             clubs.close(id);
         });
     }
@@ -413,6 +412,10 @@ public class ClubCommunityService {
 
     private void fillFromWaitlists(long id) {
         for (long eventId : community.waitedEvents(id)) fillFromWaitlist(id, eventId);
+    }
+
+    public List<String> memberActors(long clubId) {
+        return community.memberActors(clubId);
     }
 
     public List<CheckIn> checkIns(long id, long eventId, String actor) {

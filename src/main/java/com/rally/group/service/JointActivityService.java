@@ -4,6 +4,7 @@ import com.rally.group.dao.ActivityLinkDao;
 import com.rally.group.dao.ActivityLinkDao.AnalysisRow;
 import com.rally.group.dao.JointActivityDao;
 import com.rally.group.dao.JointActivityDao.ClubEvent;
+import com.rally.group.dao.JointActivityDao.OwnClub;
 import com.rally.group.dao.JointActivityDao.OwnVideo;
 import com.rally.group.dao.JointActivityDao.PlayedMatch;
 import com.rally.group.dto.ActivityHistory.Companion;
@@ -59,8 +60,9 @@ public class JointActivityService {
     public JointActivity view(String actor, Long clubId) {
         JointActivity view = new JointActivity();
         List<JointRow> all = proximity.joint(actor);
-        List<JointRow> rows = clubId == null ? all
-                : all.stream().filter(row -> row.clubId == clubId).collect(Collectors.toList());
+        if (all.isEmpty()) return view;
+        Map<Long, OwnClub> clubs = dao.clubs(actor);
+        List<JointRow> rows = clubId == null ? all : ofClub(all, clubId, clubs.get(clubId));
         if (rows.isEmpty()) return view;
         List<PlayedMatch> matches = read(view, "matches", () -> dao.matches(actor));
         Map<String, Companion> companions = ClubProximityDao.companions(rows);
@@ -75,7 +77,7 @@ public class JointActivityService {
         view.count = days.size();
         view.totalMs = ClubProximityDao.covered(rows);
         List<ClubEvent> events = read(view, "events", () -> dao.events(actor,
-                rows.stream().map(row -> row.clubId).distinct().collect(Collectors.toList()),
+                eventClubs(rows, clubs.keySet()),
                 Instant.ofEpochMilli(rows.get(0).startedAtMs).minus(Duration.ofDays(2)),
                 Instant.ofEpochMilli(rows.get(rows.size() - 1).endedAtMs).plus(Duration.ofDays(1))));
         List<AnalysisRow> analysed = read(view, "analyses", () -> links.myAnalyses(actor));
@@ -83,7 +85,7 @@ public class JointActivityService {
                 .collect(Collectors.toMap(row -> row.id, row -> row));
         List<Session> sessions = days.values().stream()
                 .sorted(Comparator.comparingLong((List<JointRow> day) -> -day.get(0).startedAtMs))
-                .map(day -> session(day, firstDays, events, matches, analysed, visible)).collect(Collectors.toList());
+                .map(day -> session(day, firstDays, clubs, events, matches, analysed, visible)).collect(Collectors.toList());
         view.matches = (int) sessions.stream().flatMap(session -> session.matches.stream())
                 .mapToLong(match -> match.id).distinct().count();
         view.sessions = new ArrayList<>(sessions.subList(0, Math.min(MAX_SESSIONS, sessions.size())));
@@ -97,13 +99,34 @@ public class JointActivityService {
         return view;
     }
 
+    /** The club's older records, and the account's records with people who are in the club as well. */
+    private static List<JointRow> ofClub(List<JointRow> all, Long clubId, OwnClub club) {
+        if (club == null) return List.of();
+        return all.stream().filter(row -> row.clubId == null ? club.members.contains(row.actor) : row.clubId.equals(clubId))
+                .map(row -> row.clubId == null ? row.in(clubId, club.name) : row).collect(Collectors.toList());
+    }
+
+    private static List<Long> eventClubs(List<JointRow> rows, Set<Long> own) {
+        Set<Long> ids = rows.stream().map(row -> row.clubId).filter(Objects::nonNull).collect(Collectors.toSet());
+        if (rows.stream().anyMatch(row -> row.clubId == null)) ids.addAll(own);
+        return new ArrayList<>(ids);
+    }
+
+    /** Without a club of its own, a record goes with an event the viewer joined or where a fellow member was nearby. */
+    private static boolean belongs(ClubEvent event, Session session, List<JointRow> during, Map<Long, OwnClub> clubs) {
+        if (during.isEmpty()) return false;
+        if (session.clubId != null) return session.clubId == event.clubId;
+        OwnClub club = clubs.get(event.clubId);
+        return event.attending || club != null && during.stream().anyMatch(row -> club.members.contains(row.actor));
+    }
+
     /** A video can only be linked to a match that was played or an event the viewer attends. */
     private static boolean linkable(Session session) {
         return session.matches.stream().anyMatch(match -> match.finished)
                 || session.events.stream().anyMatch(event -> event.attending);
     }
 
-    private static Session session(List<JointRow> rows, Map<String, Long> firstDays, List<ClubEvent> events,
+    private static Session session(List<JointRow> rows, Map<String, Long> firstDays, Map<Long, OwnClub> clubs, List<ClubEvent> events,
             List<PlayedMatch> matches, List<AnalysisRow> analysed, Map<Long, Analysis> visible) {
         Session session = new Session();
         session.clubId = rows.get(0).clubId;
@@ -117,10 +140,12 @@ public class JointActivityService {
 
         Set<Long> eventIds = new HashSet<>();
         for (ClubEvent event : events) {
-            if (event.clubId != session.clubId || during(rows, event.start.toEpochMilli(), event.end.toEpochMilli()).isEmpty()) continue;
+            if (!belongs(event, session, during(rows, event.start.toEpochMilli(), event.end.toEpochMilli()), clubs)) continue;
             Event found = new Event();
             found.id = event.id;
             found.title = event.title;
+            found.clubId = event.clubId;
+            found.clubName = clubs.containsKey(event.clubId) ? clubs.get(event.clubId).name : session.clubName;
             found.attending = event.attending;
             session.events.add(found);
             eventIds.add(event.id);
@@ -128,7 +153,7 @@ public class JointActivityService {
         Set<Long> matchIds = new HashSet<>();
         for (PlayedMatch match : matches) {
             // A match of another club's gathering, or one moved to another day, is not part of this exercise.
-            if (match.clubId != null && match.clubId != session.clubId) continue;
+            if (match.clubId != null && session.clubId != null && !match.clubId.equals(session.clubId)) continue;
             boolean sameEvent = match.eventId != null && eventIds.contains(match.eventId) && sameDay(rows, match.matchDate);
             Set<String> present = (sameEvent ? rows : during(rows, match.matchDate)).stream().map(row -> row.actor)
                     .collect(Collectors.toSet());

@@ -149,7 +149,7 @@ class _Label extends StatelessWidget {
 
   static String title(List<ClubProximityConfirmation> events) {
     final name = events.first.peer?.name;
-    final first = name == null ? '동호회원' : '$name님';
+    final first = name == null ? 'RALLY 회원' : '$name님';
     return events.length == 1
         ? '$first을 만났어요'
         : '$first 외 ${events.length - 1}명을 만났어요';

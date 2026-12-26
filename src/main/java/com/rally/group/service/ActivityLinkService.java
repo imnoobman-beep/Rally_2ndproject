@@ -25,6 +25,7 @@ import java.time.LocalTime;
 import java.time.format.DateTimeParseException;
 import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -440,8 +441,11 @@ public class ActivityLinkService {
     /** Who the viewer's phone recorded during the event, with only the time inside it. Attendance is still marked by hand. */
     public List<JointActivity.Person> eventRecords(long eventId, String actor) {
         Activity activity = activity(Target.EVENT, eventId, actor);
+        Set<String> expected = new HashSet<>(clubs.memberActors(activity.clubId));
+        expected.addAll(activity.confirmed);
         List<ClubProximityDao.JointRow> rows = proximity.joint(actor).stream()
-                .filter(row -> row.clubId == activity.clubId).collect(Collectors.toList());
+                .filter(row -> row.clubId == null ? expected.contains(row.actor) : row.clubId.equals(activity.clubId))
+                .collect(Collectors.toList());
         Map<String, JointActivity.Person> people = JointActivityService.people(
                 JointActivityService.during(rows, activity.startMs(), activity.endMs()));
         people.forEach((person, row) -> row.participant = activity.confirmed.contains(person));

@@ -241,7 +241,6 @@ void main() {
           });
         }),
       ),
-      1,
     );
     await tester.pumpWidget(
       MaterialApp(

@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:io';
 
+import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/services.dart';
 import 'package:flutter_reactive_ble/flutter_reactive_ble.dart';
 import 'package:flutter_ble_peripheral/flutter_ble_peripheral.dart';
@@ -72,7 +73,8 @@ class BleService {
     bool requestPermission = false,
   }) async {
     try {
-      if (!Platform.isAndroid ||
+      if (kIsWeb ||
+          !Platform.isAndroid ||
           (await _clubChannel.invokeMethod<int>('androidSdk') ?? 0) < 31) {
         return ClubBleReadiness.unsupported;
       }

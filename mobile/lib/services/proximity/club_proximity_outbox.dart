@@ -139,12 +139,21 @@ class ClubProximityOutbox {
     this.api, {
     required String account,
     required String server,
-    required int clubId,
     int Function()? now,
-  }) : scope = jsonEncode([server, account, clubId]),
+  }) : scope = jsonEncode([server, account]),
        now = now ?? (() => DateTime.now().millisecondsSinceEpoch) {
     if (account.trim().isEmpty) throw ArgumentError('account required');
   }
+
+  static const _offPrefix = 'off:';
+  String get _offKey => '$_offPrefix$scope';
+
+  /// The member turned recognition off. Kept until the server has confirmed it, so
+  /// a lost connection or a closed app can never turn it back on.
+  Future<void> rememberOff() => store.put(_offKey, '1');
+  Future<void> forgetOff() => store.remove(_offKey);
+  Future<bool> offPending() async =>
+      (await store.readAll()).containsKey(_offKey);
 
   Future<void> rememberLease(String token, int expiresAtMs) async {
     final item = ClubOutboxItem(scope, token, expiresAtMs);
@@ -175,6 +184,7 @@ class ClubProximityOutbox {
   Future<_QueueSnapshot> _load({bool expire = true}) async {
     final result = _QueueSnapshot();
     for (final entry in (await store.readAll()).entries) {
+      if (entry.key.startsWith(_offPrefix)) continue;
       ClubOutboxItem? item;
       _Outcome? outcome;
       try {
@@ -189,7 +199,7 @@ class ClubProximityOutbox {
       if (item == null || item.key != entry.key) {
         await store.remove(entry.key);
       } else if (item.scope != scope) {
-        // Other signed-in accounts or clubs own their own expiry notifications.
+        // Other signed-in accounts own their own expiry notifications.
         continue;
       } else if (outcome != null) {
         result.outcomes[item.key] = (outcome, item.session != null);

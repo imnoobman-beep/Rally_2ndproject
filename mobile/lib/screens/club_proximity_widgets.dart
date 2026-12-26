@@ -22,7 +22,7 @@ String proximityClock(Duration duration) {
 
 String proximityPhaseLabel(ClubActivityPhase phase) => switch (phase) {
   ClubActivityPhase.initializing => '활동 준비 중',
-  ClubActivityPhase.idle => '활동 시작 전',
+  ClubActivityPhase.idle => '꺼짐',
   ClubActivityPhase.starting => '활동 시작 준비 중',
   ClubActivityPhase.active => '활동 기록 중',
   ClubActivityPhase.paused => '잠시 멈춤',
@@ -36,7 +36,7 @@ String? proximityReadinessLabel(ClubBleReadiness readiness) =>
       ClubBleReadiness.ready => null,
       ClubBleReadiness.unsupported =>
         'Android 12 이상 및 BLE 송수신 지원 기기에서 사용할 수 있어요.',
-      ClubBleReadiness.permissionRequired => '활동 시작 시 주변 기기 권한을 허용해 주세요.',
+      ClubBleReadiness.permissionRequired => '주변 기기 권한을 허용해 주세요.',
       ClubBleReadiness.permissionBlocked => '주변 기기 권한이 차단되었어요. 앱 설정에서 허용해 주세요.',
       ClubBleReadiness.bluetoothOff => '블루투스가 꺼져 있어요. 기기 설정에서 켜 주세요.',
       ClubBleReadiness.locationServicesOff => '기기의 위치 서비스 설정을 확인해 주세요.',
@@ -44,200 +44,230 @@ String? proximityReadinessLabel(ClubBleReadiness readiness) =>
     };
 
 const proximityConsent =
-    '켜 두면 같은 동호회에서 동의하고 켠 회원과 서로를 인식하고, 함께 운동한 시간을 기록해요. '
-    '다른 화면으로 옮겨도 이어지고 최대 2시간 뒤에 꺼져요. '
+    '켜 두면 함께 운동하기를 켠 RALLY 회원과 동호회에 상관없이 서로를 인식하고, 함께 운동한 시간을 기록해요. '
+    '인식한 회원끼리는 서로의 닉네임(없으면 이름)과 급수가 보여요. '
+    '직접 끌 때까지 이 계정에 켜진 상태로 남아요. '
     '앱을 벗어나거나 블루투스를 끄면 멈췄다가 돌아오면 이어져요.';
 
-/// 화면을 옮기지 않고 근접 인식을 켜고 끕니다. 켤 때마다 동의를 받습니다.
-Future<void> toggleClubProximity(
-  BuildContext context,
-  ClubProximityApi api, {
-  String? clubName,
-  required VoidCallback onOpen,
-}) async {
-  final running = ClubProximityController.ownerFor(api);
-  if (running != null) return running.stop();
-  final agreed = await showDialog<bool>(
-    context: context,
-    builder: (context) => AlertDialog(
-      title: const Text('근접 인식을 켤까요?'),
-      content: const SingleChildScrollView(child: Text(proximityConsent)),
-      actions: [
-        TextButton(
-          onPressed: () => Navigator.pop(context, false),
-          child: const Text('돌아가기'),
-        ),
-        FilledButton(
-          onPressed: () => Navigator.pop(context, true),
-          child: const Text('동의하고 켜기'),
-        ),
-      ],
-    ),
-  );
-  if (agreed != true) return;
-  final result = await ClubProximityController.enable(api, clubName: clubName);
-  if (result.enabled || !context.mounted) return;
-  final reason = result.anotherActivity
-      ? '다른 동호회에서 근접 인식을 켜 두었어요. 먼저 꺼 주세요.'
-      : result.error ??
-            proximityReadinessLabel(result.readiness) ??
-            '근접 인식을 켜지 못했어요. 자세한 상태를 확인해 주세요.';
-  ScaffoldMessenger.maybeOf(context)?.showSnackBar(
-    SnackBar(
-      content: Text(reason),
-      action: SnackBarAction(label: '상태 보기', onPressed: onOpen),
-    ),
-  );
-}
-
-/// Reactive entry point, without acquiring another controller or starting BLE.
-class ClubProximityEntry extends StatelessWidget {
-  const ClubProximityEntry({
+/// 앱 상단의 켜기/끄기. 계정 설정을 이어받으며 화면을 옮겨도 유지됩니다.
+class ProximityHeaderButton extends StatefulWidget {
+  const ProximityHeaderButton({
     super.key,
     required this.api,
     required this.onOpen,
-    this.title = '함께 운동하기',
-    this.clubName,
-    this.onlyRunning = false,
-    this.compact = false,
-    this.margin = EdgeInsets.zero,
   });
-
   final ClubProximityApi api;
+
+  /// 자세한 상태와 기록 화면을 엽니다.
   final VoidCallback onOpen;
-  final String title;
-  final String? clubName;
-  final bool onlyRunning, compact;
-  final EdgeInsetsGeometry margin;
+
+  @override
+  State<ProximityHeaderButton> createState() => _ProximityHeaderButtonState();
+}
+
+class _ProximityHeaderButtonState extends State<ProximityHeaderButton> {
+  late final _activity = ClubProximityController.attach(widget.api);
+  bool _asking = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _activity;
+  }
+
+  @override
+  void dispose() {
+    _activity.detach();
+    super.dispose();
+  }
+
+  void _say(String message) {
+    if (!mounted) return;
+    ScaffoldMessenger.maybeOf(context)
+      ?..hideCurrentSnackBar()
+      ..showSnackBar(
+        SnackBar(
+          content: Text(message),
+          action: SnackBarAction(label: '상태 보기', onPressed: widget.onOpen),
+        ),
+      );
+  }
+
+  Future<void> _toggle() async {
+    if (_asking) return;
+    _asking = true;
+    try {
+      if (_activity.enabled || _activity.cleanupPending) {
+        await _activity.stop();
+        return _say(_activity.error ?? '함께 운동하기를 껐어요.');
+      }
+      await _activity.refreshReadiness();
+      if (!mounted) return;
+      if (_activity.readiness == ClubBleReadiness.unsupported) {
+        return _say(proximityReadinessLabel(_activity.readiness)!);
+      }
+      final agreed = await showDialog<bool>(
+        context: context,
+        builder: (context) => AlertDialog(
+          title: const Text('함께 운동하기를 켤까요?'),
+          content: const SingleChildScrollView(child: Text(proximityConsent)),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(context, false),
+              child: const Text('돌아가기'),
+            ),
+            FilledButton(
+              onPressed: () => Navigator.pop(context, true),
+              child: const Text('동의하고 켜기'),
+            ),
+          ],
+        ),
+      );
+      if (agreed != true || !mounted) return;
+      await ClubProximityController.enable(widget.api);
+      final reason =
+          _activity.error ?? proximityReadinessLabel(_activity.readiness);
+      _say(
+        _activity.active
+            ? '함께 운동하기를 켰어요. 직접 끌 때까지 유지돼요.'
+            : _activity.enabled
+            ? ['함께 운동하기를 켰어요.', ?reason].join(' ')
+            : reason ?? '함께 운동하기를 켜지 못했어요. 자세한 상태를 확인해 주세요.',
+      );
+    } finally {
+      _asking = false;
+    }
+  }
 
   @override
   Widget build(BuildContext context) => ListenableBuilder(
-    listenable: ClubProximityController.activityChanges,
+    listenable: _activity,
     builder: (context, _) {
-      final owner = ClubProximityController.ownerFor(api);
-      if (owner == null) {
-        return onlyRunning ? const SizedBox.shrink() : _card(context, null);
-      }
-      return ListenableBuilder(
-        listenable: owner,
-        builder: (context, _) {
-          final current = ClubProximityController.ownerFor(api);
-          return current == null && onlyRunning
-              ? const SizedBox.shrink()
-              : _card(context, current);
-        },
+      final on = _activity.enabled;
+      final (icon, color, state) = _activity.cleanupPending
+          ? (Icons.warning_amber_rounded, _waiting, '종료 확인 필요')
+          : !on
+          ? (Icons.bluetooth_disabled, null, '꺼짐')
+          : !_activity.active
+          ? (Icons.bluetooth, _waiting, '켜짐, 잠시 멈춤')
+          : _activity.confirmedCount > 0
+          ? (Icons.bluetooth_connected, proximityLime, '켜짐, 회원 인식 중')
+          : (Icons.bluetooth_searching, proximityLime, '켜짐');
+      return Semantics(
+        toggled: on,
+        child: IconButton(
+          tooltip: '함께 운동하기 $state',
+          onPressed: _activity.changing ? null : _toggle,
+          icon: Icon(icon, color: color),
+        ),
       );
     },
   );
+}
 
-  Widget _card(BuildContext context, ClubProximityController? owner) {
-    final phase = owner?.phase ?? ClubActivityPhase.idle;
+const _waiting = Color(0xffffca84);
+
+/// 진행 상태를 보여 주고 상태 화면으로 이동합니다. 켜고 끄는 곳은 앱 상단입니다.
+class ClubProximityEntry extends StatelessWidget {
+  const ClubProximityEntry({
+    super.key,
+    required this.owner,
+    required this.onOpen,
+  });
+
+  final ClubProximityController owner;
+  final VoidCallback onOpen;
+
+  @override
+  Widget build(BuildContext context) => ListenableBuilder(
+    listenable: owner,
+    builder: (context, _) => _card(context),
+  );
+
+  Widget _card(BuildContext context) {
+    final phase = owner.phase;
     final active = phase == ClubActivityPhase.active;
     final cleanup = phase == ClubActivityPhase.cleanupRequired;
     final theme = Theme.of(context);
     final foreground = Colors.white;
-    final indicator = cleanup ? const Color(0xffffca84) : proximityLime;
-    return Padding(
-      padding: margin,
-      child: Material(
-        color: proximityForest,
-        borderRadius: BorderRadius.circular(compact ? 14 : 20),
-        clipBehavior: Clip.antiAlias,
-        child: InkWell(
-          onTap: onOpen,
-          child: Padding(
-            padding: EdgeInsets.all(compact ? 12 : 16),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                Row(
-                  crossAxisAlignment: CrossAxisAlignment.center,
+    final indicator = cleanup ? _waiting : proximityLime;
+    return Material(
+      color: proximityForest,
+      borderRadius: BorderRadius.circular(14),
+      clipBehavior: Clip.antiAlias,
+      child: InkWell(
+        onTap: onOpen,
+        child: Padding(
+          padding: const EdgeInsets.all(12),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Row(
+                children: [
+                  Container(
+                    width: 38,
+                    height: 38,
+                    decoration: BoxDecoration(
+                      color: indicator.withValues(alpha: .16),
+                      borderRadius: BorderRadius.circular(12),
+                    ),
+                    child: Icon(
+                      cleanup
+                          ? Icons.warning_amber_rounded
+                          : active
+                          ? Icons.bluetooth_searching
+                          : Icons.bluetooth,
+                      color: indicator,
+                    ),
+                  ),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          '함께 운동하기',
+                          style: theme.textTheme.titleMedium?.copyWith(
+                            fontFamily: AppText.family,
+                            fontSize: AppText.itemSize,
+                            fontWeight: AppText.itemWeight,
+                            color: foreground,
+                          ),
+                        ),
+                        const SizedBox(height: 4),
+                        Text(
+                          proximityPhaseLabel(phase),
+                          style: theme.textTheme.bodySmall?.copyWith(
+                            color: indicator,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                  Icon(Icons.chevron_right_rounded, color: foreground),
+                ],
+              ),
+              if (active) ...[
+                const SizedBox(height: 12),
+                Divider(height: 1, color: foreground.withValues(alpha: .18)),
+                const SizedBox(height: 12),
+                Wrap(
+                  spacing: 18,
+                  runSpacing: 10,
+                  alignment: WrapAlignment.spaceBetween,
                   children: [
-                    Container(
-                      width: compact ? 38 : 46,
-                      height: compact ? 38 : 46,
-                      decoration: BoxDecoration(
-                        color: indicator.withValues(alpha: .16),
-                        borderRadius: BorderRadius.circular(12),
-                      ),
-                      child: Icon(
-                        cleanup
-                            ? Icons.warning_amber_rounded
-                            : active
-                            ? Icons.bluetooth_searching
-                            : Icons.bluetooth,
-                        color: indicator,
-                      ),
+                    _EntryMetric(
+                      label: '현재 근접',
+                      value: '${owner.confirmedCount}명',
                     ),
-                    const SizedBox(width: 12),
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(
-                            title,
-                            style: theme.textTheme.titleMedium?.copyWith(
-                              fontFamily: AppText.family,
-                              fontSize: AppText.itemSize,
-                              fontWeight: AppText.itemWeight,
-                              color: foreground,
-                            ),
-                          ),
-                          const SizedBox(height: 4),
-                          Text(
-                            phase == ClubActivityPhase.idle
-                                ? '켜면 회원을 자동 인식해요'
-                                : proximityPhaseLabel(phase),
-                            style: theme.textTheme.bodySmall?.copyWith(
-                              color: phase == ClubActivityPhase.idle
-                                  ? _mutedOnForest
-                                  : indicator,
-                            ),
-                          ),
-                        ],
-                      ),
+                    _EntryMetric(
+                      label: '활동 경과',
+                      value: proximityClock(owner.elapsed),
                     ),
-                    Semantics(
-                      label: '$title 근접 인식',
-                      child: Switch(
-                        value: owner != null,
-                        activeThumbColor: proximityForest,
-                        activeTrackColor: proximityLime,
-                        onChanged: owner != null && owner.busy
-                            ? null
-                            : (_) => toggleClubProximity(
-                                context,
-                                api,
-                                clubName: clubName,
-                                onOpen: onOpen,
-                              ),
-                      ),
-                    ),
-                    Icon(Icons.chevron_right_rounded, color: foreground),
                   ],
                 ),
-                if (active && owner != null) ...[
-                  const SizedBox(height: 12),
-                  Divider(height: 1, color: foreground.withValues(alpha: .18)),
-                  const SizedBox(height: 12),
-                  Wrap(
-                    spacing: 18,
-                    runSpacing: 10,
-                    alignment: WrapAlignment.spaceBetween,
-                    children: [
-                      _EntryMetric(
-                        label: '현재 근접',
-                        value: '${owner.confirmedCount}명',
-                      ),
-                      _EntryMetric(
-                        label: '활동 경과',
-                        value: proximityClock(owner.elapsed),
-                      ),
-                    ],
-                  ),
-                ],
               ],
-            ),
+            ],
           ),
         ),
       ),
@@ -277,26 +307,19 @@ class ClubActivityResumeBanner extends StatelessWidget {
     super.key,
     required this.transport,
     required this.onOpen,
-    this.excludeClubIds = const {},
   });
   final GroupClient transport;
   final ValueChanged<ClubProximityController> onOpen;
-  final Set<int> excludeClubIds;
   @override
   Widget build(BuildContext context) => ListenableBuilder(
     listenable: ClubProximityController.activityChanges,
     builder: (context, _) {
       final owner = ClubProximityController.ownerForTransport(transport);
-      if (owner == null || excludeClubIds.contains(owner.api.clubId)) {
-        return const SizedBox.shrink();
-      }
+      if (owner == null) return const SizedBox.shrink();
       return Padding(
         padding: const EdgeInsets.only(bottom: 12),
         child: ClubProximityEntry(
-          api: owner.api,
-          onlyRunning: true,
-          compact: true,
-          title: owner.clubName ?? '진행 중인 함께 운동하기',
+          owner: owner,
           onOpen: () {
             final current = ClubProximityController.ownerForTransport(
               transport,

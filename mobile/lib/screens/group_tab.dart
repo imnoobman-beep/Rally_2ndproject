@@ -151,9 +151,7 @@ class _GroupTabState extends State<GroupTab> {
       if (_tab != 0)
         ClubActivityResumeBanner(
           transport: widget.api.transport,
-          onOpen: (owner) => _open(
-            ClubProximityScreen(api: owner.api, clubName: owner.clubName),
-          ),
+          onOpen: (owner) => _open(ClubProximityScreen(api: owner.api)),
         ),
       for (final index in [0, 1, 2])
         if (_visited.contains(index))

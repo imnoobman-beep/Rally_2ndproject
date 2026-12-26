@@ -353,16 +353,25 @@ CREATE TABLE IF NOT EXISTS group_competition_fixture (
     FOREIGN KEY (competition_id, second_club_id) REFERENCES group_competition_club(competition_id, club_id)
 ) ENGINE=InnoDB DEFAULT CHARACTER SET utf8mb4;
 
--- 동호회 근접 활동 (회원 동의 기반)
+-- 근접 활동 (회원 동의 기반, 계정 단위)
+-- club_id는 동호회별로 켜던 때의 기록에만 있습니다. 계정 단위 기록은 NULL입니다.
+
+-- 회원이 직접 끌 때까지 유지되는 함께 운동하기 설정. 행이 없으면 꺼진 상태입니다.
+CREATE TABLE IF NOT EXISTS group_proximity_setting (
+    actor VARCHAR(191) CHARACTER SET utf8mb4 COLLATE utf8mb4_bin PRIMARY KEY,
+    enabled BOOLEAN NOT NULL,
+    updated_at DATETIME(3) NOT NULL
+) ENGINE=InnoDB DEFAULT CHARACTER SET utf8mb4;
 
 CREATE TABLE IF NOT EXISTS group_proximity_lease (
     token CHAR(16) CHARACTER SET ascii COLLATE ascii_bin PRIMARY KEY,
-    club_id BIGINT NOT NULL,
+    club_id BIGINT NULL,
     actor VARCHAR(191) CHARACTER SET utf8mb4 COLLATE utf8mb4_bin NOT NULL,
     issued_at_ms BIGINT NOT NULL,
     expires_at_ms BIGINT NOT NULL,
     stopped_at_ms BIGINT NULL,
     INDEX ix_proximity_lease_actor (club_id, actor, expires_at_ms),
+    INDEX ix_proximity_lease_account (actor, expires_at_ms),
     FOREIGN KEY (club_id) REFERENCES group_club(id),
     CHECK (expires_at_ms > issued_at_ms),
     CHECK (stopped_at_ms IS NULL OR (stopped_at_ms >= issued_at_ms AND stopped_at_ms <= expires_at_ms))
@@ -370,7 +379,7 @@ CREATE TABLE IF NOT EXISTS group_proximity_lease (
 
 CREATE TABLE IF NOT EXISTS group_proximity_observation (
     id BIGINT AUTO_INCREMENT PRIMARY KEY,
-    club_id BIGINT NOT NULL,
+    club_id BIGINT NULL,
     observer_token CHAR(16) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
     peer_token CHAR(16) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
     started_at_ms BIGINT NOT NULL,
@@ -385,7 +394,7 @@ CREATE TABLE IF NOT EXISTS group_proximity_observation (
 
 CREATE TABLE IF NOT EXISTS group_proximity_activity (
     id BIGINT AUTO_INCREMENT PRIMARY KEY,
-    club_id BIGINT NOT NULL,
+    club_id BIGINT NULL,
     observation_a BIGINT NOT NULL,
     observation_b BIGINT NOT NULL,
     started_at_ms BIGINT NOT NULL,
@@ -444,7 +453,7 @@ INSERT INTO group_proximity_activity
 SELECT a.club_id, a.id, b.id,
        GREATEST(a.started_at_ms, b.started_at_ms), LEAST(a.ended_at_ms, b.ended_at_ms)
 FROM group_proximity_observation a
-JOIN group_proximity_observation b ON b.club_id = a.club_id
+JOIN group_proximity_observation b ON b.club_id <=> a.club_id
     AND a.id < b.id AND a.observer_token = b.peer_token AND a.peer_token = b.observer_token
 LEFT JOIN group_proximity_activity saved ON saved.observation_a = a.id AND saved.observation_b = b.id
 WHERE saved.id IS NULL
@@ -645,6 +654,36 @@ CREATE TABLE IF NOT EXISTS group_venue_review (
     CHECK (rating BETWEEN 1 AND 5),
     FOREIGN KEY (event_id) REFERENCES group_club_event(id)
 ) ENGINE=InnoDB DEFAULT CHARACTER SET utf8mb4;
+
+-- 009: 함께 운동하기를 동호회별에서 계정 단위로 변경. 기존 기록의 club_id는 그대로 둡니다.
+DROP PROCEDURE IF EXISTS rally_upgrade_group_proximity_account;
+DELIMITER $$
+CREATE PROCEDURE rally_upgrade_group_proximity_account()
+BEGIN
+    IF EXISTS (SELECT 1 FROM information_schema.COLUMNS
+        WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'group_proximity_lease'
+          AND COLUMN_NAME = 'club_id' AND IS_NULLABLE = 'NO') THEN
+        ALTER TABLE group_proximity_lease MODIFY COLUMN club_id BIGINT NULL;
+    END IF;
+    IF EXISTS (SELECT 1 FROM information_schema.COLUMNS
+        WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'group_proximity_observation'
+          AND COLUMN_NAME = 'club_id' AND IS_NULLABLE = 'NO') THEN
+        ALTER TABLE group_proximity_observation MODIFY COLUMN club_id BIGINT NULL;
+    END IF;
+    IF EXISTS (SELECT 1 FROM information_schema.COLUMNS
+        WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'group_proximity_activity'
+          AND COLUMN_NAME = 'club_id' AND IS_NULLABLE = 'NO') THEN
+        ALTER TABLE group_proximity_activity MODIFY COLUMN club_id BIGINT NULL;
+    END IF;
+    IF NOT EXISTS (SELECT 1 FROM information_schema.STATISTICS
+        WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'group_proximity_lease'
+          AND INDEX_NAME = 'ix_proximity_lease_account') THEN
+        ALTER TABLE group_proximity_lease ADD INDEX ix_proximity_lease_account (actor, expires_at_ms);
+    END IF;
+END$$
+DELIMITER ;
+CALL rally_upgrade_group_proximity_account();
+DROP PROCEDURE rally_upgrade_group_proximity_account;
 
 -- 최초 개발용 더미 초기화 이력: 구조 갱신이나 사용자 데이터 수정·삭제와 별개로 보존한다.
 CREATE TABLE IF NOT EXISTS group_demo_initialization (

@@ -6,9 +6,12 @@ import java.time.Instant;
 import java.time.LocalDateTime;
 import java.time.ZoneOffset;
 import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Repository;
 
@@ -32,6 +35,12 @@ public class JointActivityDao {
         public String title;
         public Instant start, end;
         public boolean attending;
+    }
+
+    /** A club the viewer belongs to, with everyone else in it. */
+    public static final class OwnClub {
+        public String name;
+        public final Set<String> members = new HashSet<>();
     }
 
     public static final class OwnVideo {
@@ -76,6 +85,21 @@ public class JointActivityDao {
                     if (row.getString("other") != null) match.others.add("user:" + row.getString("other"));
                 }, actor);
         return new ArrayList<>(matches.values());
+    }
+
+    /** The viewer's clubs by ID. An account's record belongs to no club, so the club comes from who was there. */
+    public Map<Long, OwnClub> clubs(String actor) {
+        Map<Long, OwnClub> clubs = new HashMap<>();
+        jdbc.query("SELECT c.id, c.name, p.actor FROM group_club c "
+                + "JOIN (SELECT id AS club_id, owner AS actor FROM group_club "
+                + "UNION SELECT club_id, actor FROM group_club_member WHERE status = 'MEMBER') p ON p.club_id = c.id "
+                + "WHERE c.owner = ? OR EXISTS (SELECT 1 FROM group_club_member m WHERE m.club_id = c.id AND m.actor = ? AND m.status = 'MEMBER')",
+                row -> {
+                    OwnClub club = clubs.computeIfAbsent(row.getLong("id"), id -> new OwnClub());
+                    club.name = row.getString("name");
+                    club.members.add(row.getString("actor"));
+                }, actor, actor);
+        return clubs;
     }
 
     /** Events of these clubs that started in the period and were not cancelled. */

@@ -60,7 +60,16 @@ class MockClubBle extends BleService {
 
 /// 참여와 상대 확인은 이 기기 안에서만 답하고, 지난 이력은 서버의 실제 기록을 읽습니다.
 class MockClubApi extends ClubProximityApi {
-  MockClubApi(ClubProximityApi real) : super(real.transport, real.clubId);
+  MockClubApi(ClubProximityApi real) : super(real.transport);
+
+  /// 앱을 다시 시작하기 전까지만 기억합니다. 실제 계정 설정은 바꾸지 않습니다.
+  static bool _on = false;
+
+  @override
+  Future<bool> enabled() async => _on;
+
+  @override
+  Future<void> setEnabled(bool value) async => _on = value;
 
   static const _peers = {
     'a': ClubPeer('mock-1', '모의 회원 1', level: '지역 C · 구력 3년', days: 4),

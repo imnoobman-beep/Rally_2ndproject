@@ -127,7 +127,7 @@ class _JointActivitySectionState extends State<JointActivitySection> {
               value: (ActivityTarget.event, event.id),
               title: event.title,
               subtitle:
-                  '${groupDay(session.startedAt)} · ${session.clubName} 일정 전체',
+                  '${groupDay(session.startedAt)} · ${event.clubName} 일정 전체',
             ),
       ],
     ];
@@ -281,7 +281,7 @@ class _JointActivitySectionState extends State<JointActivitySection> {
           if (widget.full) ...[
             const SizedBox(height: 10),
             Text(
-              '횟수는 동호회마다 하루에 1회로 세고, 여러 회원과 겹친 시간은 한 번만 더합니다. 경기는 함께 운동한 시간에 그 회원과 뛴 내 경기입니다.',
+              '횟수는 하루에 1회로 세고(동호회별로 켜던 이전 기록은 동호회마다 1회), 여러 회원과 겹친 시간은 한 번만 더합니다. 경기는 함께 운동한 시간에 그 회원과 뛴 내 경기입니다.',
               style: Theme.of(context).textTheme.bodySmall,
             ),
           ],
@@ -299,7 +299,7 @@ class _JointActivitySectionState extends State<JointActivitySection> {
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             Text(
-              '${groupDay(session.startedAt)} · ${session.clubName}',
+              [groupDay(session.startedAt), ?session.clubName].join(' · '),
               style: theme.textTheme.titleSmall,
             ),
             Text(
@@ -323,10 +323,10 @@ class _JointActivitySectionState extends State<JointActivitySection> {
                 event.attending ? '참가한 일정' : '같은 시간의 동호회 일정',
                 () => _open(
                   ClubEventDetailScreen(
-                    api: ClubCommunityApi(widget.transport, session.clubId),
+                    api: ClubCommunityApi(widget.transport, event.clubId),
                     eventId: event.id,
                     recruitmentApi: widget.recruitmentApi,
-                    clubName: session.clubName,
+                    clubName: event.clubName,
                   ),
                 ),
               ),

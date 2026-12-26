@@ -1,4 +1,3 @@
-import 'package:flutter/foundation.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../widgets/glass_popup.dart';
@@ -9,7 +8,6 @@ import '../services/club_board_api.dart';
 import '../services/club_community_api.dart';
 import '../services/group_client.dart';
 import '../services/group_venue.dart';
-import '../services/proximity/club_proximity_api.dart';
 import '../services/recruitment_api.dart';
 import 'club_board_screen.dart';
 import 'club_event_detail.dart';
@@ -19,8 +17,6 @@ import 'club_editor.dart';
 import 'club_finance_screen.dart';
 import 'club_home_summary.dart';
 import 'club_profile.dart';
-import 'club_proximity_screen.dart';
-import 'club_proximity_widgets.dart';
 import 'group_widgets.dart';
 import 'joint_activity_section.dart';
 import 'recruitment_activity.dart';
@@ -446,25 +442,6 @@ class _ClubCommunityPanelState extends State<ClubCommunityPanel> {
               ],
             ),
             const SizedBox(height: 14),
-            if (member &&
-                !kIsWeb &&
-                defaultTargetPlatform == TargetPlatform.android)
-              ClubProximityEntry(
-                api: ClubProximityApi(widget.api.transport, widget.api.clubId),
-                clubName: club?.name,
-                onlyRunning: data.closed || activeSection != _ClubSection.home,
-                margin: const EdgeInsets.only(bottom: 16),
-                onOpen: () => _open(
-                  ClubProximityScreen(
-                    api: ClubProximityApi(
-                      widget.api.transport,
-                      widget.api.clubId,
-                    ),
-                    clubName: club?.name,
-                  ),
-                  refresh: true,
-                ),
-              ),
             if (activeSection == _ClubSection.home)
               ..._home(data, openPosts, club),
             if (activeSection == _ClubSection.schedule)
