@@ -25,6 +25,12 @@ class MatchDetailSheet extends StatefulWidget {
   final VoidCallback onActivityTap;
   final VoidCallback onSelfReviewTap;
   final VoidCallback onReviewTap;
+
+  /// 이 경기에 연결한 영상 분석을 엽니다. 참여자에게만 보입니다.
+  final VoidCallback? onAnalysisTap;
+
+  /// 이 장소의 리뷰와 공개 모임을 엽니다.
+  final VoidCallback? onVenueTap;
   final VoidCallback onChanged;
 
   const MatchDetailSheet({
@@ -43,6 +49,8 @@ class MatchDetailSheet extends StatefulWidget {
     required this.onActivityTap,
     required this.onSelfReviewTap,
     required this.onReviewTap,
+    this.onAnalysisTap,
+    this.onVenueTap,
     required this.onChanged,
   });
 
@@ -80,7 +88,7 @@ class _MatchDetailSheetState extends State<MatchDetailSheet> {
       context: context,
       builder: (context) => AlertDialog(
         title: const Text('등록한 경기를 삭제할까요?'),
-        content: const Text('점수와 함께 모든 참여자가 쓴 활동 기록과 리뷰도 삭제돼요.'),
+        content: const Text('다른 참가자와 함께한 점수나 기록이 있으면 삭제되지 않아요.'),
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(context),
@@ -99,8 +107,8 @@ class _MatchDetailSheetState extends State<MatchDetailSheet> {
     final onChanged = widget.onChanged;
     setState(() => _deleting = true);
     try {
-      if (!await MatchApi.deleteMatch(id)) {
-        if (mounted) _notice('경기를 삭제하지 못했어요. 다시 시도해 주세요.');
+      if (await MatchApi.deleteMatch(id) case final error?) {
+        if (mounted) _notice(error);
         return;
       }
       try {
@@ -295,6 +303,15 @@ class _MatchDetailSheetState extends State<MatchDetailSheet> {
                         icon: const Icon(Icons.map_outlined, size: 16),
                         label: const Text('카카오맵 링크 복사'),
                       ),
+                      if (widget.onVenueTap case final open?)
+                        TextButton.icon(
+                          onPressed: () {
+                            Navigator.pop(context);
+                            open();
+                          },
+                          icon: const Icon(Icons.stadium_outlined, size: 16),
+                          label: const Text('이 장소의 리뷰·모임 보기'),
+                        ),
                     ],
                   ),
                 ),
@@ -321,6 +338,9 @@ class _MatchDetailSheetState extends State<MatchDetailSheet> {
                   Icons.scoreboard_outlined,
                   widget.onScoreTap,
                 ),
+              if (widget.isParticipant)
+                if (widget.onAnalysisTap case final open?)
+                  _action('영상 분석', Icons.analytics_outlined, open),
               if (widget.isCompleted) ...[
                 if (widget.isParticipant) ...[
                   _action(

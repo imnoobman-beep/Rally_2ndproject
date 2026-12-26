@@ -54,7 +54,7 @@ public final class ClubPermissionsCheck {
 
     private static final class Memberships extends ClubCommunityService {
         final Map<String, Membership> roles = new java.util.HashMap<>();
-        Memberships() { super(null, null, null, null, null, null); }
+        Memberships() { super(null, null, null, null, null, null, null); }
         @Override void lockClub(long id) { }
         @Override void requireOpen(long id) { }
         @Override boolean manages(long id, String actor) { return status(id, actor) == Membership.OWNER; }

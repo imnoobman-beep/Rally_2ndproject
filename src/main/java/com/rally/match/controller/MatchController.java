@@ -36,12 +36,13 @@ public class MatchController {
     private MatchService matchService;
 
     @GetMapping
-    public List<MatchDto> listMatches(@RequestParam(value = "memberId", defaultValue = "test") String memberId) {
-        return matchService.getMatches(memberId);
+    public List<MatchDto> listMatches(HttpServletRequest request) {
+        return matchService.getVisibleMatches(optionalLoginId(request));
     }
 
     @PostMapping
-    public Map<String, Object> createMatch(@RequestBody MatchDto dto) {
+    public Map<String, Object> createMatch(@RequestBody MatchDto dto, HttpServletRequest request) {
+        dto.setHostId(ownId(dto.getHostId(), request));
         long id = matchService.createMatch(dto);
         return Map.of("ok", true, "id", id);
     }
@@ -81,33 +82,47 @@ public class MatchController {
 
     // 앱이 보낸 아이디가 아니라 서버의 로그인 정보로 작성자를 확인합니다.
     private String loginId(HttpServletRequest request) {
+        String id = optionalLoginId(request);
+        if (id == null) throw new ResponseStatusException(HttpStatus.UNAUTHORIZED, "Login required");
+        return id;
+    }
+
+    // 앱이 보낸 아이디는 로그인한 회원과 같은지 확인만 합니다.
+    private String ownId(String claimed, HttpServletRequest request) {
+        String id = loginId(request);
+        if (claimed != null && !claimed.isEmpty() && !claimed.equals(id)) {
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Own account only");
+        }
+        return id;
+    }
+
+    private String optionalLoginId(HttpServletRequest request) {
         HttpSession session = request.getSession(false);
         Object id = session == null ? null : session.getAttribute("loginId");
-        if (!(id instanceof String) || ((String) id).isBlank()) {
-            throw new ResponseStatusException(HttpStatus.UNAUTHORIZED, "Login required");
-        }
-        return (String) id;
+        return id instanceof String && !((String) id).isBlank() ? (String) id : null;
     }
 
     @DeleteMapping("/{id}")
-    public Map<String, Object> deleteMatch(@PathVariable("id") Long id) {
-        matchService.deleteMatch(id);
+    public Map<String, Object> deleteMatch(@PathVariable("id") Long id, HttpServletRequest request) {
+        matchService.deleteMatch(id, loginId(request));
         return Collections.singletonMap("ok", true);
     }
 
     @PostMapping("/{id}/join")
     public Map<String, Object> joinMatch(
             @PathVariable("id") Long id,
-            @RequestParam(value = "memberId", defaultValue = "test") String memberId) {
-        matchService.joinMatch(id, memberId);
+            @RequestParam(value = "memberId", required = false) String memberId,
+            HttpServletRequest request) {
+        matchService.joinMatch(id, ownId(memberId, request));
         return Collections.singletonMap("ok", true);
     }
 
     @DeleteMapping("/{id}/join")
     public Map<String, Object> cancelJoin(
             @PathVariable("id") Long id,
-            @RequestParam(value = "memberId", defaultValue = "test") String memberId) {
-        matchService.cancelJoin(id, memberId);
+            @RequestParam(value = "memberId", required = false) String memberId,
+            HttpServletRequest request) {
+        matchService.cancelJoin(id, ownId(memberId, request));
         return Collections.singletonMap("ok", true);
     }
 

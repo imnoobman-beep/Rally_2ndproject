@@ -18,6 +18,9 @@ class MapSearchDialog extends StatefulWidget {
   final bool explicitSearch;
   final String initialQuery;
 
+  /// 미리보기에서 고른 장소의 리뷰와 공개 모임을 엽니다.
+  final ValueChanged<Map<String, dynamic>>? onOpenVenue;
+
   const MapSearchDialog({
     super.key,
     this.forestColor = const Color(0xff123e2c),
@@ -27,6 +30,7 @@ class MapSearchDialog extends StatefulWidget {
     this.search,
     this.explicitSearch = false,
     this.initialQuery = '',
+    this.onOpenVenue,
   });
 
   @override
@@ -488,6 +492,16 @@ class _MapSearchDialogState extends State<MapSearchDialog> {
                     subtitle: Text(_picked!['address']),
                   ),
                 ),
+              if (widget.onOpenVenue case final open?)
+                if (_picked case final place?)
+                  OutlinedButton.icon(
+                    onPressed: () {
+                      Navigator.pop(context);
+                      open(place);
+                    },
+                    icon: const Icon(Icons.stadium_outlined),
+                    label: const Text('이 장소의 리뷰·모임 보기'),
+                  ),
               const SizedBox(height: 6),
               FilledButton(
                 style: FilledButton.styleFrom(

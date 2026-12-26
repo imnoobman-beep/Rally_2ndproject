@@ -1,9 +1,11 @@
+import 'dart:async';
 import 'dart:typed_data';
 
 import 'package:flutter_reactive_ble/flutter_reactive_ble.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:rally_mobile/services/proximity/ble_identity.dart';
 import 'package:rally_mobile/services/proximity/ble_service.dart';
+import 'package:rally_mobile/services/proximity/club_ble_token.dart';
 import 'package:rally_mobile/services/proximity/proximity_tracker.dart';
 
 void main() {
@@ -82,5 +84,23 @@ void main() {
     tracker.finishAll();
     expect(tracker.sessions.single.participantId, 102);
     expect(tracker.sessions.single.duration.inSeconds, 10);
+  });
+
+  test('다른 회원의 신호가 더 오지 않아도 동호회 탐색을 바로 중지한다', () async {
+    final devices = StreamController<DiscoveredDevice>();
+    final received = <String>[];
+    final subscription = BleService.clubObservations(
+      devices.stream,
+      '1111111111111111',
+    ).listen((signal) => received.add(signal.token));
+    final clubUuid = Uuid.parse(BleService.clubServiceUuid);
+    for (final token in ['2222222222222222', '1111111111111111']) {
+      devices.add(device(token, {clubUuid: ClubBleToken.encode(token)}));
+    }
+    devices.add(device('other', {}));
+    await pumpEventQueue();
+    expect(received, ['2222222222222222']);
+    await subscription.cancel().timeout(const Duration(seconds: 1));
+    expect(devices.hasListener, isFalse);
   });
 }

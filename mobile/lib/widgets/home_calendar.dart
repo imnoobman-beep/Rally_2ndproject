@@ -13,6 +13,10 @@ import 'rally_date_calendar.dart';
 
 const _forest = RallyDesign.green;
 
+const noCalendarEntries = '등록된 일정이 없어요.';
+const loadingGroupEntries = '모임 일정을 확인하는 중이에요.';
+const unreadGroupEntries = '모임 일정을 불러오지 못해 일정이 있는지 확인할 수 없어요.';
+
 extension on CalendarKind {
   bool get isMyPageEntry =>
       this == CalendarKind.practice ||
@@ -41,9 +45,20 @@ extension on CalendarKind {
 }
 
 class RallyCalendarPanel extends StatefulWidget {
-  const RallyCalendarPanel({super.key, required this.calendar});
+  const RallyCalendarPanel({
+    super.key,
+    required this.calendar,
+    this.linkedEntries = const [],
+    this.onLinkedEntryTap,
+    this.hiddenEntryIds = const {},
+    this.emptyText = noCalendarEntries,
+  });
 
   final RallyCalendar calendar;
+  final List<CalendarEntry> linkedEntries;
+  final ValueChanged<CalendarEntry>? onLinkedEntryTap;
+  final Set<String> hiddenEntryIds;
+  final String emptyText;
 
   @override
   State<RallyCalendarPanel> createState() => _RallyCalendarPanelState();
@@ -122,6 +137,10 @@ class _RallyCalendarPanelState extends State<RallyCalendarPanel> {
                 calendar: widget.calendar,
                 attendance: widget.calendar.attendance,
                 practice: practice,
+                linkedEntries: widget.linkedEntries,
+                onLinkedEntryTap: widget.onLinkedEntryTap,
+                hiddenEntryIds: widget.hiddenEntryIds,
+                emptyText: widget.emptyText,
                 onAttend:
                     snapshot.connectionState == ConnectionState.done &&
                         !snapshot.hasError &&
@@ -176,6 +195,8 @@ class HomeCalendar extends StatefulWidget {
     this.practice = const [],
     this.linkedEntries = const [],
     this.onLinkedEntryTap,
+    this.hiddenEntryIds = const {},
+    this.emptyText = noCalendarEntries,
     this.onAddEntry,
     this.showAttendance = true,
     this.kinds,
@@ -187,6 +208,12 @@ class HomeCalendar extends StatefulWidget {
   final List<CalendarEntry> practice;
   final List<CalendarEntry> linkedEntries;
   final ValueChanged<CalendarEntry>? onLinkedEntryTap;
+
+  /// 다른 항목이 대신 보여 주는 저장된 일정. 지우지 않고 표시만 하지 않습니다.
+  final Set<String> hiddenEntryIds;
+
+  /// 고른 날에 보여 줄 일정이 없을 때의 안내. 읽지 못한 것과 없는 것을 구분합니다.
+  final String emptyText;
   final ValueChanged<DateTime>? onAddEntry;
   final bool showAttendance;
   final Set<CalendarKind>? kinds;
@@ -307,9 +334,9 @@ class _HomeCalendarState extends State<HomeCalendar> {
                 child: Text('출석 완료'),
               ),
             if (entries.isEmpty)
-              const Padding(
-                padding: EdgeInsets.symmetric(vertical: 12),
-                child: Text('등록된 일정이 없어요.'),
+              Padding(
+                padding: const EdgeInsets.symmetric(vertical: 12),
+                child: Text(widget.emptyText),
               ),
             for (final entry in entries)
               Padding(
@@ -368,7 +395,9 @@ class _HomeCalendarState extends State<HomeCalendar> {
           final today = DateUtils.dateOnly(DateTime.now());
           final days = <String, List<CalendarEntry>>{};
           for (final entry in [
-            ...widget.calendar.entries,
+            ...widget.calendar.entries.where(
+              (entry) => !widget.hiddenEntryIds.contains(entry.id),
+            ),
             ...widget.practice,
             ...widget.linkedEntries,
           ]) {

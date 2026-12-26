@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:convert';
+import 'dart:typed_data';
 
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -10,7 +11,10 @@ import 'package:rally_mobile/screens/club_proximity_screen.dart';
 import 'package:rally_mobile/screens/club_proximity_widgets.dart';
 import 'package:rally_mobile/services/auth_service.dart';
 import 'package:rally_mobile/services/group_client.dart';
+import 'package:flutter_reactive_ble/flutter_reactive_ble.dart'
+    show DiscoveredDevice, Uuid;
 import 'package:rally_mobile/services/proximity/ble_service.dart';
+import 'package:rally_mobile/services/proximity/club_ble_token.dart';
 import 'package:rally_mobile/services/proximity/club_proximity_api.dart';
 import 'package:rally_mobile/services/proximity/club_proximity_controller.dart';
 import 'package:rally_mobile/services/proximity/club_proximity_outbox.dart';
@@ -106,6 +110,44 @@ class TestApi extends ClubProximityApi {
     }
     return result;
   }
+}
+
+class _RecordingApi extends TestApi {
+  _RecordingApi(super.club);
+  final observed = <ProximitySession<String>>[];
+  @override
+  Future<ClubObservationResult> observe(
+    String ownToken,
+    ProximitySession<String> session,
+  ) async {
+    observed.add(session);
+    return const ClubObservationResult(1, true);
+  }
+}
+
+/// Uses the production scan stream on top of raw advertisements.
+class _RawBle extends TestBle {
+  _RawBle({required this.frozen});
+  final bool frozen;
+  final gate = Completer<void>();
+  late final _devices = StreamController<DiscoveredDevice>(
+    onCancel: () => frozen ? gate.future : null,
+  );
+  void send(String token) => _devices.add(
+    DiscoveredDevice(
+      id: token,
+      name: '',
+      serviceData: {
+        Uuid.parse(BleService.clubServiceUuid): ClubBleToken.encode(token),
+      },
+      manufacturerData: Uint8List(0),
+      serviceUuids: const [],
+      rssi: -55,
+    ),
+  );
+  @override
+  Stream<ClubBleObservation> scanClub(String token) =>
+      BleService.clubObservations(_devices.stream, token);
 }
 
 // A platform stream cancellation can complete outside the widget test's
@@ -611,4 +653,62 @@ void main() {
       AuthService.currentUser = null;
     },
   );
+
+  // 두 번째로 종료하는 휴대전화는 상대의 신호가 이미 끊긴 상태입니다.
+  for (final frozen in [false, true]) {
+    testWidgets(
+      frozen
+          ? 'a radio that never confirms the stop cannot hold back the record'
+          : 'the last phone to stop still ends and sends its observation',
+      (tester) async {
+        AuthService.currentUser = {'id': 'proximity-last-stop-$frozen'};
+        tester.binding.handleAppLifecycleStateChanged(
+          AppLifecycleState.resumed,
+        );
+        final api = _RecordingApi(frozen ? 12 : 11);
+        final ble = _RawBle(frozen: frozen);
+        var now = DateTime.now().subtract(const Duration(seconds: 40));
+        final controller = ClubProximityController.acquire(
+          api,
+          ble: ble,
+          openStore: () async => MemoryStore(),
+          trackerNow: () => now,
+        );
+        await tester.pump();
+        await controller.start();
+        for (var i = 0; i < 8; i++) {
+          ble.send('2222222222222222');
+          await tester.pump();
+          now = now.add(const Duration(seconds: 5));
+        }
+        expect(controller.confirmedCount, 1);
+
+        final stopping = controller.stop();
+        expect(controller.phase, ClubActivityPhase.stopping);
+        if (frozen) await tester.pump(const Duration(seconds: 6));
+        await tester.runAsync(
+          () => stopping.timeout(const Duration(seconds: 2)),
+        );
+        expect(api.stops, 1);
+        expect(api.observed.single.participantId, '2222222222222222');
+        expect(
+          api.observed.single.endedAt.difference(api.observed.single.startedAt),
+          greaterThanOrEqualTo(const Duration(seconds: 10)),
+        );
+        expect(controller.pending, 0);
+        expect(
+          controller.phase,
+          frozen ? ClubActivityPhase.cleanupRequired : ClubActivityPhase.idle,
+        );
+        if (frozen) {
+          ble.gate.complete();
+          await tester.runAsync(controller.stop);
+          expect(controller.phase, ClubActivityPhase.idle);
+        }
+        controller.releaseView();
+        await tester.pump();
+        AuthService.currentUser = null;
+      },
+    );
+  }
 }

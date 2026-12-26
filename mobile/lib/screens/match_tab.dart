@@ -7,11 +7,17 @@ import 'dart:async';
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../services/activity_link_api.dart';
+import '../services/guest_group_api.dart';
 import '../services/match_api.dart';
 import '../services/match_score.dart';
 import '../services/rally_calendar.dart';
+import '../services/recruitment_api.dart';
 import '../widgets/calendar_prompt.dart';
+import '../widgets/login_prompt.dart';
 import '../widgets/shuttle_icon.dart';
+import 'activity_links_section.dart';
+import 'group_venue_screen.dart';
 import 'score_board_screen.dart';
 import 'shuttle_draw.dart';
 import '../widgets/map_search_dialog.dart';
@@ -28,6 +34,9 @@ class MatchTab extends StatefulWidget {
   final String? currentUserId;
   final RallyCalendar? calendar;
 
+  /// 값이 바뀌면 목록을 다시 읽습니다. 다른 탭에서 바뀐 경기를 반영합니다.
+  final int refresh;
+
   const MatchTab({
     super.key,
     this.guest = false,
@@ -36,6 +45,7 @@ class MatchTab extends StatefulWidget {
     this.sandColor = const Color(0xfff1ead7),
     this.currentUserId,
     this.calendar,
+    this.refresh = 0,
   });
 
   @override
@@ -66,14 +76,28 @@ class _MatchTabState extends State<MatchTab> {
   }
 
   @override
+  void didUpdateWidget(covariant MatchTab oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.refresh != widget.refresh) loadMatches();
+  }
+
+  @override
   void dispose() {
     _reviewKeywordCtrl.dispose();
     super.dispose();
   }
 
   void _loginNotice() {
-    ScaffoldMessenger.of(context)
-        .showSnackBar(const SnackBar(content: Text('로그인 후 이용할 수 있어요.')));
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: const Text('로그인 후 이용할 수 있어요.'),
+        persist: false,
+        action: SnackBarAction(
+          label: '로그인하기',
+          onPressed: () => openLogin(context),
+        ),
+      ),
+    );
   }
 
   Future<void> loadMatches() async {
@@ -130,22 +154,7 @@ class _MatchTabState extends State<MatchTab> {
 
   bool _isToday(String? matchDateStr) => _calcDDay(matchDateStr) == '오늘';
 
-  bool _isMatchTimePassed(dynamic match) {
-    if (match['status'] == 'COMPLETED') return true;
-    final raw = (match['matchDate'] ?? '').toString();
-    if (raw.length < 10) return false;
-    final datePart = raw.substring(0, 10);
-    String endHm = '23:59';
-    final endTimeField = (match['endTime'] ?? '').toString().trim();
-    if (endTimeField.length >= 5) {
-      endHm = endTimeField.substring(0, 5);
-    } else if (raw.contains('~') && raw.length >= 24) {
-      endHm = raw.substring(19, 24);
-    }
-    final parsed = DateTime.tryParse('${datePart}T$endHm:00');
-    if (parsed == null) return false;
-    return DateTime.now().isAfter(parsed);
-  }
+  bool _isMatchTimePassed(dynamic match) => isMatchOver(match);
 
   void _openMatchFormSheet() {
     showModalBottomSheet<void>(
@@ -242,10 +251,29 @@ class _MatchTabState extends State<MatchTab> {
         onActivityTap: () => _openJournal(match, selfReview: false),
         onSelfReviewTap: () => _openJournal(match, selfReview: true),
         onReviewTap: () => _openReviewSheet(match),
+        onAnalysisTap: () => _openLinked(
+          MatchAnalysisScreen(
+            transport: _groups.transport,
+            matchId: (match['id'] as num).toInt(),
+          ),
+        ),
+        onVenueTap: () => _openVenue(PlaceQuery.match(match)),
         onChanged: loadMatches,
       ),
     );
   }
+
+  RecruitmentApi get _groups =>
+      widget.guest ? const GuestGroupApi() : const RecruitmentApi();
+
+  Future<void> _openLinked(Widget page) async {
+    await Navigator.of(context)
+        .push<void>(MaterialPageRoute(builder: (_) => page));
+    await loadMatches();
+  }
+
+  void _openVenue(PlaceQuery place) =>
+      _openLinked(GroupVenueScreen(api: _groups, place: place));
 
   void _copyKakaoMapUrl(dynamic match) {
     final name = Uri.encodeComponent((match['locationName'] ?? '').toString());
@@ -315,7 +343,7 @@ class _MatchTabState extends State<MatchTab> {
       if (!mounted) return;
       ScaffoldMessenger.of(context)
           .showSnackBar(SnackBar(content: Text(message)));
-      if (ok) await loadMatches();
+      await loadMatches();
     } finally {
       if (mounted) setState(() => _changingParticipation.remove(id));
     }
@@ -365,14 +393,16 @@ class _MatchTabState extends State<MatchTab> {
                 ),
                 _badge(venueType),
                 _badge((match['matchType'] ?? '복식').toString()),
-                const Spacer(),
-                Text(
-                  '참여 ${match['participantCount'] ?? 1}명',
-                  style: TextStyle(
-                    fontFamily: AppText.family,
-                    fontSize: AppText.detailSize,
-                    fontWeight: AppText.detailWeight,
-                    color: RallyDesign.green,
+                Expanded(
+                  child: Text(
+                    matchPeopleLabel(match),
+                    textAlign: TextAlign.end,
+                    style: TextStyle(
+                      fontFamily: AppText.family,
+                      fontSize: AppText.detailSize,
+                      fontWeight: AppText.detailWeight,
+                      color: RallyDesign.green,
+                    ),
                   ),
                 ),
               ],
@@ -453,15 +483,22 @@ class _MatchTabState extends State<MatchTab> {
                 ),
                 onPressed:
                     _changingParticipation.contains(
-                      (match['id'] as num).toInt(),
-                    )
+                          (match['id'] as num).toInt(),
+                        ) ||
+                        (joined ? isMatchScored(match) : isMatchFull(match))
                     ? null
                     : () => _changeParticipation(
                         Map<String, dynamic>.from(match as Map),
                         joined,
                       ),
                 child: Text(
-                  joined ? '✓ 참가확정 (취소하기)' : '참가 신청하기',
+                  joined
+                      ? isMatchScored(match)
+                            ? '✓ 참가확정 · 점수 기록됨'
+                            : '✓ 참가확정 (취소하기)'
+                      : isMatchFull(match)
+                      ? '모집 인원이 찼어요'
+                      : '참가 신청하기',
                   style: const TextStyle(
                     fontFamily: AppText.family,
                     fontSize: AppText.itemSize,
@@ -741,6 +778,15 @@ class _MatchTabState extends State<MatchTab> {
   );
 
   Widget _emptyMatches() {
+    // 비회원은 경기를 조회하지 않으므로 경기가 없다고 안내하지 않습니다.
+    if (widget.guest) {
+      return _emptyCard(
+        Icons.lock_outline,
+        '로그인하면 경기를 보고 참가할 수 있어요.',
+        '로그인하기',
+        () => openLogin(context),
+      );
+    }
     if (_statusFilter != '전체' || _venueFilter != '전체') {
       return _emptyCard(
         Icons.filter_alt_off_outlined,
@@ -770,6 +816,15 @@ class _MatchTabState extends State<MatchTab> {
         limeColor: widget.limeColor,
         initialVenueType: _venueFilter,
         preview: true,
+        onOpenVenue: (place) => _openVenue(
+          PlaceQuery(
+            name: '${place['name']}',
+            address: '${place['address']}',
+            placeId: '${place['placeId'] ?? ''}',
+            latitude: (place['lat'] as num?)?.toDouble(),
+            longitude: (place['lng'] as num?)?.toDouble(),
+          ),
+        ),
       ),
     );
   }

@@ -116,35 +116,37 @@ class _GroupTabState extends State<GroupTab> {
             ),
         ],
       ),
-      Wrap(
-        alignment: WrapAlignment.end,
-        spacing: 4,
-        children: [
-          if (_tab != 2)
-            TextButton.icon(
-              onPressed: () => _open(GroupPartnerScreen(api: widget.api)),
-              icon: const Icon(Icons.person_search_outlined),
-              label: const Text('파트너 찾기'),
-            ),
-          TextButton.icon(
-            onPressed: () => _open(GroupFavoritesScreen(api: widget.api)),
-            icon: const Icon(Icons.bookmark_border),
-            label: const Text('관심 목록'),
-          ),
-          TextButton.icon(
-            onPressed: () => _open(GroupInboxScreen(api: widget.api)),
-            icon: Badge(
-              isLabelVisible: _unread > 0,
-              label: Text(
-                _unread > 99 ? '99+' : '$_unread',
-                semanticsLabel: '안 읽은 알림 $_unread개',
+      // 파트너 찾기, 관심 목록, 알림은 회원만 쓸 수 있습니다.
+      if (!widget.api.guest)
+        Wrap(
+          alignment: WrapAlignment.end,
+          spacing: 4,
+          children: [
+            if (_tab != 2)
+              TextButton.icon(
+                onPressed: () => _open(GroupPartnerScreen(api: widget.api)),
+                icon: const Icon(Icons.person_search_outlined),
+                label: const Text('파트너 찾기'),
               ),
-              child: const Icon(Icons.notifications_none),
+            TextButton.icon(
+              onPressed: () => _open(GroupFavoritesScreen(api: widget.api)),
+              icon: const Icon(Icons.bookmark_border),
+              label: const Text('관심 목록'),
             ),
-            label: const Text('알림'),
-          ),
-        ],
-      ),
+            TextButton.icon(
+              onPressed: () => _open(GroupInboxScreen(api: widget.api)),
+              icon: Badge(
+                isLabelVisible: _unread > 0,
+                label: Text(
+                  _unread > 99 ? '99+' : '$_unread',
+                  semanticsLabel: '안 읽은 알림 $_unread개',
+                ),
+                child: const Icon(Icons.notifications_none),
+              ),
+              label: const Text('알림'),
+            ),
+          ],
+        ),
       const SizedBox(height: 14),
       if (_tab != 0)
         ClubActivityResumeBanner(
@@ -273,18 +275,19 @@ class _RecruitmentListState extends State<_RecruitmentList> {
               style: Theme.of(context).textTheme.titleLarge,
             ),
           ),
-          TextButton.icon(
-            onPressed: () async {
-              await Navigator.of(context).push<void>(
-                MaterialPageRoute(
-                  builder: (_) => GroupPartnerScreen(api: widget.api),
-                ),
-              );
-              if (mounted) _reload();
-            },
-            icon: const Icon(Icons.person_search_outlined),
-            label: const Text('파트너 찾기'),
-          ),
+          if (!widget.api.guest)
+            TextButton.icon(
+              onPressed: () async {
+                await Navigator.of(context).push<void>(
+                  MaterialPageRoute(
+                    builder: (_) => GroupPartnerScreen(api: widget.api),
+                  ),
+                );
+                if (mounted) _reload();
+              },
+              icon: const Icon(Icons.person_search_outlined),
+              label: const Text('파트너 찾기'),
+            ),
         ],
       ),
       FutureBuilder<bool>(

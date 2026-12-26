@@ -30,10 +30,14 @@ class PartnerMatch {
   PartnerMatch.fromJson(Object? value) : this._(GroupClient.object(value));
   PartnerMatch._(Map<String, dynamic> data)
     : post = Recruitment.fromJson(data['post']),
-      partner = data['partner'] as String;
+      partner = data['partner'] as String,
+      daysTogether = data['daysTogether'] as int? ?? 0;
 
   final Recruitment post;
   final String partner;
+
+  /// 블루투스로 함께 활동한 기록이 있는 날 수.
+  final int daysTogether;
 }
 
 class PartnerHome {
@@ -57,6 +61,15 @@ class GroupPartnerApi {
 
   Future<PartnerHome> view() =>
       transport.request('GET', ['partners'], PartnerHome.fromJson);
+
+  /// 이전 파트너에게 새 모집을 알립니다. 참가는 상대가 직접 신청합니다.
+  Future<void> invite(int previousId, int recruitmentId) =>
+      transport.request<void>(
+        'POST',
+        ['partners', 'matches', '$previousId', 'invite'],
+        (_) {},
+        body: {'recruitmentId': recruitmentId},
+      );
 
   Future<PartnerHome> save(PartnerPreference preference) => transport.request(
     'PUT',

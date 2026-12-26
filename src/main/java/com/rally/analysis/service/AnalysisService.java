@@ -8,6 +8,7 @@ import java.nio.file.Path;
 import java.nio.file.Paths;
 import java.nio.file.SimpleFileVisitor;
 import java.nio.file.attribute.BasicFileAttributes;
+import java.util.Base64;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -23,6 +24,8 @@ import org.springframework.web.client.RestTemplate;
 import org.springframework.web.server.ResponseStatusException;
 
 import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.ObjectMapper;
+import com.fasterxml.jackson.databind.node.ObjectNode;
 import com.rally.analysis.dao.AnalysisDao;
 import com.rally.analysis.dto.AnalysisDto;
 
@@ -44,6 +47,7 @@ public class AnalysisService {
 	
 	//http통신 객체
 	private final RestTemplate restTemplate;
+	private final ObjectMapper mapper = new ObjectMapper();
 	
 	@Autowired
 	public AnalysisService(AnalysisDao dao,
@@ -69,6 +73,19 @@ public class AnalysisService {
 
 	public Path resultDirectory(UUID id) {
 		return resultDir.resolve(id.toString());
+	}
+
+	// 저장된 분석 통계와 히트맵 읽기 (결과가 없으면 null, 조회 권한은 호출하는 쪽에서 확인)
+	public ObjectNode result(UUID id) throws IOException {
+		Path dir = resultDirectory(id);
+		Path file = dir.resolve("statistics.json");
+		if (!Files.isRegularFile(file)) return null;
+		ObjectNode body = mapper.createObjectNode();
+		body.set("statistics", mapper.readTree(file.toFile()));
+		Path image = dir.resolve("heatmap.png");
+		if (Files.isRegularFile(image))
+			body.put("heatmap", Base64.getEncoder().encodeToString(Files.readAllBytes(image)));
+		return body;
 	}
 
 	// 로그인 회원의 영상 목록 조회

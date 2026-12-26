@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../widgets/glass_popup.dart';
 
+import '../services/activity_link_api.dart';
 import '../services/club_api.dart';
 import '../services/club_community_api.dart';
 import '../services/group_client.dart';
@@ -10,6 +11,7 @@ import '../services/group_venue.dart';
 import '../services/proximity/club_proximity_api.dart';
 import '../services/proximity/club_proximity_history.dart';
 import '../services/recruitment_api.dart';
+import 'activity_links_section.dart';
 import 'club_checkin_screen.dart';
 import 'club_editor.dart';
 import 'club_finance_screen.dart';
@@ -192,7 +194,10 @@ class _ClubEventDetailScreenState extends State<ClubEventDetailScreen> {
                       const Text('장소'),
                       Text(event.venue),
                       if (event.venueInfo case final venue?)
-                        GroupVenueLink(venue: venue),
+                        GroupVenueLink(
+                          venue: venue,
+                          api: widget.recruitmentApi,
+                        ),
                       const Divider(),
                       Text('신청 마감 ${groupDate(context, event.deadline)}'),
                       Text('${clubEventCount(event)} · ${groupFee(event.fee)}'),
@@ -282,6 +287,20 @@ class _ClubEventDetailScreenState extends State<ClubEventDetailScreen> {
                   ),
                   title: Text(person),
                 ),
+              ActivityLinksSection(
+                key: ValueKey((data, event.id)),
+                transport: widget.api.transport,
+                target: ActivityTarget.event,
+                id: event.id,
+                plan: ActivityPlan(
+                  title: event.title,
+                  startsAt: event.startsAt,
+                  endsAt: event.endsAt,
+                  place: event.venue,
+                  venue: event.venueInfo,
+                ),
+              ),
+              const SizedBox(height: 16),
               if (commenced && (manager || event.attending))
                 OutlinedButton(
                   onPressed: () => _open(

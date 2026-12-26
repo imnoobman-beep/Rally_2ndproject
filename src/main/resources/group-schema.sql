@@ -1,7 +1,7 @@
 -- 기존 팀원: 이 파일 전체만 실행 (다른 마이그레이션/초기화/시드 실행 불필요).
 -- 모임 탭 설치/갱신 진입점 (MySQL 8.4). 전체 복사 후 실행 가능.
--- 기존 데이터 보존. 다른 탭 테이블은 생성하거나 변경하지 않는다.
--- 예외: 회원 테이블(member)에 급수·구력 열이 없으면 추가한다.
+-- 기존 데이터 보존. 다른 탭 테이블은 아래 예외 말고는 생성하거나 변경하지 않는다.
+-- 예외: 회원 테이블(member)의 급수·구력 열, 경기 테이블(match_entry)의 점수 열과 match_journal 테이블이 없으면 추가한다.
 -- 변경 이력: migrations/README.md. 신규 변경은 번호별 SQL에도 기록한다.
 
 CREATE DATABASE IF NOT EXISTS rally CHARACTER SET utf8mb4;
@@ -556,3 +556,90 @@ END$$
 DELIMITER ;
 CALL rally_upgrade_group_roles_and_levels();
 DROP PROCEDURE rally_upgrade_group_roles_and_levels;
+
+-- 경기 점수와 활동 기록 (match-score-journal.sql과 같은 내용). 008의 연동 기능과 경기 목록 조회에 필요하다.
+DROP PROCEDURE IF EXISTS rally_upgrade_match_score;
+DELIMITER $$
+CREATE PROCEDURE rally_upgrade_match_score()
+BEGIN
+  IF NOT EXISTS (SELECT 1 FROM information_schema.columns WHERE table_schema = DATABASE() AND table_name = 'match_entry' AND column_name = 'set_scores') THEN
+    ALTER TABLE match_entry ADD COLUMN set_scores VARCHAR(60) NOT NULL DEFAULT '';
+  END IF;
+  IF NOT EXISTS (SELECT 1 FROM information_schema.columns WHERE table_schema = DATABASE() AND table_name = 'match_entry' AND column_name = 'score_version') THEN
+    ALTER TABLE match_entry ADD COLUMN score_version INT NOT NULL DEFAULT 0;
+  END IF;
+END$$
+DELIMITER ;
+CALL rally_upgrade_match_score();
+DROP PROCEDURE rally_upgrade_match_score;
+
+-- kind: ACTIVITY = 참여자끼리 보는 활동 기록, SELF = 본인만 보는 자기 리뷰
+CREATE TABLE IF NOT EXISTS match_journal (
+  id BIGINT AUTO_INCREMENT PRIMARY KEY,
+  match_id BIGINT NOT NULL,
+  member_id VARCHAR(50) NOT NULL,
+  kind VARCHAR(10) NOT NULL,
+  rating INT NULL,
+  content TEXT NOT NULL,
+  created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+  updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+  UNIQUE KEY uq_journal_match_member (match_id, member_id, kind),
+  KEY ix_journal_member (member_id, kind),
+  CONSTRAINT fk_journal_match FOREIGN KEY (match_id) REFERENCES match_entry(id) ON DELETE CASCADE
+);
+
+-- 008: 모임 활동과 경기·영상 분석 연결, 모임 참가자의 구장 리뷰.
+-- 경기와 영상 분석의 원본은 match_entry, analysis_job(rally.sql)이며 여기에는 연결 정보만 둡니다.
+-- 원본 경기나 분석이 삭제되면 연결도 함께 삭제됩니다.
+CREATE TABLE IF NOT EXISTS group_match_link (
+    match_id BIGINT PRIMARY KEY,
+    event_id BIGINT NULL,
+    recruitment_id BIGINT NULL,
+    actor VARCHAR(191) COLLATE utf8mb4_bin NOT NULL,
+    created_here BOOLEAN NOT NULL,
+    created_at DATETIME(3) NOT NULL,
+    INDEX (event_id),
+    INDEX (recruitment_id),
+    CHECK ((event_id IS NULL) <> (recruitment_id IS NULL)),
+    FOREIGN KEY (match_id) REFERENCES match_entry(id) ON DELETE CASCADE,
+    FOREIGN KEY (event_id) REFERENCES group_club_event(id),
+    FOREIGN KEY (recruitment_id) REFERENCES group_recruitment(id)
+) ENGINE=InnoDB DEFAULT CHARACTER SET utf8mb4;
+
+-- actor는 영상을 올린 회원, subject는 분석된 선수입니다. 서로 다르면 subject가 동의해야 공유됩니다.
+CREATE TABLE IF NOT EXISTS group_analysis_link (
+    id BIGINT AUTO_INCREMENT PRIMARY KEY,
+    analysis_id BIGINT NOT NULL,
+    match_id BIGINT NULL,
+    event_id BIGINT NULL,
+    recruitment_id BIGINT NULL,
+    actor VARCHAR(191) COLLATE utf8mb4_bin NOT NULL,
+    subject VARCHAR(191) COLLATE utf8mb4_bin NOT NULL,
+    shared BOOLEAN NOT NULL DEFAULT FALSE,
+    subject_agreed BOOLEAN NOT NULL DEFAULT FALSE,
+    created_at DATETIME(3) NOT NULL,
+    UNIQUE (analysis_id),
+    INDEX (match_id),
+    INDEX (event_id),
+    INDEX (recruitment_id),
+    INDEX (actor),
+    INDEX (subject),
+    CHECK ((match_id IS NOT NULL) + (event_id IS NOT NULL) + (recruitment_id IS NOT NULL) = 1),
+    FOREIGN KEY (analysis_id) REFERENCES analysis_job(id) ON DELETE CASCADE,
+    FOREIGN KEY (match_id) REFERENCES match_entry(id) ON DELETE CASCADE,
+    FOREIGN KEY (event_id) REFERENCES group_club_event(id),
+    FOREIGN KEY (recruitment_id) REFERENCES group_recruitment(id)
+) ENGINE=InnoDB DEFAULT CHARACTER SET utf8mb4;
+
+-- 장소는 일정(group_club_event)의 값을 사용합니다. 출석이 확인된 참가자만 일정마다 한 번 작성합니다.
+CREATE TABLE IF NOT EXISTS group_venue_review (
+    id BIGINT AUTO_INCREMENT PRIMARY KEY,
+    event_id BIGINT NOT NULL,
+    actor VARCHAR(191) COLLATE utf8mb4_bin NOT NULL,
+    rating TINYINT NOT NULL,
+    content VARCHAR(1000) NOT NULL,
+    created_at DATETIME(3) NOT NULL,
+    UNIQUE (event_id, actor),
+    CHECK (rating BETWEEN 1 AND 5),
+    FOREIGN KEY (event_id) REFERENCES group_club_event(id)
+) ENGINE=InnoDB DEFAULT CHARACTER SET utf8mb4;

@@ -47,8 +47,10 @@ public final class WorkspaceSmoke {
         long id = clubs.save(null, chief, info).id;
         var recruitmentDao = new RecruitmentDao(jdbc);
         var applications = new RecruitmentApplicationDao(jdbc);
-        var posts = new RecruitmentService(recruitmentDao, applications, new ClubCommunityDao(jdbc), clubs, new GroupAlertDao(jdbc), tx);
-        var applying = new RecruitmentApplicationService(posts, applications, clubs, new ClubCommunityDao(jdbc), new GroupAlertDao(jdbc));
+        var posts = new RecruitmentService(recruitmentDao, applications, new ClubCommunityDao(jdbc), clubs, new GroupAlertDao(jdbc),
+                new MatchLinkService(new ActivityLinkDao(jdbc), new GroupAlertDao(jdbc)), tx);
+        var applying = new RecruitmentApplicationService(posts, applications, clubs, new ClubCommunityDao(jdbc), new GroupAlertDao(jdbc),
+                new MatchLinkService(new ActivityLinkDao(jdbc), new GroupAlertDao(jdbc)));
         String soon = Instant.now().plus(5, ChronoUnit.DAYS).toString();
         var memberPost = new com.rally.group.dto.RecruitmentDto.CreateRequest();
         memberPost.title = "join us"; memberPost.type = com.rally.group.dto.RecruitmentDto.Type.MEMBER;
@@ -163,8 +165,10 @@ public final class WorkspaceSmoke {
         jdbc.update("INSERT INTO member(id,pw,nickname,name) VALUES ('t_host','x','주최','-'),('t_one','x','하나','-'),('t_two','x','둘','-')");
         var alerts = new GroupAlertDao(jdbc);
         var applications = new RecruitmentApplicationDao(jdbc);
-        var posts = new RecruitmentService(new RecruitmentDao(jdbc), applications, new ClubCommunityDao(jdbc), clubs, alerts, tx);
-        var applying = new RecruitmentApplicationService(posts, applications, clubs, new ClubCommunityDao(jdbc), alerts);
+        var posts = new RecruitmentService(new RecruitmentDao(jdbc), applications, new ClubCommunityDao(jdbc), clubs, alerts,
+                new MatchLinkService(new ActivityLinkDao(jdbc), new GroupAlertDao(jdbc)), tx);
+        var applying = new RecruitmentApplicationService(posts, applications, clubs, new ClubCommunityDao(jdbc), alerts,
+                new MatchLinkService(new ActivityLinkDao(jdbc), alerts));
         var talks = new RecruitmentTalkService(posts, applications, new RecruitmentTalkDao(jdbc), alerts);
         var personal = new GroupPersonalService(new ClubDao(jdbc), new RecruitmentDao(jdbc), new GroupFavoriteDao(jdbc), alerts);
         var approve = com.rally.group.dto.RecruitmentActivity.Status.APPROVED;
@@ -338,8 +342,10 @@ public final class WorkspaceSmoke {
         // Guest place on a linked event: a waiting member goes first, then the author hears about waiting guests.
         var alerts = new GroupAlertDao(jdbc);
         var applications = new RecruitmentApplicationDao(jdbc);
-        var posts = new RecruitmentService(new RecruitmentDao(jdbc), applications, new ClubCommunityDao(jdbc), clubs, alerts, tx);
-        var applying = new RecruitmentApplicationService(posts, applications, clubs, new ClubCommunityDao(jdbc), alerts);
+        var posts = new RecruitmentService(new RecruitmentDao(jdbc), applications, new ClubCommunityDao(jdbc), clubs, alerts,
+                new MatchLinkService(new ActivityLinkDao(jdbc), new GroupAlertDao(jdbc)), tx);
+        var applying = new RecruitmentApplicationService(posts, applications, clubs, new ClubCommunityDao(jdbc), alerts,
+                new MatchLinkService(new ActivityLinkDao(jdbc), alerts));
         var approve = com.rally.group.dto.RecruitmentActivity.Status.APPROVED;
         input.title = "guest game"; input.capacity = 2;
         long guestEvent = clubs.addEvent(id, chief, input).events.stream().filter(e -> e.title.equals("guest game")).findFirst().orElseThrow().id;
@@ -404,7 +410,8 @@ public final class WorkspaceSmoke {
         }
         var tx = new TransactionTemplate(new DataSourceTransactionManager(ds));
         var clubs = new ClubCommunityService(new ClubDao(jdbc), new ClubCommunityDao(jdbc),
-                new RecruitmentDao(jdbc), new RecruitmentApplicationDao(jdbc), new GroupAlertDao(jdbc), tx);
+                new RecruitmentDao(jdbc), new RecruitmentApplicationDao(jdbc), new GroupAlertDao(jdbc),
+                new MatchLinkService(new ActivityLinkDao(jdbc), new GroupAlertDao(jdbc)), tx);
         var board = new ClubBoardService(clubs, new ClubBoardDao(jdbc), tx);
         jdbc.update("INSERT INTO group_club (name,region,venue,schedule_label,description,owner) VALUES (?,?,?,?,?,?)",
                 "phase3", "test", "court", "Saturday", "", OWNER);

@@ -30,7 +30,8 @@ class _PublicGroups extends GroupClient {
         ['clubs', _, 'community'] ||
         ['recruitments', _, 'activity'] ||
         // 비로그인 상태로 응답해 관심 버튼을 숨깁니다.
-        ['mine', 'favorites', _, _] => true,
+        ['mine', 'favorites', _, _] ||
+        ['venues'] => true,
         _ => false,
       };
 

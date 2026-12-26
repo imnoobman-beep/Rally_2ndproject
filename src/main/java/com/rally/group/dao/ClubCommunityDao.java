@@ -334,7 +334,7 @@ public class ClubCommunityDao {
                         + "WHERE p.event_id = e.id AND p.actor = ?) OR c.owner = ? "
                         + "ORDER BY e.starts_at_utc DESC, e.id DESC",
                 (row, index) -> new MyEvent(row.getLong("club_id"), row.getString("club_name"),
-                        eventMapper(false).mapRow(row, index)), actor, actor, actor, actor);
+                        eventMapper(false).mapRow(row, index)), actor, actor, actor, actor, actor);
     }
 
     public void cancelEvent(Event event) {
