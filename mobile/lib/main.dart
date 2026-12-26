@@ -93,6 +93,9 @@ class _RallyScreenState extends State<RallyScreen>
 
   // [좌우 슬라이드] 버튼과 손가락 스와이프가 동일한 PageView를 이동시킵니다.
   final PageController _pageController = PageController();
+  late final ScrollController _homeScroll = ScrollController()
+    ..addListener(_homeScrolled);
+  bool _showHomeTop = false;
   // 탭 내용이 바깥 목록의 스크롤 위치를 자기 값으로 읽지 않도록 저장소를 나눕니다.
   final PageStorageBucket _contentStorage = PageStorageBucket();
   bool _swiping = false;
@@ -249,8 +252,27 @@ class _RallyScreenState extends State<RallyScreen>
     return false;
   }
 
+  void _homeScrolled() {
+    final show = _homeScroll.hasClients && _homeScroll.offset > 320;
+    if (mounted && show != _showHomeTop) setState(() => _showHomeTop = show);
+  }
+
+  Future<void> _scrollHomeToTop() async {
+    if (!_homeScroll.hasClients) return;
+    if (MediaQuery.disableAnimationsOf(context)) {
+      _homeScroll.jumpTo(0);
+      return;
+    }
+    await _homeScroll.animateTo(
+      0,
+      duration: const Duration(milliseconds: 300),
+      curve: Curves.easeOut,
+    );
+  }
+
   @override
   void dispose() {
+    _homeScroll.dispose();
     // 페이지 이동 컨트롤러도 화면 종료 시 정리합니다.
     _calendar.dispose();
     _pageController.dispose();
@@ -258,7 +280,7 @@ class _RallyScreenState extends State<RallyScreen>
     super.dispose();
   }
 
-  Future<void> _openCalendar() async {
+  Future<void> _openCalendar({bool showTournament = true}) async {
     await showModalBottomSheet<void>(
       context: context,
       isScrollControlled: true,
@@ -282,14 +304,15 @@ class _RallyScreenState extends State<RallyScreen>
               MediaQuery.paddingOf(context).bottom + 16,
             ),
             children: [
-              OutlinedButton.icon(
-                onPressed: () {
-                  Navigator.pop(context);
-                  openTournamentRecords(this.context, _calendar);
-                },
-                icon: const Icon(Icons.emoji_events_outlined),
-                label: const Text('대회 참가 기록'),
-              ),
+              if (showTournament)
+                OutlinedButton.icon(
+                  onPressed: () {
+                    Navigator.pop(context);
+                    openTournamentRecords(this.context, _calendar);
+                  },
+                  icon: const Icon(Icons.emoji_events_outlined),
+                  label: const Text('대회 참가 기록'),
+                ),
               GroupCalendarPanel(calendar: _calendar),
             ],
           ),
@@ -327,7 +350,14 @@ class _RallyScreenState extends State<RallyScreen>
   List<Widget> content(int pageIndex) {
     switch (pageIndex) {
       case 0:
-        return [HomeTab(guest: widget.guest, calendar: _calendar)];
+        return [
+          HomeTab(
+            guest: widget.guest,
+            active: tab == 0,
+            onCalendar: () => _openCalendar(showTournament: false),
+            onOpenGroups: () => select(3),
+          ),
+        ];
       case 1:
         return [
           MatchTab(
@@ -446,6 +476,7 @@ class _RallyScreenState extends State<RallyScreen>
                 constraints: const BoxConstraints(maxWidth: 560),
                 child: ListView(
                   key: PageStorageKey('rally-scroll-$pageIndex'),
+                  controller: pageIndex == 0 ? _homeScroll : null,
                   // 페이지마다 독립된 세로 스크롤을 사용합니다.
                   primary: false,
                   padding: EdgeInsets.fromLTRB(
@@ -468,6 +499,15 @@ class _RallyScreenState extends State<RallyScreen>
           ),
         ),
       ),
+      floatingActionButton: tab == 0 && _showHomeTop
+          ? FloatingActionButton.small(
+              tooltip: '맨 위로 이동',
+              onPressed: _scrollHomeToTop,
+              foregroundColor: RallyDesign.ink,
+              backgroundColor: RallyDesign.lime,
+              child: const Icon(Icons.keyboard_arrow_up),
+            )
+          : null,
       bottomNavigationBar: SafeArea(
         top: false,
         minimum: const EdgeInsets.fromLTRB(14, 0, 14, 12),

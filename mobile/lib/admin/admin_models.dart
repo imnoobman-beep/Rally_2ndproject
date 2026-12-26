@@ -6,7 +6,7 @@ enum AdminSection {
   server('서버 관리', '성능 · 상태 · AI 작업 · 로그'),
   community('게시판·공지 관리', '게시글 · 신고 · 문의 · 공지'),
   venues('체육관 관리', '시설 · 운영 정보 · 후기'),
-  training('전술·훈련 관리', '전술 · 훈련 콘텐츠');
+  training('체조 및 훈련 루틴', '준비 운동 · 훈련 루틴');
 
   const AdminSection(this.title, this.subtitle);
   final String title;
@@ -27,8 +27,8 @@ enum AdminKind {
   notification('알림'),
   venue('체육관'),
   review('후기'),
-  tactic('전술'),
-  drill('훈련'),
+  tactic('준비 운동'),
+  drill('훈련 루틴'),
   analysis('AI 작업');
 
   const AdminKind(this.label);

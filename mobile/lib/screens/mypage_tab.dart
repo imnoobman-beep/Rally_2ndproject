@@ -29,6 +29,8 @@ import '../services/rally_calendar.dart';
 import '../widgets/glass_popup.dart';
 import '../widgets/home_calendar.dart';
 import '../widgets/score_photo_input.dart';
+import '../widgets/practice_training_panel.dart';
+import '../services/practice_training.dart';
 import '../widgets/rally_date_calendar.dart';
 import '../widgets/web_growth_card.dart';
 import 'match_self_review_screen.dart';
@@ -47,7 +49,6 @@ const _divisions = ['전국대회', '구대회'];
 const _ages = ['20대', '30대', '40대', '50대', '60대', '기타'];
 const _rounds = ['예선 탈락', '16강', '8강', '4강(준결승)', '결승', '준우승', '우승'];
 const _drills = ['풋워크', '스매시', '서브', '드롭', '클리어', '수비', '복식 로테이션', '기타'];
-const _noticeDays = 3;
 
 // flutter run -d chrome -t lib/screens/mypage_tab.dart
 void main() {
@@ -105,7 +106,13 @@ Future<void> openTournamentRecords(
 }
 
 class MyPageTab extends StatefulWidget {
-  const MyPageTab({super.key, this.calendar, this.guest = false});
+  const MyPageTab({
+    super.key,
+    this.calendar,
+    this.guest = false,
+    this.loadTraining = loadPracticeTraining,
+  });
+  final Future<List<PracticeTraining>> Function() loadTraining;
   final bool guest;
   final RallyCalendar? calendar;
 
@@ -201,20 +208,6 @@ class _MyPageTabState extends State<MyPageTab> with WidgetsBindingObserver {
     return rows.map((row) => Map<String, dynamic>.from(row as Map)).toList();
   }
 
-  List<_Record> _due() {
-    final now = DateUtils.dateOnly(DateTime.now());
-    final latest = DateTime(now.year, now.month, now.day + _noticeDays);
-    final result = _records('plans').where((plan) {
-      final date = DateTime.tryParse(_text(plan, 'date'));
-      return plan['done'] != true &&
-          date != null &&
-          !date.isBefore(now) &&
-          !date.isAfter(latest);
-    }).toList();
-    result.sort((a, b) => _text(a, 'date').compareTo(_text(b, 'date')));
-    return result;
-  }
-
   Future<void> _show(Widget page) async {
     await Navigator.of(
       context,
@@ -248,7 +241,6 @@ class _MyPageTabState extends State<MyPageTab> with WidgetsBindingObserver {
     final practice = _records('practice');
     final wins = events.fold(0, (sum, row) => sum + _number(row, 'wins'));
     final losses = events.fold(0, (sum, row) => sum + _number(row, 'losses'));
-    final due = _due();
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -290,27 +282,6 @@ class _MyPageTabState extends State<MyPageTab> with WidgetsBindingObserver {
             ),
           ),
         ),
-        if (due.isNotEmpty)
-          Card(
-            color: RallyDesign.raised,
-            child: ListTile(
-              leading: const Icon(
-                Icons.notifications_active_outlined,
-                color: RallyDesign.green,
-              ),
-              title: Text('3일 이내 일정 ${due.length}건'),
-              subtitle: Text(
-                '${_text(due.first, 'date')} · ${_text(due.first, 'title')}',
-              ),
-              onTap: () => _show(
-                _RecordsPage(
-                  box: box,
-                  kind: _RecordKind.plan,
-                  initialDate: DateTime.tryParse(_text(due.first, 'date')),
-                ),
-              ),
-            ),
-          ),
         const SizedBox(height: 12),
         _MyPageMenuGrid(
           tiles: [
@@ -401,7 +372,12 @@ class _MyPageTabState extends State<MyPageTab> with WidgetsBindingObserver {
                 title: kind.title,
 
                 onTap: () => _show(
-                  _RecordsPage(box: box, kind: kind, calendar: widget.calendar),
+                  _RecordsPage(
+                    box: box,
+                    kind: kind,
+                    calendar: widget.calendar,
+                    loadTraining: widget.loadTraining,
+                  ),
                 ),
               ),
             _MyPageMenuTile(
@@ -563,8 +539,7 @@ String _rate(int successes, int total) =>
 
 enum _RecordKind {
   event('events', '대회 참가 기록', Icons.emoji_events_outlined),
-  practice('practice', '개인 연습 기록', Icons.edit_note),
-  plan('plans', '목표 연습과 참가 예정', Icons.event_available_outlined);
+  practice('practice', '개인 연습 기록', Icons.edit_note);
 
   const _RecordKind(this.key, this.title, this.icon);
   final String key;
@@ -732,13 +707,13 @@ class _RecordsPage extends StatefulWidget {
   const _RecordsPage({
     required this.box,
     required this.kind,
-    this.initialDate,
     this.calendar,
+    this.loadTraining = loadPracticeTraining,
   });
+  final Future<List<PracticeTraining>> Function() loadTraining;
   final RallyCalendar? calendar;
   final Box<dynamic> box;
   final _RecordKind kind;
-  final DateTime? initialDate;
 
   @override
   State<_RecordsPage> createState() => _RecordsPageState();
@@ -773,17 +748,11 @@ class _RecordsPageState extends State<_RecordsPage> {
     _Field('successes', '성공 횟수', integer: true),
     _Field('memo', '피드백', requiredValue: false, lines: 3, limit: 300),
   ];
-  static const _planFields = [
-    _Field('planType', '기록 종류', options: ['목표 연습', '운동 참가 예정']),
-    _Field('title', '일정 이름', limit: 60),
-    _Field('date', '예정 날짜', date: true),
-    _Field('memo', '목표 또는 장소', requiredValue: false, lines: 3, limit: 300),
-  ];
-
   String _filter = '전체';
   late DateTime _selectedDay;
   RallyCalendarView _calendarView = RallyCalendarView.month;
-  bool _changingPlan = false;
+  late Future<List<PracticeTraining>> _training = widget.loadTraining()
+    ..ignore();
   RallyCalendar? _practiceCalendar;
   Future<void>? _calendarLoad;
 
@@ -804,15 +773,12 @@ class _RecordsPageState extends State<_RecordsPage> {
   @override
   void initState() {
     super.initState();
-    _selectedDay = DateUtils.dateOnly(widget.initialDate ?? DateTime.now());
-    if (widget.initialDate != null) _calendarView = RallyCalendarView.day;
-    if (widget.kind != _RecordKind.plan) {
-      final memberId = AuthService.currentId;
-      _practiceCalendar =
-          widget.calendar ??
-          RallyCalendar(guest: memberId.isEmpty, memberId: memberId);
-      _calendarLoad = _loadRecordCalendar();
-    }
+    _selectedDay = DateUtils.dateOnly(DateTime.now());
+    final memberId = AuthService.currentId;
+    _practiceCalendar =
+        widget.calendar ??
+        RallyCalendar(guest: memberId.isEmpty, memberId: memberId);
+    _calendarLoad = _loadRecordCalendar();
   }
 
   List<_Record> get _items {
@@ -839,10 +805,13 @@ class _RecordsPageState extends State<_RecordsPage> {
           title: row == null ? '${kind.title} 추가' : '${kind.title} 수정',
           initial: initial,
           editScores: kind == _RecordKind.event,
+          loadTraining: widget.loadTraining,
+          practiceTraining: kind == _RecordKind.practice && row == null
+              ? _training
+              : null,
           fields: switch (kind) {
             _RecordKind.event => _eventFields,
             _RecordKind.practice => _practiceFields,
-            _RecordKind.plan => _planFields,
           },
           save: (values) async {
             if (kind == _RecordKind.event && values['sport'] == '단식') {
@@ -881,56 +850,6 @@ class _RecordsPageState extends State<_RecordsPage> {
     return items.indexWhere(
       (item) => id == null ? mapEquals(item, row) : item['id'] == id,
     );
-  }
-
-  Future<void> _changePlan(_Record row, {bool delete = false}) async {
-    if (_changingPlan) return;
-    setState(() => _changingPlan = true);
-    try {
-      if (delete) {
-        final confirmed = await showGlassPopupDialog<bool>(
-          context: context,
-          builder: (dialogContext) => AlertDialog(
-            title: const Text('일정 삭제'),
-            content: Text('“${_text(row, 'title')}” 일정을 삭제할까요?'),
-            actions: [
-              TextButton(
-                onPressed: () => Navigator.of(dialogContext).pop(false),
-                child: const Text('취소'),
-              ),
-              FilledButton(
-                style: FilledButton.styleFrom(
-                  backgroundColor: Theme.of(dialogContext).colorScheme.error,
-                  foregroundColor: Theme.of(dialogContext).colorScheme.onError,
-                ),
-                onPressed: () => Navigator.of(dialogContext).pop(true),
-                child: const Text('삭제'),
-              ),
-            ],
-          ),
-        );
-        if (!mounted || confirmed != true) return;
-      }
-      final items = _items;
-      final index = _recordIndex(items, row);
-      if (index < 0) {
-        _message(context, '일정을 찾을 수 없습니다.');
-        return;
-      }
-      if (delete) {
-        items.removeAt(index);
-      } else {
-        items[index]['done'] = items[index]['done'] != true;
-      }
-      await widget.box.put(widget.kind.key, items);
-      if (mounted && delete) _message(context, '일정을 삭제했습니다.');
-    } catch (_) {
-      if (mounted) {
-        _message(context, delete ? '일정을 삭제하지 못했습니다.' : '일정을 저장하지 못했습니다.');
-      }
-    } finally {
-      if (mounted) setState(() => _changingPlan = false);
-    }
   }
 
   @override
@@ -992,11 +911,7 @@ class _RecordsPageState extends State<_RecordsPage> {
                       row['division'] == _filter),
             )
             .toList()
-          ..sort(
-            (a, b) => kind == _RecordKind.plan
-                ? _text(a, 'date').compareTo(_text(b, 'date'))
-                : _text(b, 'date').compareTo(_text(a, 'date')),
-          );
+          ..sort((a, b) => _text(b, 'date').compareTo(_text(a, 'date')));
     final wins = visible.fold(0, (value, row) => value + _number(row, 'wins'));
     final losses = visible.fold(
       0,
@@ -1050,6 +965,12 @@ class _RecordsPageState extends State<_RecordsPage> {
                 _calendarView = RallyCalendarView.day;
               }),
             ),
+            if (kind == _RecordKind.practice)
+              TodayPracticeTraining(
+                future: _training,
+                retry: () =>
+                    setState(() => _training = widget.loadTraining()..ignore()),
+              ),
             Padding(
               padding: const EdgeInsets.fromLTRB(8, 16, 8, 8),
               child: Text(
@@ -1113,12 +1034,11 @@ class _RecordsPageState extends State<_RecordsPage> {
       bottomNavigationBar: SafeArea(
         minimum: const EdgeInsets.all(16),
         child: FilledButton.icon(
-          onPressed: _changingPlan ? null : () => _edit(),
+          onPressed: () => _edit(),
           icon: const Icon(Icons.add),
           label: Text(switch (kind) {
             _RecordKind.event => '대회 기록 추가',
             _RecordKind.practice => '연습 기록 추가',
-            _RecordKind.plan => '목표·일정 추가',
           }),
         ),
       ),
@@ -1188,24 +1108,6 @@ class _RecordsPageState extends State<_RecordsPage> {
         summary =
             '$date · $drill · ${_number(row, 'minutes')}분\n'
             '$attempts회 중 $successes회 성공 · ${_rate(successes, attempts)}';
-      case _RecordKind.plan:
-        title = _text(row, 'title');
-        final done = row['done'] == true;
-        final now = DateTime.now();
-        final day = DateTime.parse(date);
-        final offset = DateTime.utc(
-          day.year,
-          day.month,
-          day.day,
-        ).difference(DateTime.utc(now.year, now.month, now.day)).inDays;
-        final status = done
-            ? '완료'
-            : offset < 0
-            ? '기한 지남'
-            : offset == 0
-            ? '오늘'
-            : 'D-$offset';
-        summary = '$date · ${_text(row, 'planType')} · $status';
     }
     return Card(
       color: RallyDesign.surface,
@@ -1214,26 +1116,9 @@ class _RecordsPageState extends State<_RecordsPage> {
         subtitle: Text(memo.isEmpty ? summary : '$summary\n$memo'),
         trailing: switch (widget.kind) {
           _RecordKind.event => Chip(label: Text(_text(row, 'round'))),
-          _RecordKind.plan => Row(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Checkbox(
-                value: row['done'] == true,
-                semanticLabel: '일정 완료',
-                onChanged: _changingPlan ? null : (_) => _changePlan(row),
-              ),
-              IconButton(
-                tooltip: '일정 삭제',
-                icon: const Icon(Icons.delete_outline),
-                onPressed: _changingPlan
-                    ? null
-                    : () => _changePlan(row, delete: true),
-              ),
-            ],
-          ),
           _RecordKind.practice => const Icon(Icons.chevron_right),
         },
-        onTap: _changingPlan ? null : () => _edit(row),
+        onTap: () => _edit(row),
       ),
     );
   }
@@ -1276,10 +1161,14 @@ class _EntryForm extends StatefulWidget {
     this.leadingFields = const [],
     this.editAvatar = false,
     this.editScores = false,
+    this.practiceTraining,
+    this.loadTraining = loadPracticeTraining,
   });
 
   final bool editAvatar;
   final bool editScores;
+  final Future<List<PracticeTraining>>? practiceTraining;
+  final Future<List<PracticeTraining>> Function() loadTraining;
   final String title;
   final List<_Field> fields;
   final List<_Field> leadingFields;
@@ -1296,6 +1185,9 @@ class _EntryFormState extends State<_EntryForm> {
   late final _Record _values;
   late final List<List<int?>> _scores;
   int _scorePhotoVersion = 0;
+  TrainingKind? _trainingTab;
+  late Future<List<PracticeTraining>> _training =
+      widget.practiceTraining ?? widget.loadTraining();
   bool _saving = false;
   bool _pickingAvatar = false;
 
@@ -1469,105 +1361,152 @@ class _EntryFormState extends State<_EntryForm> {
         const SizedBox(width: 8),
       ],
     ),
-    body: Form(
-      key: _form,
-      child: ListView(
-        shrinkWrap: isInGlassPopup(context),
-        padding: const EdgeInsets.fromLTRB(18, 12, 18, 8),
-        children: [
-          for (final field in widget.leadingFields) _paddedInput(field),
-          if (widget.editAvatar) ...[
-            _ProfileFlipCard(
-              profile: _values,
-              nickname: _inputs['nickname']!.text,
-              intro: _inputs['intro']!.text,
-            ),
-            const SizedBox(height: 6),
-            const Text('카드를 누르는 동안 전국 급수를 볼 수 있어요.'),
-            const SizedBox(height: 10),
-            Wrap(
-              alignment: WrapAlignment.center,
-              spacing: 8,
-              children: [
-                OutlinedButton(
-                  onPressed: _saving || _pickingAvatar ? null : _pickAvatar,
-                  child: const Text('사진 선택'),
-                ),
-                OutlinedButton(
-                  onPressed: _saving || _pickingAvatar ? null : _pickEmoji,
-                  child: const Text('이모티콘 선택'),
-                ),
-                if (_values['avatarPhoto'] != null)
-                  TextButton(
-                    onPressed: _saving || _pickingAvatar
-                        ? null
-                        : () => setState(() => _values.remove('avatarPhoto')),
-                    child: const Text('사진 제거'),
-                  ),
-              ],
-            ),
-            const SizedBox(height: 16),
-          ],
-          for (final field in widget.fields)
-            if (field.key != 'partner' ||
-                _values['sport'] == '복식' ||
-                _values['sport'] == '혼합복식')
-              _paddedInput(field),
-          if (widget.editScores) ...[
-            Text(
-              '경기 세트 점수 (선택)',
-              style: Theme.of(context).textTheme.titleMedium,
-            ),
-            const Text('대회 전체 승·패와 별도로, 기록할 경기의 세트 점수를 고르세요.'),
-            const SizedBox(height: 10),
-            ScorePhotoInput(
-              maxPairs: _scores.length,
-              enabled: !_saving,
-              onRead: (pairs) => setState(() {
-                for (final (index, pair) in pairs.indexed) {
-                  _scores[index] = [pair.$1, pair.$2];
-                }
-                _scorePhotoVersion++;
-              }),
-            ),
-            for (var index = 0; index < _scores.length; index++)
+    body: widget.practiceTraining == null
+        ? _recordForm()
+        : Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
               Padding(
-                padding: const EdgeInsets.only(bottom: 12),
-                child: Row(
-                  children: [
-                    SizedBox(width: 42, child: Text('${index + 1}세트')),
-                    Expanded(child: _scoreSelect(index, 0, '내 점수')),
-                    const Padding(
-                      padding: EdgeInsets.symmetric(horizontal: 8),
-                      child: Text(':'),
+                padding: const EdgeInsets.fromLTRB(12, 6, 12, 4),
+                child: SegmentedButton<TrainingKind?>(
+                  showSelectedIcon: false,
+                  style: SegmentedButton.styleFrom(
+                    selectedBackgroundColor: RallyDesign.lime,
+                    selectedForegroundColor: RallyDesign.ink,
+                    padding: const EdgeInsets.symmetric(horizontal: 6),
+                  ),
+                  segments: const [
+                    ButtonSegment(value: null, label: Text('연습 기록')),
+                    ButtonSegment(
+                      value: TrainingKind.warmup,
+                      label: Text('준비 운동'),
                     ),
-                    Expanded(child: _scoreSelect(index, 1, '상대 점수')),
+                    ButtonSegment(
+                      value: TrainingKind.routine,
+                      label: Text('훈련 루틴'),
+                    ),
                   ],
+                  selected: {_trainingTab},
+                  onSelectionChanged: _saving
+                      ? null
+                      : (selection) =>
+                            setState(() => _trainingTab = selection.first),
                 ),
               ),
-          ],
+              Flexible(
+                child: _trainingTab == null
+                    ? _recordForm()
+                    : PracticeTrainingPanel(
+                        key: ValueKey(_trainingTab),
+                        kind: _trainingTab!,
+                        future: _training,
+                        retry: () => setState(
+                          () => _training = widget.loadTraining()..ignore(),
+                        ),
+                      ),
+              ),
+            ],
+          ),
+    bottomNavigationBar: _trainingTab == null ? _saveBar() : null,
+  );
+
+  Widget _recordForm() => Form(
+    key: _form,
+    child: ListView(
+      shrinkWrap: isInGlassPopup(context),
+      padding: const EdgeInsets.fromLTRB(18, 12, 18, 8),
+      children: [
+        for (final field in widget.leadingFields) _paddedInput(field),
+        if (widget.editAvatar) ...[
+          _ProfileFlipCard(
+            profile: _values,
+            nickname: _inputs['nickname']!.text,
+            intro: _inputs['intro']!.text,
+          ),
+          const SizedBox(height: 6),
+          const Text('카드를 누르는 동안 전국 급수를 볼 수 있어요.'),
+          const SizedBox(height: 10),
+          Wrap(
+            alignment: WrapAlignment.center,
+            spacing: 8,
+            children: [
+              OutlinedButton(
+                onPressed: _saving || _pickingAvatar ? null : _pickAvatar,
+                child: const Text('사진 선택'),
+              ),
+              OutlinedButton(
+                onPressed: _saving || _pickingAvatar ? null : _pickEmoji,
+                child: const Text('이모티콘 선택'),
+              ),
+              if (_values['avatarPhoto'] != null)
+                TextButton(
+                  onPressed: _saving || _pickingAvatar
+                      ? null
+                      : () => setState(() => _values.remove('avatarPhoto')),
+                  child: const Text('사진 제거'),
+                ),
+            ],
+          ),
+          const SizedBox(height: 16),
         ],
-      ),
-    ),
-    bottomNavigationBar: ColoredBox(
-      color: RallyDesign.surface,
-      child: Padding(
-        padding: const EdgeInsets.fromLTRB(16, 10, 16, 14),
-        child: Row(
-          children: [
-            OutlinedButton(
-              onPressed: _saving ? null : () => Navigator.maybePop(context),
-              child: const Text('취소'),
-            ),
-            const SizedBox(width: 10),
-            Expanded(
-              child: FilledButton(
-                onPressed: _saving || _pickingAvatar ? null : _submit,
-                child: Text(_saving ? '저장 중…' : '저장하기'),
+        for (final field in widget.fields)
+          if (field.key != 'partner' ||
+              _values['sport'] == '복식' ||
+              _values['sport'] == '혼합복식')
+            _paddedInput(field),
+        if (widget.editScores) ...[
+          Text('경기 세트 점수 (선택)', style: Theme.of(context).textTheme.titleMedium),
+          const Text('대회 전체 승·패와 별도로, 기록할 경기의 세트 점수를 고르세요.'),
+          const SizedBox(height: 10),
+          ScorePhotoInput(
+            maxPairs: _scores.length,
+            enabled: !_saving,
+            onRead: (pairs) => setState(() {
+              for (final (index, pair) in pairs.indexed) {
+                _scores[index] = [pair.$1, pair.$2];
+              }
+              _scorePhotoVersion++;
+            }),
+          ),
+          for (var index = 0; index < _scores.length; index++)
+            Padding(
+              padding: const EdgeInsets.only(bottom: 12),
+              child: Row(
+                children: [
+                  SizedBox(width: 42, child: Text('${index + 1}세트')),
+                  Expanded(child: _scoreSelect(index, 0, '내 점수')),
+                  const Padding(
+                    padding: EdgeInsets.symmetric(horizontal: 8),
+                    child: Text(':'),
+                  ),
+                  Expanded(child: _scoreSelect(index, 1, '상대 점수')),
+                ],
               ),
             ),
-          ],
-        ),
+        ],
+      ],
+    ),
+  );
+
+  Widget _saveBar() => ColoredBox(
+    color: RallyDesign.surface,
+    child: Padding(
+      padding: const EdgeInsets.fromLTRB(16, 10, 16, 14),
+      child: Row(
+        children: [
+          OutlinedButton(
+            onPressed: _saving ? null : () => Navigator.maybePop(context),
+            child: const Text('취소'),
+          ),
+          const SizedBox(width: 10),
+          Expanded(
+            child: FilledButton(
+              onPressed: _saving || _pickingAvatar ? null : _submit,
+              child: Text(_saving ? '저장 중…' : '저장하기'),
+            ),
+          ),
+        ],
       ),
     ),
   );

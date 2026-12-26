@@ -6,18 +6,24 @@ import '../services/score_photo_ocr.dart'
 import 'package:image_picker/image_picker.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../services/score_photo_reader.dart';
+
 class ScorePhotoInput extends StatefulWidget {
   const ScorePhotoInput({
     super.key,
     required this.maxPairs,
     required this.onRead,
     this.enabled = true,
+    this.maxScore = 30,
+    this.allowTies = false,
     this.sideLabels = ('내 점수', '상대 점수'),
   });
 
   final int maxPairs;
   final ValueChanged<List<(int, int)>> onRead;
   final bool enabled;
+  final int maxScore;
+  final bool allowTies;
   final (String, String) sideLabels;
 
   @override
@@ -56,25 +62,20 @@ class _ScorePhotoInputState extends State<ScorePhotoInput> {
         maxWidth: 2000,
       );
       if (image == null) return;
-      final text = await recognizeScorePhoto(image);
+      final scan = await recognizeScorePhoto(image);
       if (!mounted || !widget.enabled) return;
-      final scores =
-          [
-                for (final match in RegExp(
-                  r'(?<![\d:\-])([0-9]{1,2})[ \t]*[:：–−\-][ \t]*([0-9]{1,2})(?![\d:\-])|^[ \t]*([0-9]{1,2})[ \t]+([0-9]{1,2})[ \t]*$',
-                  multiLine: true,
-                ).allMatches(text))
-                  (
-                    int.parse(match[1] ?? match[3]!),
-                    int.parse(match[2] ?? match[4]!),
-                  ),
-              ]
-              .where(
-                (pair) => pair.$1 <= 30 && pair.$2 <= 30 && pair.$1 != pair.$2,
-              )
-              .toList();
-      if (scores.isEmpty || scores.length > widget.maxPairs) {
-        _message('점수를 구분하기 어렵습니다. 21:17처럼 표시된 점수만 찍어 주세요.');
+      final scores = scorePairsFromPhoto(
+        scan,
+        maxScore: widget.maxScore,
+        allowTies: widget.allowTies,
+        maxPairs: widget.maxPairs,
+      );
+      if (scores.isEmpty) {
+        _message(
+          scan.board != null
+              ? '이 기록에는 ${widget.allowTies ? '' : '동점이 아닌 '}0~${widget.maxScore}점만 입력할 수 있어요.'
+              : '점수를 읽기 어려워요. 양쪽 큰 숫자가 모두 보이게 찍거나 점수를 직접 입력해 주세요.',
+        );
         return;
       }
       final confirmed = await showDialog<bool>(
