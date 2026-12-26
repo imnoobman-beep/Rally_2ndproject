@@ -36,10 +36,24 @@ void main() {
             .selected ==
         true;
 
-    // 홈 → 경기: 손가락을 누른 상태에서 화면과 셔틀콕이 동시에 이동합니다.
+    // 추천 영상 위에서는 가로 스크롤이 현재 홈 화면 안에서 동작합니다.
+    final videos = find.byKey(const PageStorageKey('home-recommended-videos'));
+    final videoList = find.descendant(
+      of: videos,
+      matching: find.byType(Scrollable),
+    );
+    await tester.drag(videos, const Offset(-190, 0));
+    await tester.pumpAndSettle();
+    expect(
+      tester.state<ScrollableState>(videoList).position.pixels,
+      greaterThan(0),
+    );
+    expect(controller.page, 0);
+
+    // 홈 → 경기: 영상 목록 바깥에서 밀면 화면과 셔틀콕이 동시에 이동합니다.
     final rect = tester.getRect(pageView);
     final gesture = await tester.startGesture(
-      Offset(rect.right - 35, rect.center.dy),
+      Offset(rect.right - 35, rect.top + 100),
     );
     await gesture.moveBy(const Offset(-40, 0));
     await tester.pump();
@@ -80,6 +94,31 @@ void main() {
     await tester.pumpAndSettle();
     expect(controller.page, closeTo(1, 0.001));
     expect(selected(1), isTrue);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('Home news scrolls below videos and returns to the top', (
+    tester,
+  ) async {
+    tester.view.devicePixelRatio = 1;
+    tester.view.physicalSize = const Size(360, 640);
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    await tester.pumpWidget(const MaterialApp(home: RallyScreen(guest: true)));
+    await tester.pumpAndSettle();
+
+    expect(find.text('배드민턴 홈'), findsOneWidget);
+    expect(find.text('추천 영상'), findsOneWidget);
+    final home = find.byKey(const PageStorageKey('rally-scroll-0'));
+    final top = find.byTooltip('맨 위로 이동');
+    expect(top, findsNothing);
+    await tester.drag(home, const Offset(0, -580));
+    await tester.pumpAndSettle();
+    expect(top, findsOneWidget);
+    await tester.tap(top);
+    await tester.pumpAndSettle();
+    expect(top, findsNothing);
+    expect(find.text('배드민턴 홈').hitTestable(), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
 

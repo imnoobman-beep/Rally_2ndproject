@@ -29,10 +29,12 @@ class MatchApi {
         '$baseUrl?memberId=${Uri.encodeComponent(memberId)}',
       );
       final res = await _session.get(uri);
-      if (res.statusCode == 200) {
-        final data = jsonDecode(utf8.decode(res.bodyBytes));
-        return data is List ? data : null;
+      if (res.statusCode != 200) {
+        debugPrint('경기 목록 조회 실패: HTTP ${res.statusCode}');
+        return null;
       }
+      final data = jsonDecode(utf8.decode(res.bodyBytes));
+      return data is List ? data : null;
     } catch (e) {
       debugPrint('경기 목록 조회 실패: $e');
     }
@@ -247,7 +249,7 @@ class MatchApi {
       final uri = Uri.parse(
         '$baseUrl/places?query=${Uri.encodeComponent(query)}&venueType=${Uri.encodeComponent(venueType)}',
       );
-      final res = await http.get(uri);
+      final res = await _session.get(uri);
       if (res.statusCode == 200) {
         final data = jsonDecode(utf8.decode(res.bodyBytes));
         if (data is List) return data;
@@ -269,7 +271,7 @@ class MatchApi {
       final uri = Uri.parse(
         '$baseUrl/reviews?venueType=${Uri.encodeComponent(venueType)}&keyword=${Uri.encodeComponent(keyword)}',
       );
-      final res = await http.get(uri);
+      final res = await _session.get(uri);
       if (res.statusCode == 200) {
         final data = jsonDecode(utf8.decode(res.bodyBytes));
         return data is List ? data : <dynamic>[];
