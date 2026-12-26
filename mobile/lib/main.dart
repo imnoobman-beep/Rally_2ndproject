@@ -84,6 +84,7 @@ class _RallyScreenState extends State<RallyScreen>
     Icons.person_outline,
   ];
   int tab = 0;
+  int _matchRefresh = 0;
   late final RallyCalendar _calendar = RallyCalendar(
     guest: widget.guest,
     memberId: AuthService.currentId,
@@ -144,6 +145,7 @@ class _RallyScreenState extends State<RallyScreen>
     setState(() {
       _swiping = false;
       tab = value;
+      if (value == 1) _matchRefresh++;
     });
     // 버튼으로 여러 페이지를 넘을 때 중간 페이지를 새 선택으로 처리하지 않습니다.
     final version = ++_buttonScrollVersion;
@@ -230,6 +232,7 @@ class _RallyScreenState extends State<RallyScreen>
       final changed = destination != _swipeOrigin;
       setState(() {
         tab = destination;
+        if (changed && destination == 1) _matchRefresh++;
         _swiping = false;
         _swipePage = destination.toDouble();
       });
@@ -254,8 +257,8 @@ class _RallyScreenState extends State<RallyScreen>
     super.dispose();
   }
 
-  void _openCalendar() {
-    showModalBottomSheet<void>(
+  Future<void> _openCalendar() async {
+    await showModalBottomSheet<void>(
       context: context,
       isScrollControlled: true,
       useSafeArea: true,
@@ -292,6 +295,7 @@ class _RallyScreenState extends State<RallyScreen>
         ),
       ),
     );
+    if (mounted) setState(() => _matchRefresh++);
   }
 
   Widget _pageHeading(int pageIndex) => Row(
@@ -329,6 +333,7 @@ class _RallyScreenState extends State<RallyScreen>
             guest: widget.guest,
             currentUserId: AuthService.currentId,
             calendar: _calendar,
+            refresh: _matchRefresh,
             forestColor: forest,
             limeColor: lime,
             sandColor: sand,

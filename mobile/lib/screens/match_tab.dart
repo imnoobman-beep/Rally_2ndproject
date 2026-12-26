@@ -34,6 +34,9 @@ class MatchTab extends StatefulWidget {
   final String? currentUserId;
   final RallyCalendar? calendar;
 
+  /// 값이 바뀌면 목록을 다시 읽습니다. 다른 탭에서 바뀐 경기를 반영합니다.
+  final int refresh;
+
   const MatchTab({
     super.key,
     this.guest = false,
@@ -42,6 +45,7 @@ class MatchTab extends StatefulWidget {
     this.sandColor = const Color(0xfff1ead7),
     this.currentUserId,
     this.calendar,
+    this.refresh = 0,
   });
 
   @override
@@ -69,6 +73,12 @@ class _MatchTabState extends State<MatchTab> {
   void initState() {
     super.initState();
     loadMatches();
+  }
+
+  @override
+  void didUpdateWidget(covariant MatchTab oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.refresh != widget.refresh) loadMatches();
   }
 
   @override
@@ -256,8 +266,11 @@ class _MatchTabState extends State<MatchTab> {
   RecruitmentApi get _groups =>
       widget.guest ? const GuestGroupApi() : const RecruitmentApi();
 
-  void _openLinked(Widget page) =>
-      Navigator.of(context).push<void>(MaterialPageRoute(builder: (_) => page));
+  Future<void> _openLinked(Widget page) async {
+    await Navigator.of(context)
+        .push<void>(MaterialPageRoute(builder: (_) => page));
+    await loadMatches();
+  }
 
   void _openVenue(PlaceQuery place) =>
       _openLinked(GroupVenueScreen(api: _groups, place: place));

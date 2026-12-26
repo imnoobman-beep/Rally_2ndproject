@@ -5,6 +5,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:rally_mobile/main.dart' show RallyScreen;
 import 'package:rally_mobile/screens/activity_history_screen.dart';
 import 'package:rally_mobile/screens/activity_links_section.dart';
 import 'package:rally_mobile/screens/analysis_tab.dart';
@@ -881,5 +882,49 @@ void main() {
     } finally {
       debugDefaultTargetPlatformOverride = null;
     }
+  });
+
+  testWidgets('다른 탭에서 등록하거나 취소한 경기는 경기 탭에 다시 들어가면 반영된다', (t) async {
+    AuthService.currentUser = {'id': 'me'};
+    addTearDown(() => AuthService.currentUser = null);
+    var matches = [_match(1, host: 'me')];
+    MatchApi.testClient = MockClient((_) async => _json(matches));
+    await t.pumpWidget(const MaterialApp(home: RallyScreen()));
+    await t.pumpAndSettle();
+    Future<void> open(int index) async {
+      await t.tap(find.byKey(ValueKey('rally-nav-$index')));
+      await t.pumpAndSettle();
+    }
+
+    await open(1);
+    expect(find.textContaining('경기 1'), findsOneWidget);
+    expect(find.textContaining('경기 2'), findsNothing);
+
+    await open(3);
+    matches = [_match(1, host: 'me'), _match(2, host: 'me')];
+    await open(1);
+    expect(find.textContaining('경기 2'), findsOneWidget);
+
+    // 손가락으로 넘겨 들어가도 같습니다.
+    await open(0);
+    matches = [_match(2, host: 'me')];
+    await t.fling(
+      find.byKey(const ValueKey('rally-page-view')),
+      const Offset(-400, 0),
+      1500,
+    );
+    await t.pumpAndSettle();
+    expect(find.textContaining('경기 1'), findsNothing);
+    expect(find.textContaining('경기 2'), findsOneWidget);
+
+    // 경기 탭에서 연 달력에서 바뀐 경기도 닫으면 반영됩니다.
+    await t.tap(find.byTooltip('경기 달력 열기'));
+    await t.pump();
+    await t.pump(const Duration(seconds: 1));
+    matches = [_match(1, host: 'me')];
+    Navigator.of(t.element(find.byType(HomeCalendar).last)).pop();
+    await t.pumpAndSettle();
+    expect(find.textContaining('경기 1'), findsOneWidget);
+    expect(find.textContaining('경기 2'), findsNothing);
   });
 }
