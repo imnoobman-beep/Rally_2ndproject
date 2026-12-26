@@ -792,6 +792,20 @@ class _MatchTabState extends State<MatchTab> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
+        if (!reviews) ...[
+          ListTile(
+            contentPadding: EdgeInsets.zero,
+            leading: const ShuttleIcon(),
+            title: const Text('셔틀콕 돌림판', style: AppText.item),
+            subtitle: const Text('단식·복식 팀 배정과 첫 서브 추첨'),
+            trailing: const Icon(Icons.chevron_right),
+            onTap: () => Navigator.push(
+              context,
+              MaterialPageRoute(builder: (_) => const ShuttleDraw()),
+            ),
+          ),
+          const SizedBox(height: 8),
+        ],
         _buildCategoryBar(),
         const SizedBox(height: 14),
         if (!reviews) ...[
@@ -819,19 +833,6 @@ class _MatchTabState extends State<MatchTab> {
                 const Icon(Icons.map_outlined, size: 19),
                 '지도 보기',
                 widget.guest ? _loginNotice : _preview,
-              ),
-              const SizedBox(width: 8),
-              _toolButton(
-                CircleAvatar(
-                  radius: 16,
-                  backgroundColor: widget.forestColor,
-                  child: const ShuttleIcon(size: 29),
-                ),
-                '셔틀콕 돌림판',
-                () => Navigator.push(
-                  context,
-                  MaterialPageRoute(builder: (_) => const ShuttleDraw()),
-                ),
               ),
             ],
           ),

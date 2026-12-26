@@ -5,6 +5,7 @@ import 'dart:async';
 import 'package:material_ui/material_ui.dart';
 
 import 'admin_models.dart';
+import 'training_editor.dart';
 import 'admin_repository.dart';
 import 'admin_live_repository.dart';
 import '../services/auth_service.dart';
@@ -462,14 +463,23 @@ class _RecordListState extends State<_RecordList> {
     _data = widget.repository.list(widget.kind);
   }
 
+  bool get _training =>
+      widget.kind == AdminKind.tactic || widget.kind == AdminKind.drill;
+
   Future<void> _edit(AdminRecord? item) async {
     final result = await showDialog<bool>(
       context: context,
-      builder: (_) => _EditRecord(
-        repository: widget.repository,
-        kind: widget.kind,
-        item: item,
-      ),
+      builder: (_) => _training
+          ? TrainingEditor(
+              repository: widget.repository,
+              kind: widget.kind,
+              item: item,
+            )
+          : _EditRecord(
+              repository: widget.repository,
+              kind: widget.kind,
+              item: item,
+            ),
     );
     if (mounted && result == true) setState(_reload);
   }
@@ -481,7 +491,9 @@ class _RecordListState extends State<_RecordList> {
         Padding(
           padding: const EdgeInsets.all(12),
           child: Text(
-            widget.kind.canCreate
+            _training
+                ? '게시 상태의 목록이 개인 연습 기록과 오늘의 추천에 표시됩니다.'
+                : widget.kind.canCreate
                 ? '관리용 기록 · 사용자 앱 공개 및 발송 미연동'
                 : widget.kind == AdminKind.member
                 ? '권한 변경 및 일반 회원 삭제 · 이용 제한 미연동'

@@ -48,6 +48,14 @@ public final class AdminDao {
     public List<Map<String,Object>> listContent(String kind,int limit) {
         return jdbc.queryForList("SELECT * FROM admin_content WHERE kind=? ORDER BY updated_at DESC,id DESC LIMIT ?",kind,limit);
     }
+    public List<Map<String,Object>> publishedPracticeTraining() {
+        return jdbc.queryForList(
+            "SELECT id, kind, title, body AS detail FROM admin_content "
+            + "WHERE kind IN ('TACTIC','DRILL') AND status = 'PUBLISHED' "
+            + "AND JSON_UNQUOTE(JSON_EXTRACT(IF(JSON_VALID(body), body, '{}'), '$.format')) = ? "
+            + "ORDER BY id LIMIT 200",
+            "rally-practice-v1");
+    }
     public int createContent(String kind,String title,String body,String status,String actor) {
         return jdbc.update("INSERT INTO admin_content(kind,title,body,status,created_by,updated_by) VALUES(?,?,?,?,?,?)",kind,title,body,status,actor,actor);
     }

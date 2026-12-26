@@ -15,7 +15,9 @@ import '../services/home_platform.dart'
     as platform;
 
 class HomeNews extends StatefulWidget {
-  const HomeNews({super.key});
+  const HomeNews({super.key, this.compact = false});
+
+  final bool compact;
 
   @override
   State<HomeNews> createState() => _HomeNewsState();
@@ -272,17 +274,18 @@ class _HomeNewsState extends State<HomeNews> {
       children: [
         Row(
           children: [
-            const Expanded(
-              child: Text(
-                '최근 소식',
-                style: TextStyle(
-                  fontFamily: AppText.family,
-                  fontSize: AppText.subtitleSize,
-                  fontWeight: AppText.subtitleWeight,
-                  color: forest,
+            if (!widget.compact)
+              const Expanded(
+                child: Text(
+                  '최근 소식',
+                  style: TextStyle(
+                    fontFamily: AppText.family,
+                    fontSize: AppText.subtitleSize,
+                    fontWeight: AppText.subtitleWeight,
+                    color: forest,
+                  ),
                 ),
               ),
-            ),
             for (final sortByViews in [false, true])
               TextButton(
                 onPressed: () => setState(() => popular = sortByViews),
@@ -330,10 +333,54 @@ class _HomeNewsState extends State<HomeNews> {
         const SizedBox(height: 8),
         for (final (index, item) in items.indexed)
           Padding(
-            padding: const EdgeInsets.only(bottom: 24),
-            child: _articlePost(item, index),
+            padding: EdgeInsets.only(bottom: widget.compact ? 10 : 24),
+            child: widget.compact
+                ? _articleRow(item, index)
+                : _articlePost(item, index),
           ),
       ],
+    );
+  }
+
+  Widget _articleRow(Map<String, String> item, int index) {
+    final date = item['date'] ?? '';
+    final source = item['source'] ?? 'Rally';
+    final description = [source, if (date.isNotEmpty) date].join(' · ');
+    return Card(
+      margin: EdgeInsets.zero,
+      clipBehavior: Clip.antiAlias,
+      child: InkWell(
+        onTap: () => showDetail(item),
+        child: Padding(
+          padding: const EdgeInsets.all(10),
+          child: Row(
+            children: [
+              ClipRRect(
+                borderRadius: BorderRadius.circular(10),
+                child: SizedBox(
+                  width: 66,
+                  height: 66,
+                  child: _NewsArt(index: index),
+                ),
+              ),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(item['title']!, style: AppText.item),
+                    const SizedBox(height: 5),
+                    Text(
+                      description,
+                      style: AppText.detail.copyWith(color: RallyDesign.muted),
+                    ),
+                  ],
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
     );
   }
 

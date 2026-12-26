@@ -1,6 +1,7 @@
 package com.example.rally_mobile
 
 import android.content.Intent
+import android.graphics.BitmapFactory
 import android.os.Build
 import android.net.Uri
 import com.google.mlkit.vision.common.InputImage
@@ -40,13 +41,16 @@ class MainActivity : FlutterActivity() {
                 result.notImplemented()
                 return@setMethodCallHandler
             }
-            val path = call.arguments as? String
-            if (path.isNullOrBlank()) {
-                result.error("image", "Missing score photo", null)
-                return@setMethodCallHandler
-            }
             try {
-                val image = InputImage.fromFilePath(applicationContext, Uri.fromFile(File(path)))
+                val image = when (val photo = call.arguments) {
+                    is String -> InputImage.fromFilePath(applicationContext, Uri.fromFile(File(photo)))
+                    is ByteArray -> {
+                        val bitmap = BitmapFactory.decodeByteArray(photo, 0, photo.size)
+                            ?: throw IllegalArgumentException("Invalid score photo")
+                        InputImage.fromBitmap(bitmap, 0)
+                    }
+                    else -> throw IllegalArgumentException("Missing score photo")
+                }
                 val recognizer = TextRecognition.getClient(TextRecognizerOptions.DEFAULT_OPTIONS)
                 recognizer.process(image).addOnCompleteListener { task ->
                     recognizer.close()

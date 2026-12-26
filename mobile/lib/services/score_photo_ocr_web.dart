@@ -4,6 +4,8 @@ import 'dart:js_interop';
 import 'package:image_picker/image_picker.dart';
 import 'package:web/web.dart' as web;
 
+import 'score_photo_reader.dart';
+
 const _library = 'https://cdn.jsdelivr.net/npm/tesseract.js@6.0.1/dist';
 Future<void>? _loading;
 
@@ -22,6 +24,7 @@ extension type _OcrOptions._(JSObject _) implements JSObject {
 }
 
 extension type _OcrWorker._(JSObject _) implements JSObject {
+  external JSPromise<JSAny?> setParameters(JSObject parameters);
   external JSPromise<_OcrResult> recognize(JSUint8Array image);
   external JSPromise<JSAny?> terminate();
 }
@@ -59,10 +62,9 @@ Future<void> _load() async {
   }
 }
 
-Future<String> recognizeScorePhoto(XFile image) async {
+Future<ScorePhotoScan> recognizeScorePhoto(XFile image) async {
   await (_loading ??= _load());
-  final bytes = await image.readAsBytes();
-  final workerError = Completer<String>();
+  final workerError = Completer<ScorePhotoScan>();
   final workerFuture = _createWorker(
     'eng'.toJS,
     1.toJS,
@@ -82,8 +84,25 @@ Future<String> recognizeScorePhoto(XFile image) async {
       () async {
         final active = await workerFuture;
         worker = active;
-        final result = await active.recognize(bytes.toJS).toDart;
-        return result.data.text.toDart;
+        return scanScorePhoto(await image.readAsBytes(), (
+          photo, {
+          required digitsOnly,
+        }) async {
+          if (digitsOnly) {
+            await active
+                .setParameters(
+                  {
+                        'tessedit_char_whitelist': '0123456789',
+                        'tessedit_pageseg_mode': '7',
+                        'user_defined_dpi': '300',
+                      }.jsify()
+                      as JSObject,
+                )
+                .toDart;
+          }
+          final result = await active.recognize(photo.toJS).toDart;
+          return result.data.text.toDart;
+        });
       }(),
     ]).timeout(const Duration(seconds: 60));
   } finally {

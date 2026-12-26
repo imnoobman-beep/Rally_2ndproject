@@ -59,7 +59,6 @@ class _RallyCalendarPanelState extends State<RallyCalendarPanel> {
     final entries = <CalendarEntry>[];
     for (final (kind, key) in [
       (CalendarKind.practice, 'practice'),
-      (CalendarKind.plan, 'plans'),
       (CalendarKind.tournament, 'events'),
     ]) {
       final rows = box.get(key, defaultValue: const []) as List;
@@ -82,9 +81,6 @@ class _RallyCalendarPanelState extends State<RallyCalendarPanel> {
             details: [
               if (title.isNotEmpty && drill.isNotEmpty) drill,
               if (row['minutes'] != null) '${row['minutes']}분',
-              if (kind == CalendarKind.plan && row['planType'] != null)
-                '${row['planType']}',
-              if (kind == CalendarKind.plan && row['done'] == true) '완료',
               if (kind == CalendarKind.tournament && row['round'] != null)
                 '${row['round']}',
             ].join(' · '),
@@ -132,9 +128,7 @@ class _RallyCalendarPanelState extends State<RallyCalendarPanel> {
               final box = practiceSnapshot.data;
               if (box != null) {
                 return ValueListenableBuilder(
-                  valueListenable: box.listenable(
-                    keys: ['practice', 'plans', 'events'],
-                  ),
+                  valueListenable: box.listenable(keys: ['practice', 'events']),
                   builder: (context, box, _) => calendar(_myPageEntries(box)),
                 );
               }
@@ -220,7 +214,6 @@ class _HomeCalendarState extends State<HomeCalendar> {
         widget.kinds ??
         const {
           CalendarKind.practice,
-          CalendarKind.plan,
           CalendarKind.group,
           CalendarKind.tournament,
         };
@@ -372,6 +365,7 @@ class _HomeCalendarState extends State<HomeCalendar> {
             ...widget.practice,
             ...widget.linkedEntries,
           ]) {
+            if (entry.kind == CalendarKind.plan) continue;
             if (widget.kinds != null && !widget.kinds!.contains(entry.kind)) {
               continue;
             }

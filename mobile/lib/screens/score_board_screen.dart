@@ -289,6 +289,8 @@ class _ScoreBoardScreenState extends State<ScoreBoardScreen> {
                   const SizedBox(height: 14),
                   ScorePhotoInput(
                     maxPairs: _score.sets.isEmpty ? MatchScore.maxSets : 1,
+                    maxScore: MatchScore.maxPoint,
+                    allowTies: true,
                     enabled: !_saving,
                     sideLabels: labels,
                     onRead: (pairs) {

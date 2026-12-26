@@ -23,10 +23,12 @@ class MatchApi {
         '$baseUrl?memberId=${Uri.encodeComponent(memberId)}',
       );
       final res = await http.get(uri);
-      if (res.statusCode == 200) {
-        final data = jsonDecode(utf8.decode(res.bodyBytes));
-        return data is List ? data : null;
+      if (res.statusCode != 200) {
+        debugPrint('경기 목록 조회 실패: HTTP ${res.statusCode}');
+        return null;
       }
+      final data = jsonDecode(utf8.decode(res.bodyBytes));
+      return data is List ? data : null;
     } catch (e) {
       debugPrint('경기 목록 조회 실패: $e');
     }
