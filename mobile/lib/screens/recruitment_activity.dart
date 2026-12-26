@@ -2,11 +2,13 @@ import 'package:material_ui/material_ui.dart';
 
 import '../widgets/glass_popup.dart';
 
+import '../services/activity_link_api.dart';
 import '../services/club_community_api.dart';
 import '../services/group_client.dart';
 import '../services/group_personal_api.dart';
 import '../services/recruitment_api.dart';
 import '../services/recruitment_talk_api.dart';
+import 'activity_links_section.dart';
 import 'club_checkin_screen.dart';
 import 'group_favorite_button.dart';
 import 'group_widgets.dart';
@@ -160,7 +162,8 @@ class _RecruitmentActivityScreenState extends State<RecruitmentActivityScreen> {
         if (!member) Text('활동 ${groupDate(context, post.startsAt)}'),
         Text('신청 마감 ${groupDate(context, post.deadline)}'),
         Text(post.location),
-        if (post.venueInfo case final venue?) GroupVenueLink(venue: venue),
+        if (post.venueInfo case final venue?)
+          GroupVenueLink(venue: venue, api: widget.api),
         if ((post.clubName ?? post.author) case final author?)
           Text('작성 · $author'),
         Text(
@@ -221,6 +224,20 @@ class _RecruitmentActivityScreenState extends State<RecruitmentActivityScreen> {
               onPressed: _saving ? null : () => _talk(post),
               icon: const Icon(Icons.forum_outlined),
               label: const Text('확정자 대화'),
+            ),
+          ),
+        // 확정된 사람이 있는 모집만 경기와 영상 분석으로 이어집니다.
+        if (activity.canTalk && !member)
+          ActivityLinksSection(
+            key: ValueKey(activity),
+            transport: widget.api.transport,
+            target: ActivityTarget.recruitment,
+            id: post.id,
+            plan: ActivityPlan(
+              title: post.title,
+              startsAt: post.startsAt,
+              place: post.location,
+              venue: post.venueInfo,
             ),
           ),
         if (activity.canApply) ...[

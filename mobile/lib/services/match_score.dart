@@ -65,6 +65,24 @@ class MatchScore {
   MatchScore finish() => sets.isEmpty ? this : endSet();
 }
 
+/// 점수를 마무리했거나 등록한 종료 시간이 지난 경기.
+bool isMatchOver(dynamic match) {
+  if (match['status'] == 'COMPLETED') return true;
+  final raw = (match['matchDate'] ?? '').toString();
+  if (raw.length < 10) return false;
+  final datePart = raw.substring(0, 10);
+  String endHm = '23:59';
+  final endTimeField = (match['endTime'] ?? '').toString().trim();
+  if (endTimeField.length >= 5) {
+    endHm = endTimeField.substring(0, 5);
+  } else if (raw.contains('~') && raw.length >= 24) {
+    endHm = raw.substring(19, 24);
+  }
+  final parsed = DateTime.tryParse('${datePart}T$endHm:00');
+  if (parsed == null) return false;
+  return DateTime.now().isAfter(parsed);
+}
+
 bool isMatchParticipant(dynamic match, String userId) =>
     match['joined'] == true || match['hostId'] == userId;
 

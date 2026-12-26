@@ -6,8 +6,8 @@ import 'package:material_ui/material_ui.dart';
 
 import '../services/auth_service.dart';
 import '../services/rally_calendar.dart';
-import '../widgets/home_calendar.dart';
 import '../widgets/home_news.dart';
+import 'group_schedule.dart';
 
 class HomeTab extends StatefulWidget {
   final bool guest;
@@ -68,7 +68,7 @@ class _HomeTabState extends State<HomeTab> {
       ),
       const SizedBox(height: 20),
       if (index == 2)
-        RallyCalendarPanel(calendar: _calendar)
+        GroupCalendarPanel(calendar: _calendar)
       else if (index == 0)
         const HomeNews(),
       const SizedBox(height: 76),

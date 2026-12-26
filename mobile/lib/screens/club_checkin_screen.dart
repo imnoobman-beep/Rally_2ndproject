@@ -1,5 +1,6 @@
 import 'package:material_ui/material_ui.dart';
 
+import '../services/activity_link_api.dart';
 import '../services/club_community_api.dart';
 import '../services/group_client.dart';
 import 'group_widgets.dart';
@@ -25,6 +26,24 @@ class _ClubCheckInScreenState extends State<ClubCheckInScreen> {
   late bool _manager = widget.manager;
   late Future<List<ClubCheckIn>> _roster = _fetch();
   bool _saving = false;
+  Set<String> _nearby = const {};
+
+  @override
+  void initState() {
+    super.initState();
+    if (widget.manager) _loadNearby();
+  }
+
+  /// 참고 정보이므로 읽지 못해도 출석부는 그대로 사용합니다.
+  Future<void> _loadNearby() async {
+    try {
+      final nearby = await ActivityLinkApi(widget.api.transport)
+          .nearbyParticipants(widget.eventId);
+      if (mounted) setState(() => _nearby = nearby);
+    } on GroupRequestException {
+      // 근접 기록 없이 출석을 관리합니다.
+    }
+  }
 
   Future<List<ClubCheckIn>> _fetch() async {
     if (widget.manager) {
@@ -85,13 +104,17 @@ class _ClubCheckInScreenState extends State<ClubCheckInScreen> {
               Text(
                 '출석 ${roster.where((person) => person.status == ClubCheckInStatus.present).length}명 / 확정 ${roster.length}명',
               ),
+            if (_manager && _nearby.isNotEmpty)
+              const Text('근접 기록은 내 휴대전화의 블루투스 기록입니다. 출석은 직접 확인해 기록해 주세요.'),
             const SizedBox(height: 10),
             if (roster.isEmpty) const GroupEmpty('확정 참가자가 없습니다.'),
             for (final person in roster)
               ListTile(
                 contentPadding: EdgeInsets.zero,
                 title: Text(person.name),
-                subtitle: Text(person.status.label),
+                subtitle: Text(
+                  '${person.status.label}${_manager && _nearby.contains(person.key) ? ' · 근접 기록 있음' : ''}',
+                ),
                 trailing: _manager
                     ? DropdownButton<ClubCheckInStatus>(
                         value: person.status,

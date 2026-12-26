@@ -17,7 +17,7 @@ import 'screens/admin_member_screen.dart';
 import 'screens/mypage_tab.dart' show MyPageTab, openTournamentRecords;
 import 'services/auth_service.dart';
 import 'services/rally_calendar.dart';
-import 'widgets/home_calendar.dart';
+import 'screens/group_schedule.dart';
 import 'services/social_login.dart'
     if (dart.library.js_interop) 'services/social_login_web.dart';
 
@@ -286,7 +286,7 @@ class _RallyScreenState extends State<RallyScreen>
                 icon: const Icon(Icons.emoji_events_outlined),
                 label: const Text('대회 참가 기록'),
               ),
-              RallyCalendarPanel(calendar: _calendar),
+              GroupCalendarPanel(calendar: _calendar),
             ],
           ),
         ),

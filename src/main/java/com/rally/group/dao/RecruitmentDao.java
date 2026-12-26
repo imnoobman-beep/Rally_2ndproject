@@ -69,13 +69,17 @@ public class RecruitmentDao {
     }
 
     public List<Match> partnerMatches(String actor) {
-        return jdbc.query("SELECT " + MemberNames.name("am") + " AS applicant_name, " + COLUMNS + FROM
+        return jdbc.query("SELECT " + MemberNames.name("am") + " AS applicant_name, a.actor AS applicant, " + COLUMNS + FROM
                 + " JOIN group_application a ON a.recruitment_id = p.id AND a.status = 'APPROVED'"
                 + MemberNames.join("am", "a.actor")
                 + "WHERE p.recruitment_type = 'PARTNER' AND o.actor IS NOT NULL AND (o.actor = ? OR a.actor = ?) "
                 + "AND COALESCE(r.lifecycle, 'ACTIVE') <> 'CANCELLED' ORDER BY p.starts_at_utc DESC, a.id DESC",
-                (row, index) -> new Match(MAP.mapRow(row, index),
-                        row.getString(actor.equals(row.getString("author")) ? "applicant_name" : "author_name")),
+                (row, index) -> {
+                    boolean author = actor.equals(row.getString("author"));
+                    Match match = new Match(MAP.mapRow(row, index), row.getString(author ? "applicant_name" : "author_name"));
+                    match.partnerActor = row.getString(author ? "applicant" : "author");
+                    return match;
+                },
                 actor, actor);
     }
 

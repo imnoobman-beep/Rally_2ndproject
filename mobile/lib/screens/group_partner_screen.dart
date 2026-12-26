@@ -7,6 +7,7 @@ import '../services/recruitment_api.dart';
 import 'group_widgets.dart';
 import 'group_recruitment_card.dart';
 import 'recruitment_activity.dart';
+import 'recruitment_form.dart';
 
 class GroupPartnerScreen extends StatefulWidget {
   const GroupPartnerScreen({super.key, required this.api});
@@ -35,6 +36,23 @@ class _GroupPartnerScreenState extends State<GroupPartnerScreen> {
       ),
     );
     if (mounted) _reload();
+  }
+
+  Future<void> _rematch(PartnerMatch match) async {
+    final post = await Navigator.of(context).push<Recruitment>(
+      MaterialPageRoute(builder: (_) => RecruitmentForm(api: widget.api)),
+    );
+    if (!mounted || post == null) return;
+    var message = '${match.partner}님에게 새 모집을 알렸습니다. 상대가 신청하면 승인해 주세요.';
+    try {
+      await _partners.invite(match.post.id, post.id);
+    } on GroupRequestException catch (error) {
+      message = '모집은 등록했지만 알림을 보내지 못했습니다. ${error.message}';
+    }
+    if (!mounted) return;
+    ScaffoldMessenger.of(context)
+        .showSnackBar(SnackBar(content: Text(message)));
+    _reload();
   }
 
   Future<void> _edit(PartnerPreference preference) async {
@@ -108,12 +126,23 @@ class _GroupPartnerScreenState extends State<GroupPartnerScreen> {
                   ),
               ] else ...[
                 if (data.matches.isEmpty) const GroupEmpty('확정된 파트너 매칭이 없습니다.'),
-                for (final match in data.matches)
+                for (final match in data.matches) ...[
                   GroupRecruitmentCard(
                     post: match.post,
-                    note: '매칭 상대 · ${match.partner}',
+                    note:
+                        '매칭 상대 · ${match.partner}'
+                        '${match.daysTogether == 0 ? '' : ' · 함께 활동한 날 ${match.daysTogether}일'}',
                     onOpen: () => _open(match.post.id),
                   ),
+                  Align(
+                    alignment: Alignment.centerRight,
+                    child: TextButton.icon(
+                      onPressed: () => _rematch(match),
+                      icon: const Icon(Icons.replay),
+                      label: const Text('다시 매칭'),
+                    ),
+                  ),
+                ],
               ],
             ],
           );

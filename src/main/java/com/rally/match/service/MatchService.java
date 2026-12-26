@@ -13,6 +13,7 @@ import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
@@ -21,6 +22,7 @@ import org.springframework.web.server.ResponseStatusException;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.rally.group.service.MatchLinkService;
 import com.rally.match.dao.MatchDao;
 import com.rally.match.dto.MatchDto;
 import com.rally.match.dto.MatchJournalDto;
@@ -33,7 +35,19 @@ public class MatchService {
     @Autowired
     private MatchDao matchDao;
 
+    // 모임에서 등록하거나 연결한 경기의 공개 여부를 확인합니다.
+    @Autowired
+    private MatchLinkService matchLinks;
+
     private final ObjectMapper objectMapper = new ObjectMapper();
+
+    /** 모임에 연결된 경기는 로그인한 참가자에게만 목록에 보여 줍니다. */
+    public List<MatchDto> getVisibleMatches(String memberId, String loginId) {
+        Set<Long> hidden = matchLinks.hiddenFrom(loginId);
+        List<MatchDto> list = getMatches(memberId);
+        list.removeIf(match -> hidden.contains(match.getId()));
+        return list;
+    }
 
     public List<MatchDto> getMatches(String memberId) {
         String userId = (memberId != null && !memberId.isEmpty()) ? memberId : "test";
@@ -133,16 +147,30 @@ public class MatchService {
         if (isFinished(match)) throw new ResponseStatusException(HttpStatus.CONFLICT, "Match is finished");
     }
 
-    public void deleteMatch(Long id) {
+    public void deleteMatch(Long id, String loginId) {
+        if (matchLinks.isLinked(id)) {
+            MatchDto match = matchDao.findById(id, loginId);
+            if (match != null) requireSelf(match.getHostId(), loginId);
+        }
         matchDao.delete(id);
     }
 
+    private void requireSelf(String memberId, String loginId) {
+        if (loginId == null || !loginId.equals(memberId)) {
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Club match: own participation only");
+        }
+    }
+
     public void joinMatch(Long matchId, String memberId) {
+        if (matchLinks.isLinked(matchId)) {
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Club match: participants are chosen in the club");
+        }
         requireOpen(matchId, memberId);
         matchDao.joinMatch(matchId, memberId);
     }
 
-    public void cancelJoin(Long matchId, String memberId) {
+    public void cancelJoin(Long matchId, String memberId, String loginId) {
+        if (matchLinks.isLinked(matchId)) requireSelf(memberId, loginId);
         requireOpen(matchId, memberId);
         matchDao.cancelJoin(matchId, memberId);
     }

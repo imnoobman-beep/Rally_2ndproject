@@ -1,5 +1,6 @@
 package com.rally.group.proximity.dao;
 
+import com.rally.group.dto.ActivityHistory.Companion;
 import com.rally.group.proximity.dto.ClubProximity.Activity;
 import com.rally.group.proximity.dto.ClubProximity.ObservationCounts;
 import java.util.List;
@@ -152,5 +153,37 @@ public class ClubProximityDao {
                 + "WHERE o.club_id = ? AND l.actor = ? AND o.started_at_ms < ? AND o.ended_at_ms > ?",
                 (rs, i) -> new ObservationCounts(rs.getLong("matched"), rs.getLong("total") - rs.getLong("matched")),
                 clubId, actor, toMs, fromMs);
+    }
+
+    private static final String PEERS = "SELECT a.club_id, a.started_at_ms, a.ended_at_ms, "
+                + "CASE WHEN own.actor = ? THEN peer.actor ELSE own.actor END AS peer_actor "
+                + "FROM group_proximity_activity a "
+                + "JOIN group_proximity_observation o ON o.id = a.observation_a "
+                + "JOIN group_proximity_lease own ON own.token = o.observer_token "
+                + "JOIN group_proximity_lease peer ON peer.token = o.peer_token "
+                + "JOIN group_club c ON c.id = a.club_id "
+                + "WHERE (own.actor = ? OR peer.actor = ?) AND (c.owner = ? OR EXISTS (SELECT 1 FROM group_club_member m "
+                + "WHERE m.club_id = c.id AND m.actor = ? AND m.status = 'MEMBER'))";
+
+    /** Everyone recorded near this member in both directions while the activity ran. */
+    public java.util.Set<String> peers(String actor, long fromMs, long toMs) {
+        return new java.util.HashSet<>(jdbc.query("SELECT DISTINCT h.peer_actor FROM (" + PEERS + ") h "
+                + "WHERE h.started_at_ms < ? AND h.ended_at_ms > ?", (row, index) -> row.getString(1),
+                actor, actor, actor, actor, actor, toMs, fromMs));
+    }
+
+    /** Korean calendar days spent near each peer, in clubs this member still belongs to. */
+    public java.util.Map<String, Companion> companions(String actor) {
+        java.util.Map<String, Companion> companions = new java.util.LinkedHashMap<>();
+        jdbc.query("SELECT h.peer_actor, COUNT(DISTINCT FLOOR((h.started_at_ms + 32400000) / 86400000)) AS days, "
+                + "MAX(h.ended_at_ms) AS last_at, MAX(COALESCE(NULLIF(TRIM(m.nickname), ''), NULLIF(TRIM(m.name), ''), '이전 회원')) AS peer_name "
+                + "FROM (" + PEERS + ") h LEFT JOIN member m ON h.peer_actor LIKE 'user:%' "
+                + "AND CONVERT(m.id USING utf8mb4) COLLATE utf8mb4_bin = SUBSTRING(h.peer_actor, 6) COLLATE utf8mb4_bin "
+                + "GROUP BY h.peer_actor ORDER BY days DESC, last_at DESC",
+                row -> {
+                    companions.put(row.getString("peer_actor"), new Companion(row.getString("peer_name"),
+                            row.getInt("days"), row.getLong("last_at")));
+                }, actor, actor, actor, actor, actor);
+        return companions;
     }
 }

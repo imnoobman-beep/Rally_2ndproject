@@ -17,6 +17,7 @@ import '../services/auth_service.dart';
 import '../design/rally_theme.dart';
 import '../services/guest_group_api.dart';
 import '../services/recruitment_api.dart';
+import 'activity_history_screen.dart';
 import 'club_directory.dart';
 import 'group_my_activity.dart';
 import '../services/group_client.dart';
@@ -384,6 +385,16 @@ class _MyPageTabState extends State<MyPageTab> with WidgetsBindingObserver {
                 ),
               ),
             ),
+            if (!widget.guest)
+              _MyPageMenuTile(
+                icon: Icons.history,
+                title: '활동 이력',
+                subtitle: '모임·출석·매칭·경기·영상 분석 기록',
+
+                onTap: () => _show(
+                  ActivityHistoryScreen(memberId: AuthService.currentId),
+                ),
+              ),
             for (final kind in _RecordKind.values)
               _MyPageMenuTile(
                 icon: kind.icon,

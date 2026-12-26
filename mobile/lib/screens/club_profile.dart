@@ -7,9 +7,15 @@ import 'group_venue_field.dart';
 import 'group_recruitment_card.dart';
 
 class ClubProfileCard extends StatelessWidget {
-  const ClubProfileCard({super.key, required this.club, this.compact = false});
+  const ClubProfileCard({
+    super.key,
+    required this.club,
+    this.compact = false,
+    this.api,
+  });
   final Club club;
   final bool compact;
+  final RecruitmentApi? api;
 
   @override
   Widget build(BuildContext context) => Card(
@@ -23,7 +29,7 @@ class ClubProfileCard extends StatelessWidget {
           const SizedBox(height: 6),
           Text('${club.region} · ${club.venue}'),
           if (club.venueInfo case final venue? when !compact)
-            GroupVenueLink(venue: venue),
+            GroupVenueLink(venue: venue, api: api),
           Text('${club.schedule} · 회원 ${club.memberCount}명'),
           if (!compact) ...[
             const SizedBox(height: 12),

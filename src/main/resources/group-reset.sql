@@ -53,8 +53,11 @@ BEGIN
             'group_proximity_activity',
             'group_proximity_observation',
             'group_proximity_lease',
-            'group_competition_fixture'
-          )) <> 33 THEN
+            'group_competition_fixture',
+            'group_analysis_link',
+            'group_match_link',
+            'group_venue_review'
+          )) <> 36 THEN
         SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'Run group-schema.sql first; all group tables must be InnoDB';
     END IF;
 
@@ -95,6 +98,9 @@ BEGIN
             'group_proximity_observation',
             'group_proximity_lease',
             'group_competition_fixture',
+            'group_analysis_link',
+            'group_match_link',
+            'group_venue_review',
             'group_demo_seed_state'
           ) AND (TABLE_SCHEMA <> 'rally' OR TABLE_NAME NOT IN (
             'group_post',
@@ -130,6 +136,9 @@ BEGIN
             'group_proximity_observation',
             'group_proximity_lease',
             'group_competition_fixture',
+            'group_analysis_link',
+            'group_match_link',
+            'group_venue_review',
             'group_demo_seed_state'
           ))) THEN
         SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'External foreign key references group tables; reset aborted';
@@ -137,6 +146,9 @@ BEGIN
 
     SET SESSION SQL_SAFE_UPDATES = 0;
     START TRANSACTION;
+    DELETE FROM group_analysis_link;
+    DELETE FROM group_match_link;
+    DELETE FROM group_venue_review;
     DELETE FROM group_proximity_activity;
     DELETE FROM group_proximity_observation;
     DELETE FROM group_proximity_lease;
@@ -246,4 +258,10 @@ SELECT 'group_proximity_activity' AS table_name, COUNT(*) AS row_count FROM grou
 UNION ALL
 SELECT 'group_proximity_observation' AS table_name, COUNT(*) AS row_count FROM group_proximity_observation
 UNION ALL
-SELECT 'group_proximity_lease' AS table_name, COUNT(*) AS row_count FROM group_proximity_lease;
+SELECT 'group_proximity_lease' AS table_name, COUNT(*) AS row_count FROM group_proximity_lease
+UNION ALL
+SELECT 'group_analysis_link' AS table_name, COUNT(*) AS row_count FROM group_analysis_link
+UNION ALL
+SELECT 'group_match_link' AS table_name, COUNT(*) AS row_count FROM group_match_link
+UNION ALL
+SELECT 'group_venue_review' AS table_name, COUNT(*) AS row_count FROM group_venue_review;

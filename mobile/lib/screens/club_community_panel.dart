@@ -374,7 +374,12 @@ class _ClubCommunityPanelState extends State<ClubCommunityPanel> {
       return Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          if (club != null) ClubProfileCard(club: club, compact: !public),
+          if (club != null)
+            ClubProfileCard(
+              club: club,
+              compact: !public,
+              api: widget.recruitmentApi,
+            ),
           Row(
             children: [
               Expanded(

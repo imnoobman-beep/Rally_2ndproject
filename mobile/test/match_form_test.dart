@@ -3,6 +3,7 @@ import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:rally_mobile/screens/match_tab.dart';
+import 'package:rally_mobile/services/match_api.dart';
 
 void main() {
   Future<void> open(WidgetTester t) async {
@@ -37,6 +38,8 @@ void main() {
       }
       return http.Response('[]', 200);
     });
+    MatchApi.testClient = client;
+    addTearDown(() => MatchApi.testClient = null);
     await http.runWithClient(() async {
       await open(t);
       expect(find.text('아직 등록하거나 참가한 경기가 없어요.'), findsOneWidget);
@@ -67,11 +70,14 @@ void main() {
   });
 
   testWidgets('a failed list is not shown as an empty list', (t) async {
+    final client = MockClient((_) async => http.Response('{}', 500));
+    MatchApi.testClient = client;
+    addTearDown(() => MatchApi.testClient = null);
     await http.runWithClient(() async {
       await open(t);
       expect(find.textContaining('경기 목록을 불러오지 못했어요.'), findsOneWidget);
       expect(find.text('다시 불러오기'), findsOneWidget);
       expect(find.text('아직 등록하거나 참가한 경기가 없어요.'), findsNothing);
-    }, () => MockClient((_) async => http.Response('{}', 500)));
+    }, () => client);
   });
 }

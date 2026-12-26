@@ -7,11 +7,16 @@ import 'dart:async';
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../services/activity_link_api.dart';
+import '../services/guest_group_api.dart';
 import '../services/match_api.dart';
 import '../services/match_score.dart';
 import '../services/rally_calendar.dart';
+import '../services/recruitment_api.dart';
 import '../widgets/calendar_prompt.dart';
 import '../widgets/shuttle_icon.dart';
+import 'activity_links_section.dart';
+import 'group_venue_screen.dart';
 import 'score_board_screen.dart';
 import 'shuttle_draw.dart';
 import '../widgets/map_search_dialog.dart';
@@ -130,22 +135,7 @@ class _MatchTabState extends State<MatchTab> {
 
   bool _isToday(String? matchDateStr) => _calcDDay(matchDateStr) == '오늘';
 
-  bool _isMatchTimePassed(dynamic match) {
-    if (match['status'] == 'COMPLETED') return true;
-    final raw = (match['matchDate'] ?? '').toString();
-    if (raw.length < 10) return false;
-    final datePart = raw.substring(0, 10);
-    String endHm = '23:59';
-    final endTimeField = (match['endTime'] ?? '').toString().trim();
-    if (endTimeField.length >= 5) {
-      endHm = endTimeField.substring(0, 5);
-    } else if (raw.contains('~') && raw.length >= 24) {
-      endHm = raw.substring(19, 24);
-    }
-    final parsed = DateTime.tryParse('${datePart}T$endHm:00');
-    if (parsed == null) return false;
-    return DateTime.now().isAfter(parsed);
-  }
+  bool _isMatchTimePassed(dynamic match) => isMatchOver(match);
 
   void _openMatchFormSheet() {
     showModalBottomSheet<void>(
@@ -242,10 +232,26 @@ class _MatchTabState extends State<MatchTab> {
         onActivityTap: () => _openJournal(match, selfReview: false),
         onSelfReviewTap: () => _openJournal(match, selfReview: true),
         onReviewTap: () => _openReviewSheet(match),
+        onAnalysisTap: () => _openLinked(
+          MatchAnalysisScreen(
+            transport: _groups.transport,
+            matchId: (match['id'] as num).toInt(),
+          ),
+        ),
+        onVenueTap: () => _openVenue(PlaceQuery.match(match)),
         onChanged: loadMatches,
       ),
     );
   }
+
+  RecruitmentApi get _groups =>
+      widget.guest ? const GuestGroupApi() : const RecruitmentApi();
+
+  void _openLinked(Widget page) =>
+      Navigator.of(context).push<void>(MaterialPageRoute(builder: (_) => page));
+
+  void _openVenue(PlaceQuery place) =>
+      _openLinked(GroupVenueScreen(api: _groups, place: place));
 
   void _copyKakaoMapUrl(dynamic match) {
     final name = Uri.encodeComponent((match['locationName'] ?? '').toString());
@@ -770,6 +776,15 @@ class _MatchTabState extends State<MatchTab> {
         limeColor: widget.limeColor,
         initialVenueType: _venueFilter,
         preview: true,
+        onOpenVenue: (place) => _openVenue(
+          PlaceQuery(
+            name: '${place['name']}',
+            address: '${place['address']}',
+            placeId: '${place['placeId'] ?? ''}',
+            latitude: (place['lat'] as num?)?.toDouble(),
+            longitude: (place['lng'] as num?)?.toDouble(),
+          ),
+        ),
       ),
     );
   }

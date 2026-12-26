@@ -41,9 +41,18 @@ extension on CalendarKind {
 }
 
 class RallyCalendarPanel extends StatefulWidget {
-  const RallyCalendarPanel({super.key, required this.calendar});
+  const RallyCalendarPanel({
+    super.key,
+    required this.calendar,
+    this.linkedEntries = const [],
+    this.onLinkedEntryTap,
+    this.hiddenEntryIds = const {},
+  });
 
   final RallyCalendar calendar;
+  final List<CalendarEntry> linkedEntries;
+  final ValueChanged<CalendarEntry>? onLinkedEntryTap;
+  final Set<String> hiddenEntryIds;
 
   @override
   State<RallyCalendarPanel> createState() => _RallyCalendarPanelState();
@@ -122,6 +131,9 @@ class _RallyCalendarPanelState extends State<RallyCalendarPanel> {
                 calendar: widget.calendar,
                 attendance: widget.calendar.attendance,
                 practice: practice,
+                linkedEntries: widget.linkedEntries,
+                onLinkedEntryTap: widget.onLinkedEntryTap,
+                hiddenEntryIds: widget.hiddenEntryIds,
                 onAttend:
                     snapshot.connectionState == ConnectionState.done &&
                         !snapshot.hasError &&
@@ -176,6 +188,7 @@ class HomeCalendar extends StatefulWidget {
     this.practice = const [],
     this.linkedEntries = const [],
     this.onLinkedEntryTap,
+    this.hiddenEntryIds = const {},
     this.onAddEntry,
     this.showAttendance = true,
     this.kinds,
@@ -187,6 +200,9 @@ class HomeCalendar extends StatefulWidget {
   final List<CalendarEntry> practice;
   final List<CalendarEntry> linkedEntries;
   final ValueChanged<CalendarEntry>? onLinkedEntryTap;
+
+  /// 다른 항목이 대신 보여 주는 저장된 일정. 지우지 않고 표시만 하지 않습니다.
+  final Set<String> hiddenEntryIds;
   final ValueChanged<DateTime>? onAddEntry;
   final bool showAttendance;
   final Set<CalendarKind>? kinds;
@@ -368,7 +384,9 @@ class _HomeCalendarState extends State<HomeCalendar> {
           final today = DateUtils.dateOnly(DateTime.now());
           final days = <String, List<CalendarEntry>>{};
           for (final entry in [
-            ...widget.calendar.entries,
+            ...widget.calendar.entries.where(
+              (entry) => !widget.hiddenEntryIds.contains(entry.id),
+            ),
             ...widget.practice,
             ...widget.linkedEntries,
           ]) {

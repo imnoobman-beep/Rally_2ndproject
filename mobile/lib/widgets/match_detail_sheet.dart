@@ -25,6 +25,12 @@ class MatchDetailSheet extends StatefulWidget {
   final VoidCallback onActivityTap;
   final VoidCallback onSelfReviewTap;
   final VoidCallback onReviewTap;
+
+  /// 이 경기에 연결한 영상 분석을 엽니다. 참여자에게만 보입니다.
+  final VoidCallback? onAnalysisTap;
+
+  /// 이 장소의 리뷰와 공개 모임을 엽니다.
+  final VoidCallback? onVenueTap;
   final VoidCallback onChanged;
 
   const MatchDetailSheet({
@@ -43,6 +49,8 @@ class MatchDetailSheet extends StatefulWidget {
     required this.onActivityTap,
     required this.onSelfReviewTap,
     required this.onReviewTap,
+    this.onAnalysisTap,
+    this.onVenueTap,
     required this.onChanged,
   });
 
@@ -295,6 +303,15 @@ class _MatchDetailSheetState extends State<MatchDetailSheet> {
                         icon: const Icon(Icons.map_outlined, size: 16),
                         label: const Text('카카오맵 링크 복사'),
                       ),
+                      if (widget.onVenueTap case final open?)
+                        TextButton.icon(
+                          onPressed: () {
+                            Navigator.pop(context);
+                            open();
+                          },
+                          icon: const Icon(Icons.stadium_outlined, size: 16),
+                          label: const Text('이 장소의 리뷰·모임 보기'),
+                        ),
                     ],
                   ),
                 ),
@@ -321,6 +338,9 @@ class _MatchDetailSheetState extends State<MatchDetailSheet> {
                   Icons.scoreboard_outlined,
                   widget.onScoreTap,
                 ),
+              if (widget.isParticipant)
+                if (widget.onAnalysisTap case final open?)
+                  _action('영상 분석', Icons.analytics_outlined, open),
               if (widget.isCompleted) ...[
                 if (widget.isParticipant) ...[
                   _action(

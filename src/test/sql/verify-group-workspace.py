@@ -91,6 +91,9 @@ try:
         "ALTER TABLE group_club_member DROP COLUMN message;"
         "DROP TABLE group_recruitment_talk;"
         "DROP TABLE group_event_waitlist;"
+        "DROP TABLE group_venue_review;"
+        "DROP TABLE group_analysis_link;"
+        "DROP TABLE group_match_link;"
         "ALTER TABLE group_club_member DROP COLUMN staff;"
         "ALTER TABLE member DROP COLUMN local_grade, DROP COLUMN national_grade, DROP COLUMN playing_since;"
         "ALTER TABLE group_club_notice DROP COLUMN created_at, DROP COLUMN edited_at;"
@@ -115,6 +118,21 @@ try:
     roles = (resources / "migrations/007-group-roles-levels.sql").read_text(encoding="utf-8")
     sql(roles)
     sql(roles)
+    activity = (resources / "migrations/008-group-activity-links.sql").read_text(encoding="utf-8")
+    sql(activity)
+    sql("USE rally; INSERT INTO group_match_link(match_id,event_id,actor,created_here,created_at)"
+        " VALUES(1,1,'user:legacy',TRUE,UTC_TIMESTAMP(3));")
+    sql(activity)
+    sql(schema)
+    assert sql("USE rally; SELECT COUNT(*) FROM group_match_link; SELECT title FROM match_entry;").splitlines() == ["1", "preserve"]
+    try:
+        sql("USE rally; INSERT INTO group_analysis_link(analysis_id,actor,subject,created_at)"
+            " VALUES(1,'user:a','user:a',UTC_TIMESTAMP(3));")
+    except RuntimeError as error:
+        assert "Check constraint" in str(error), error
+    else:
+        raise AssertionError("an analysis link needs exactly one activity")
+    sql("USE rally; DELETE FROM group_match_link;")
     assert sql("USE rally; SELECT CONCAT(nickname,':',local_grade IS NULL,':',playing_since IS NULL)"
         " FROM member WHERE id='test';") == "preserve:1:1"
     sql(schema)
@@ -138,6 +156,14 @@ try:
         "com.rally.group.service.WorkspaceSmoke",
         f"jdbc:mysql://127.0.0.1:{port}/rally?connectionTimeZone=UTC&allowPublicKeyRetrieval=true&useSSL=false",
         str(data)], check=True, timeout=60)
+    subprocess.run(["java", "-Djava.awt.headless=true", "-cp", cp,
+        "com.rally.group.service.ActivityLinkCheck",
+        f"jdbc:mysql://127.0.0.1:{port}/rally?serverTimezone=Asia/Seoul&characterEncoding=UTF-8&allowPublicKeyRetrieval=true&useSSL=false",
+        str(data)], check=True, timeout=60)
+    sql((resources / "group-reset.sql").read_text(encoding="utf-8"))
+    assert int(sql("USE rally; SELECT (SELECT COUNT(*) FROM group_match_link) + (SELECT COUNT(*) FROM group_club);")) == 0
+    assert int(sql("USE rally; SELECT COUNT(*) FROM match_entry;")) > 0
+    print("PASS reset clears group data only", flush=True)
     for klass in ["com.rally.group.service.ClubPermissionsCheck", "com.rally.group.service.GroupVenueCheck",
         "com.rally.group.proximity.ClubProximityCheck", "com.rally.proximity.practice.ProximityPracticeCheck"]:
         subprocess.run(["java", "-ea", "-cp", cp, klass], check=True, timeout=30)

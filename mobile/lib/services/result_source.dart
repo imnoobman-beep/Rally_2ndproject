@@ -26,13 +26,16 @@ class ServerResults implements ResultSource {
       throw const ResultIssue('저장된 분석 결과를 찾을 수 없어요.');
     }
     if (response.statusCode != 200) throw const ResultIssue('결과를 불러오지 못했어요.');
-    final data = jsonDecode(utf8.decode(response.bodyBytes)) as Report;
-    if (data['statistics']?['players'] is! Map ||
-        (data['statistics']['players'] as Map).isEmpty) {
-      throw const ResultIssue('표시할 선수 기록이 없어요.');
-    }
-    return data;
+    return checkedReport(jsonDecode(utf8.decode(response.bodyBytes)) as Report);
   }
+}
+
+Report checkedReport(Report data) {
+  if (data['statistics']?['players'] is! Map ||
+      (data['statistics']['players'] as Map).isEmpty) {
+    throw const ResultIssue('표시할 선수 기록이 없어요.');
+  }
+  return data;
 }
 
 class ResultIssue implements Exception {

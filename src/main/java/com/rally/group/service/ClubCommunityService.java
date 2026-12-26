@@ -29,16 +29,18 @@ public class ClubCommunityService {
     private final RecruitmentDao posts;
     private final RecruitmentApplicationDao applications;
     private final GroupAlertDao alerts;
+    private final MatchLinkService matches;
     private final TransactionTemplate transactions;
 
     public ClubCommunityService(ClubDao clubs, ClubCommunityDao community, RecruitmentDao posts,
-            RecruitmentApplicationDao applications, GroupAlertDao alerts,
+            RecruitmentApplicationDao applications, GroupAlertDao alerts, MatchLinkService matches,
             @Qualifier("groupTransactions") TransactionTemplate transactions) {
         this.clubs = clubs;
         this.community = community;
         this.posts = posts;
         this.applications = applications;
         this.alerts = alerts;
+        this.matches = matches;
         this.transactions = transactions;
     }
 
@@ -125,6 +127,7 @@ public class ClubCommunityService {
                 throw conflict("취소할 가입 신청이나 멤버십이 없습니다.");
             }
             community.leave(id, actor);
+            matches.syncClub(id);
             fillFromWaitlists(id);
         });
     }
@@ -136,6 +139,7 @@ public class ClubCommunityService {
                     .orElseThrow(() -> conflict("현재 동호회 회원을 찾을 수 없습니다."));
             if (member.equals(actor)) throw forbidden("운영자 자신의 회원 자격은 종료할 수 없습니다.");
             community.leave(id, member);
+            matches.syncClub(id);
             fillFromWaitlists(id);
             alerts.send(member, "CLUB", "동호회 회원 자격 종료", id, null);
         });
@@ -233,6 +237,7 @@ public class ClubCommunityService {
                 applications.cancelApplications(post.id, true);
             }
             alerts.notifyOthers(community.pendingActors(id), actor, "CLUB", "동호회 운영 종료로 가입 신청 취소 · " + name, id, null);
+            matches.syncClub(id);
             community.cancelPending(id);
             alerts.notifyOthers(community.memberActors(id), actor, "CLUB", "동호회 운영 종료 · " + name, id, null);
             community.stopProximity(id);
@@ -340,6 +345,7 @@ public class ClubCommunityService {
             List<String> members = community.memberActors(id);
             alerts.notifyOthers(members, actor, "EVENT_CANCELLED", "모임 일정 취소 · " + event.title, id, null);
             cancel(id, event, actor, members);
+            matches.syncClub(id);
         });
     }
 
@@ -365,8 +371,12 @@ public class ClubCommunityService {
             if (event.attending == attending) return;
             if (attending && event.capacity != null && event.attendees >= event.capacity) throw conflict("일정 정원이 찼습니다.");
             community.setAttendance(eventId, actor, attending);
-            if (attending) community.leaveWaitlist(eventId, actor);
-            else fillFromWaitlist(id, eventId);
+            if (attending) {
+                community.leaveWaitlist(eventId, actor);
+            } else {
+                matches.syncClub(id);
+                fillFromWaitlist(id, eventId);
+            }
         });
     }
 

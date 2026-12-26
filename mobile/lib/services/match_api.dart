@@ -7,10 +7,16 @@ import 'session_client.dart'
     if (dart.library.js_interop) 'session_client_web.dart';
 
 import 'package:http/http.dart' as http;
-import 'package:flutter/foundation.dart' show debugPrint;
+import 'package:flutter/foundation.dart' show debugPrint, visibleForTesting;
 
 class MatchApi {
   static String get baseUrl => '$rallyApi/matches';
+
+  @visibleForTesting
+  static http.Client? testClient;
+
+  /// 모임에 연결된 경기는 로그인한 참여자만 볼 수 있어 로그인 쿠키를 함께 보냅니다.
+  static http.Client get _session => testClient ?? sessionClient;
 
   /// 읽지 못하면 null.
   static async.Future<List<dynamic>?> fetchMatches({
@@ -22,7 +28,7 @@ class MatchApi {
       final uri = Uri.parse(
         '$baseUrl?memberId=${Uri.encodeComponent(memberId)}',
       );
-      final res = await http.get(uri);
+      final res = await _session.get(uri);
       if (res.statusCode == 200) {
         final data = jsonDecode(utf8.decode(res.bodyBytes));
         return data is List ? data : null;
@@ -118,7 +124,7 @@ class MatchApi {
     Map<String, dynamic> body,
   ) async {
     try {
-      final res = await sessionClient
+      final res = await _session
           .put(
             Uri.parse('$baseUrl/$path'),
             headers: {'Content-Type': 'application/json; charset=UTF-8'},
@@ -145,7 +151,7 @@ class MatchApi {
 
   static async.Future<List<dynamic>?> _readPrivate(String path) async {
     try {
-      final res = await sessionClient
+      final res = await _session
           .get(Uri.parse('$baseUrl/$path'))
           .timeout(const Duration(seconds: 15));
       if (res.statusCode != 200) return null;
@@ -183,7 +189,7 @@ class MatchApi {
 
   static async.Future<bool> deleteMatch(int id) async {
     try {
-      final res = await http.delete(Uri.parse('$baseUrl/$id'));
+      final res = await _session.delete(Uri.parse('$baseUrl/$id'));
       return res.statusCode == 200;
     } catch (e) {
       debugPrint('경기 삭제 실패: $e');
@@ -213,7 +219,7 @@ class MatchApi {
     String memberId = 'test',
   }) async {
     try {
-      final res = await http.delete(
+      final res = await _session.delete(
         Uri.parse(
           '$baseUrl/$id/join?memberId=${Uri.encodeComponent(memberId)}',
         ),
@@ -273,7 +279,7 @@ class MatchApi {
     required String content,
   }) async {
     try {
-      final res = await sessionClient.post(
+      final res = await _session.post(
         Uri.parse('$baseUrl/$matchId/reviews'),
         headers: <String, String>{
           'Content-Type': 'application/json; charset=UTF-8',

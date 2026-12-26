@@ -9,6 +9,37 @@ import '../services/rally_calendar.dart';
 import 'calendar_prompt.dart';
 import 'map_search_dialog.dart';
 
+/// 모임에서 경기를 등록할 때 미리 채우는 값과, 경기 목록 대신 모임에 저장하는 방법.
+class MatchFormPreset {
+  const MatchFormPreset({
+    required this.title,
+    required this.start,
+    this.end,
+    required this.placeName,
+    this.placeAddress = '',
+    this.venueType = '',
+    this.latitude,
+    this.longitude,
+    required this.people,
+    required this.save,
+  });
+
+  final String title, placeName, placeAddress, venueType;
+  final DateTime start;
+  final DateTime? end;
+  final double? latitude, longitude;
+
+  /// 나를 뺀 확정 참가자. key로 고르고 label로 보여 줍니다.
+  final List<({String key, String label})> people;
+
+  /// 성공하면 null, 실패하면 보여 줄 안내 문구.
+  final Future<String?> Function(
+    Map<String, dynamic> match,
+    List<String> players,
+  )
+  save;
+}
+
 class MatchFormSheet extends StatefulWidget {
   final Color forestColor;
   final Color limeColor;
@@ -17,6 +48,7 @@ class MatchFormSheet extends StatefulWidget {
   final String initialVenueFilter;
   final VoidCallback onSaved;
   final RallyCalendar? calendar;
+  final MatchFormPreset? preset;
 
   const MatchFormSheet({
     super.key,
@@ -27,6 +59,7 @@ class MatchFormSheet extends StatefulWidget {
     required this.initialVenueFilter,
     required this.onSaved,
     this.calendar,
+    this.preset,
   });
 
   @override
@@ -57,6 +90,9 @@ class _MatchFormSheetState extends State<MatchFormSheet> {
   String _selectedPlaceAddress = '';
   double? _selectedLat;
   double? _selectedLng;
+  final Set<String> _players = {};
+
+  int get _maxPlayers => _matchType == '단식' ? 1 : 3;
 
   @override
   void initState() {
@@ -69,6 +105,25 @@ class _MatchFormSheetState extends State<MatchFormSheet> {
       now.month,
       now.day + (now.hour >= 19 ? 1 : 0),
     );
+    if (widget.preset case final preset?) _applyPreset(preset);
+  }
+
+  void _applyPreset(MatchFormPreset preset) {
+    final start = preset.start;
+    final lastMinute = DateTime(start.year, start.month, start.day, 23, 59);
+    var end = preset.end ?? start.add(const Duration(hours: 2));
+    if (end.isAfter(lastMinute)) end = lastMinute;
+    _titleCtrl.text = preset.title;
+    _selectedDate = DateTime(start.year, start.month, start.day);
+    _selectedTime = TimeOfDay.fromDateTime(start);
+    _endTime = TimeOfDay.fromDateTime(end);
+    _selectedPlaceName = preset.placeName;
+    _selectedPlaceAddress = preset.placeAddress;
+    if (preset.venueType.isNotEmpty) _selectedVenueType = preset.venueType;
+    _selectedLat = preset.latitude;
+    _selectedLng = preset.longitude;
+    _placeQueryCtrl.text = preset.placeName;
+    if (preset.people.length == 1) _players.add(preset.people.single.key);
   }
 
   @override
@@ -280,6 +335,8 @@ class _MatchFormSheetState extends State<MatchFormSheet> {
       'hostId': widget.userId,
     };
 
+    if (widget.preset case final preset?) return _savePreset(preset, payload);
+
     final calendar = widget.calendar;
     setState(() {
       _saving = true;
@@ -321,6 +378,30 @@ class _MatchFormSheetState extends State<MatchFormSheet> {
     } finally {
       if (mounted) setState(() => _saving = false);
     }
+  }
+
+  Future<void> _savePreset(
+    MatchFormPreset preset,
+    Map<String, dynamic> payload,
+  ) async {
+    if (_players.isEmpty) {
+      setState(() => _error = '함께 경기할 참가자를 골라 주세요.');
+      return;
+    }
+    setState(() {
+      _saving = true;
+      _error = null;
+    });
+    final error = await preset.save(payload, _players.toList());
+    if (!mounted) return;
+    setState(() {
+      _saving = false;
+      _error = error;
+    });
+    if (error != null) return;
+    _notice('경기가 모임에 등록되었습니다.');
+    Navigator.pop(context);
+    widget.onSaved();
   }
 
   void _notice(String message) {
@@ -512,8 +593,35 @@ class _MatchFormSheetState extends State<MatchFormSheet> {
           ButtonSegment(value: '복식', label: Text('복식')),
         ],
         selected: {_matchType},
-        onSelectionChanged: (next) => setState(() => _matchType = next.first),
+        onSelectionChanged: (next) => setState(() {
+          _matchType = next.first;
+          if (_players.length > _maxPlayers) _players.clear();
+        }),
       ),
+      if (widget.preset case final preset?) ...[
+        _label('함께 경기할 참가자 (${_players.length}/$_maxPlayers)'),
+        Wrap(
+          spacing: 6,
+          children: [
+            for (final person in preset.people)
+              FilterChip(
+                label: Text(person.label),
+                selected: _players.contains(person.key),
+                selectedColor: widget.limeColor,
+                onSelected:
+                    !_players.contains(person.key) &&
+                        _players.length >= _maxPlayers
+                    ? null
+                    : (chosen) => setState(() {
+                        chosen
+                            ? _players.add(person.key)
+                            : _players.remove(person.key);
+                        _error = null;
+                      }),
+              ),
+          ],
+        ),
+      ],
       _label('날짜와 시간'),
       _timeButton(Icons.calendar_today, _formatOnlyDate(), _pickDateAndTimes),
       const SizedBox(height: 8),
