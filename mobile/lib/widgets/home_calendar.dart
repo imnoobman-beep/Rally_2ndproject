@@ -1,3 +1,7 @@
+import '../theme/app_text.dart';
+
+import '../design/rally_theme.dart';
+
 import 'package:material_ui/material_ui.dart';
 import 'package:hive_flutter/hive_flutter.dart';
 
@@ -7,7 +11,7 @@ import '../services/rally_calendar.dart';
 import 'glass_popup.dart';
 import 'rally_date_calendar.dart';
 
-const _forest = Color(0xff123e2c);
+const _forest = RallyDesign.green;
 
 extension on CalendarKind {
   bool get isMyPageEntry =>
@@ -235,8 +239,10 @@ class _HomeCalendarState extends State<HomeCalendar> {
                   Text(
                     '● ${kind.label}',
                     style: TextStyle(
+                      fontFamily: AppText.family,
+                      fontSize: AppText.itemSize,
+                      fontWeight: AppText.itemWeight,
                       color: kind.color,
-                      fontWeight: FontWeight.w700,
                     ),
                   ),
               ],
@@ -244,10 +250,9 @@ class _HomeCalendarState extends State<HomeCalendar> {
           ),
         if (widget.showAttendance) ...[
           const SizedBox(height: 9),
-          OutlinedButton.icon(
+          OutlinedButton(
             onPressed: attended ? null : widget.onAttend,
-            icon: const Icon(Icons.check),
-            label: Text(attended ? '오늘 출석 완료' : '오늘 출석하기'),
+            child: Text(attended ? '오늘 출석 완료' : '오늘 출석하기'),
           ),
         ],
       ],
@@ -259,7 +264,7 @@ class _HomeCalendarState extends State<HomeCalendar> {
     return Card(
       margin: EdgeInsets.zero,
       elevation: 2,
-      color: Colors.white,
+      color: RallyDesign.surface,
       surfaceTintColor: Colors.transparent,
       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18)),
       child: Padding(
@@ -274,9 +279,10 @@ class _HomeCalendarState extends State<HomeCalendar> {
                 Text(
                   '${_selected.month}월 ${_selected.day}일 ($weekday)',
                   style: const TextStyle(
+                    fontFamily: AppText.family,
+                    fontSize: AppText.subtitleSize,
+                    fontWeight: AppText.subtitleWeight,
                     color: _forest,
-                    fontSize: 18,
-                    fontWeight: FontWeight.w800,
                   ),
                 ),
                 if (widget.newKind case final kind?)
@@ -298,10 +304,7 @@ class _HomeCalendarState extends State<HomeCalendar> {
                 widget.attendance.contains(calendarDayKey(_selected)))
               const Align(
                 alignment: Alignment.centerLeft,
-                child: Chip(
-                  avatar: Icon(Icons.check_circle_outline, color: _forest),
-                  label: Text('출석 완료'),
-                ),
+                child: Text('출석 완료'),
               ),
             if (entries.isEmpty)
               const Padding(

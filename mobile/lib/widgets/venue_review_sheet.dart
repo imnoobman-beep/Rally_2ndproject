@@ -1,3 +1,7 @@
+import '../theme/app_text.dart';
+
+import '../design/rally_theme.dart';
+
 import 'package:material_ui/material_ui.dart';
 
 import '../services/match_api.dart';
@@ -33,7 +37,6 @@ class _VenueReviewWriterSheetState extends State<VenueReviewWriterSheet> {
 
   @override
   Widget build(BuildContext context) {
-    final forest = widget.forestColor;
     return SafeArea(
       child: Padding(
         padding: EdgeInsets.fromLTRB(
@@ -48,13 +51,22 @@ class _VenueReviewWriterSheetState extends State<VenueReviewWriterSheet> {
           children: [
             Text(
               '${widget.match['locationName'] ?? ''} 리뷰 작성',
-              style: Theme.of(context).textTheme.titleLarge
-                  ?.copyWith(color: forest, fontWeight: FontWeight.w800),
+              style: Theme.of(context).textTheme.titleLarge?.copyWith(
+                fontFamily: AppText.family,
+                fontSize: AppText.titleSize,
+                fontWeight: AppText.titleWeight,
+                color: RallyDesign.green,
+              ),
             ),
             const SizedBox(height: 6),
             const Text(
               '지정된 경기 종료 시간이 지난 구장 후기입니다. 다른 회원들도 함께 열람합니다.',
-              style: TextStyle(fontSize: 12.5, color: Colors.black54),
+              style: TextStyle(
+                fontFamily: AppText.family,
+                fontSize: AppText.detailSize,
+                fontWeight: AppText.detailWeight,
+                color: RallyDesign.muted,
+              ),
             ),
             const SizedBox(height: 10),
             Row(
@@ -80,15 +92,15 @@ class _VenueReviewWriterSheetState extends State<VenueReviewWriterSheet> {
                 labelText: '리뷰 내용',
                 hintText: '코트 바닥, 조명, 주차, 냉난방 등 구장 후기를 남겨주세요.',
                 filled: true,
-                fillColor: Colors.white,
+                fillColor: RallyDesign.surface,
                 border: OutlineInputBorder(),
               ),
             ),
             const SizedBox(height: 14),
             FilledButton(
               style: FilledButton.styleFrom(
-                backgroundColor: forest,
-                foregroundColor: Colors.white,
+                backgroundColor: RallyDesign.lime,
+                foregroundColor: RallyDesign.ink,
                 padding: const EdgeInsets.symmetric(vertical: 14),
               ),
               onPressed: _submitting
@@ -117,7 +129,11 @@ class _VenueReviewWriterSheetState extends State<VenueReviewWriterSheet> {
                     },
               child: const Text(
                 '리뷰 등록하기',
-                style: TextStyle(fontWeight: FontWeight.w800),
+                style: TextStyle(
+                  fontFamily: AppText.family,
+                  fontSize: AppText.itemSize,
+                  fontWeight: AppText.itemWeight,
+                ),
               ),
             ),
           ],
@@ -164,7 +180,7 @@ class VenueReviewListSection extends StatelessWidget {
                 decoration: const InputDecoration(
                   hintText: '구장명 또는 주소로 리뷰 검색...',
                   filled: true,
-                  fillColor: Colors.white,
+                  fillColor: RallyDesign.surface,
                   isDense: true,
                   border: OutlineInputBorder(),
                 ),
@@ -195,9 +211,10 @@ class VenueReviewListSection extends StatelessWidget {
                 Text(
                   '${avg.toStringAsFixed(1)} / 5.0',
                   style: TextStyle(
-                    fontSize: 18,
-                    fontWeight: FontWeight.w800,
-                    color: forestColor,
+                    fontFamily: AppText.family,
+                    fontSize: AppText.subtitleSize,
+                    fontWeight: AppText.subtitleWeight,
+                    color: RallyDesign.green,
                   ),
                 ),
                 const SizedBox(width: 8),
@@ -216,9 +233,10 @@ class VenueReviewListSection extends StatelessWidget {
           child: Text(
             '회원들이 남긴 배드민턴장 리뷰',
             style: TextStyle(
-              color: forestColor,
-              fontSize: 18,
-              fontWeight: FontWeight.w800,
+              fontFamily: AppText.family,
+              fontSize: AppText.subtitleSize,
+              fontWeight: AppText.subtitleWeight,
+              color: RallyDesign.green,
             ),
           ),
         ),
@@ -245,8 +263,10 @@ class VenueReviewListSection extends StatelessWidget {
                           child: Text(
                             '${r['locationName'] ?? ''} [${r['venueType'] ?? '체육관'}]',
                             style: TextStyle(
-                              fontWeight: FontWeight.w800,
-                              color: forestColor,
+                              fontFamily: AppText.family,
+                              fontSize: AppText.itemSize,
+                              fontWeight: AppText.itemWeight,
+                              color: RallyDesign.green,
                             ),
                           ),
                         ),
@@ -268,8 +288,10 @@ class VenueReviewListSection extends StatelessWidget {
                     Text(
                       '작성자: ${r['authorName'] ?? r['memberId'] ?? ''} · ${r['createdAt'] ?? ''}',
                       style: const TextStyle(
-                        fontSize: 12,
-                        color: Colors.black54,
+                        fontFamily: AppText.family,
+                        fontSize: AppText.detailSize,
+                        fontWeight: AppText.detailWeight,
+                        color: RallyDesign.muted,
                       ),
                     ),
                     const SizedBox(height: 8),

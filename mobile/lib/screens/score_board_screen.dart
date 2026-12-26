@@ -1,3 +1,7 @@
+import '../theme/app_text.dart';
+
+import '../design/rally_theme.dart';
+
 import 'package:material_ui/material_ui.dart';
 
 import '../services/match_api.dart';
@@ -172,8 +176,9 @@ class _ScoreBoardScreenState extends State<ScoreBoardScreen> {
                   '$value',
                   textAlign: TextAlign.center,
                   style: const TextStyle(
-                    fontSize: 20,
-                    fontWeight: FontWeight.w800,
+                    fontFamily: AppText.family,
+                    fontSize: AppText.subtitleSize,
+                    fontWeight: AppText.subtitleWeight,
                   ),
                 ),
               ),
@@ -256,16 +261,22 @@ class _ScoreBoardScreenState extends State<ScoreBoardScreen> {
                     (widget.match['title'] ?? '').toString(),
                     textAlign: TextAlign.center,
                     style: const TextStyle(
-                      color: forest,
-                      fontSize: 18,
-                      fontWeight: FontWeight.w800,
+                      fontFamily: AppText.family,
+                      fontSize: AppText.subtitleSize,
+                      fontWeight: AppText.subtitleWeight,
+                      color: RallyDesign.green,
                     ),
                   ),
                   const SizedBox(height: 4),
                   const Text(
                     '노란 숫자를 누르면 1점 올라가요. 가운데는 딴 세트 수예요.',
                     textAlign: TextAlign.center,
-                    style: TextStyle(color: Colors.black54, fontSize: 13),
+                    style: TextStyle(
+                      fontFamily: AppText.family,
+                      fontSize: AppText.detailSize,
+                      fontWeight: AppText.detailWeight,
+                      color: RallyDesign.muted,
+                    ),
                   ),
                   const SizedBox(height: 14),
                   ScoreBoard(
@@ -321,7 +332,12 @@ class _ScoreBoardScreenState extends State<ScoreBoardScreen> {
                     const SizedBox(height: 12),
                     const Text(
                       '끝난 세트 (누르면 고칠 수 있어요)',
-                      style: TextStyle(fontSize: 13, color: Colors.black54),
+                      style: TextStyle(
+                        fontFamily: AppText.family,
+                        fontSize: AppText.detailSize,
+                        fontWeight: AppText.detailWeight,
+                        color: RallyDesign.muted,
+                      ),
                     ),
                     Wrap(
                       spacing: 8,

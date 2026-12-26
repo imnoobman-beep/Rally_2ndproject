@@ -1,3 +1,5 @@
+import '../theme/app_text.dart';
+
 import 'package:material_ui/material_ui.dart';
 
 import '../services/court_tracking.dart';
@@ -19,7 +21,11 @@ class CourtGuide extends StatelessWidget {
         const Text(
           '예시 · 영상 속 코트 바닥에 1번부터 찍어 주세요.',
           textAlign: TextAlign.center,
-          style: TextStyle(fontWeight: FontWeight.bold),
+          style: TextStyle(
+            fontFamily: AppText.family,
+            fontSize: AppText.detailSize,
+            fontWeight: AppText.detailWeight,
+          ),
         ),
         const SizedBox(height: 6),
         ConstrainedBox(
@@ -43,7 +49,9 @@ class CourtGuide extends StatelessWidget {
                 : '네 점을 드래그해 위치를 조절할 수 있어요.',
             textAlign: TextAlign.center,
             style: const TextStyle(
-              fontWeight: FontWeight.w800,
+              fontFamily: AppText.family,
+              fontSize: AppText.detailSize,
+              fontWeight: AppText.detailWeight,
               color: Color(0xff123e2c),
             ),
           ),
@@ -86,9 +94,10 @@ class _GuidePainter extends CustomPainter {
         text: TextSpan(
           text: text,
           style: TextStyle(
+            fontFamily: AppText.family,
+            fontSize: AppText.subtitleSize,
+            fontWeight: AppText.subtitleWeight,
             color: color,
-            fontSize: font,
-            fontWeight: FontWeight.bold,
           ),
         ),
         textDirection: TextDirection.ltr,

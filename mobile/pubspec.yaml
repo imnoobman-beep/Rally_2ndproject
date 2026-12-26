@@ -72,6 +72,15 @@ dev_dependencies:
 # The following section is specific to Flutter packages.
   hive: any
 flutter:
+  fonts:
+    - family: Pretendard
+      fonts:
+        - asset: assets/fonts/Pretendard-Medium.otf
+          weight: 500
+        - asset: assets/fonts/Pretendard-SemiBold.otf
+          weight: 600
+        - asset: assets/fonts/Pretendard-Bold.otf
+          weight: 700
 
   # The following line ensures that the Material Icons font is
   # included with your application, so that you can use the icons in
@@ -79,6 +88,7 @@ flutter:
   uses-material-design: true
   assets:
     - assets/rally-hero.png
+    - assets/rally-design-analysis.webp
     # 앱 시작 화면 원본 이미지 (제목 애니메이션용)
     - assets/rally-splash.png
     # 직접 만든 셔틀콕 그림 (돌림판, 경기 탭 아이콘, 홈 소식 카드)

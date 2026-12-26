@@ -1,3 +1,5 @@
+import '../theme/app_text.dart';
+
 import 'dart:math' as math;
 
 import 'package:material_ui/material_ui.dart';
@@ -111,8 +113,10 @@ class ClubProximityEntry extends StatelessWidget {
                           Text(
                             title,
                             style: theme.textTheme.titleMedium?.copyWith(
+                              fontFamily: AppText.family,
+                              fontSize: AppText.itemSize,
+                              fontWeight: AppText.itemWeight,
                               color: foreground,
-                              fontWeight: FontWeight.w800,
                             ),
                           ),
                           const SizedBox(height: 4),
@@ -176,8 +180,12 @@ class _EntryMetric extends StatelessWidget {
       const SizedBox(height: 3),
       Text(
         value,
-        style: Theme.of(context).textTheme.titleLarge
-            ?.copyWith(color: Colors.white, fontWeight: FontWeight.w800),
+        style: Theme.of(context).textTheme.titleLarge?.copyWith(
+          fontFamily: AppText.family,
+          fontSize: AppText.itemSize,
+          fontWeight: AppText.itemWeight,
+          color: Colors.white,
+        ),
       ),
     ],
   );

@@ -1,3 +1,5 @@
+import '../theme/app_text.dart';
+
 import 'growth_radar.dart';
 
 import 'package:material_ui/material_ui.dart';
@@ -125,9 +127,9 @@ class _GrowthPanelState extends State<GrowthPanel> {
                         Text(
                           '#${games.length - i}',
                           style: TextStyle(
-                            fontWeight: i == index
-                                ? FontWeight.bold
-                                : FontWeight.normal,
+                            fontFamily: AppText.family,
+                            fontSize: AppText.subtitleSize,
+                            fontWeight: AppText.subtitleWeight,
                           ),
                         ),
                       ],

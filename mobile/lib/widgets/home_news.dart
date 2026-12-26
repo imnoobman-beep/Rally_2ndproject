@@ -1,3 +1,7 @@
+import '../theme/app_text.dart';
+
+import '../design/rally_theme.dart';
+
 import 'dart:convert';
 
 import '../services/api_endpoint.dart';
@@ -18,7 +22,7 @@ class HomeNews extends StatefulWidget {
 }
 
 class _HomeNewsState extends State<HomeNews> {
-  static const forest = Color(0xff123e2c);
+  static const forest = RallyDesign.green;
   static const viewsKey = 'rally.news.views.v1';
   static const guides = <Map<String, String>>[
     {
@@ -151,24 +155,27 @@ class _HomeNewsState extends State<HomeNews> {
                     Text(
                       metadata(item),
                       style: const TextStyle(
+                        fontFamily: AppText.family,
+                        fontSize: AppText.detailSize,
+                        fontWeight: AppText.detailWeight,
                         color: forest,
-                        fontWeight: FontWeight.w600,
                       ),
                     ),
                     const SizedBox(height: 12),
                     Text(
                       item['title']!,
                       style: const TextStyle(
-                        fontSize: 24,
+                        fontFamily: AppText.family,
+                        fontSize: AppText.titleSize,
+                        fontWeight: AppText.titleWeight,
                         height: 1.35,
-                        fontWeight: FontWeight.w800,
                       ),
                     ),
                     if (author.isNotEmpty) ...[
                       const SizedBox(height: 10),
                       Text(
                         author,
-                        style: const TextStyle(color: Colors.black54),
+                        style: const TextStyle(color: RallyDesign.muted),
                       ),
                     ],
                     const SizedBox(height: 20),
@@ -178,7 +185,7 @@ class _HomeNewsState extends State<HomeNews> {
                         vertical: 22,
                       ),
                       decoration: BoxDecoration(
-                        color: Colors.white,
+                        color: RallyDesign.raised,
                         borderRadius: BorderRadius.circular(18),
                       ),
                       child: Column(
@@ -188,8 +195,10 @@ class _HomeNewsState extends State<HomeNews> {
                             const Text(
                               '기사 미리보기',
                               style: TextStyle(
+                                fontFamily: AppText.family,
+                                fontSize: AppText.subtitleSize,
+                                fontWeight: AppText.subtitleWeight,
                                 color: forest,
-                                fontWeight: FontWeight.bold,
                               ),
                             ),
                             const SizedBox(height: 10),
@@ -199,7 +208,12 @@ class _HomeNewsState extends State<HomeNews> {
                               RegExp(r'다\.\s*(?=[가-힣A-Za-z0-9“‘])'),
                               (_) => '다.\n\n',
                             ),
-                            style: const TextStyle(fontSize: 17, height: 1.65),
+                            style: const TextStyle(
+                              fontFamily: AppText.family,
+                              fontSize: AppText.detailSize,
+                              fontWeight: AppText.detailWeight,
+                              height: 1.65,
+                            ),
                           ),
                         ],
                       ),
@@ -262,9 +276,10 @@ class _HomeNewsState extends State<HomeNews> {
               child: Text(
                 '최근 소식',
                 style: TextStyle(
+                  fontFamily: AppText.family,
+                  fontSize: AppText.subtitleSize,
+                  fontWeight: AppText.subtitleWeight,
                   color: forest,
-                  fontSize: 21,
-                  fontWeight: FontWeight.w800,
                 ),
               ),
             ),
@@ -276,16 +291,16 @@ class _HomeNewsState extends State<HomeNews> {
                   padding: const EdgeInsets.symmetric(horizontal: 6),
                   foregroundColor: popular == sortByViews
                       ? forest
-                      : Colors.black54,
+                      : RallyDesign.muted,
                 ),
                 child: Semantics(
                   selected: popular == sortByViews,
                   child: Text(
                     sortByViews ? '인기순' : '최신순',
                     style: TextStyle(
-                      fontWeight: popular == sortByViews
-                          ? FontWeight.w900
-                          : FontWeight.normal,
+                      fontFamily: AppText.family,
+                      fontSize: AppText.itemSize,
+                      fontWeight: AppText.itemWeight,
                     ),
                   ),
                 ),
@@ -344,9 +359,10 @@ class _HomeNewsState extends State<HomeNews> {
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                       style: const TextStyle(
+                        fontFamily: AppText.family,
+                        fontSize: AppText.itemSize,
+                        fontWeight: AppText.itemWeight,
                         color: forest,
-                        fontSize: 15,
-                        fontWeight: FontWeight.bold,
                       ),
                     ),
                   ),
@@ -354,7 +370,12 @@ class _HomeNewsState extends State<HomeNews> {
                     date.length >= 16
                         ? date.substring(5, 16).replaceFirst('-', '.')
                         : date,
-                    style: const TextStyle(color: Colors.black54, fontSize: 12),
+                    style: const TextStyle(
+                      fontFamily: AppText.family,
+                      fontSize: AppText.detailSize,
+                      fontWeight: AppText.detailWeight,
+                      color: RallyDesign.muted,
+                    ),
                   ),
                 ],
               ),
@@ -392,8 +413,10 @@ class _HomeNewsState extends State<HomeNews> {
                             maxLines: 1,
                             overflow: TextOverflow.ellipsis,
                             style: const TextStyle(
+                              fontFamily: AppText.family,
+                              fontSize: AppText.subtitleSize,
+                              fontWeight: AppText.subtitleWeight,
                               color: Color(0xffd5f347),
-                              fontWeight: FontWeight.bold,
                             ),
                           ),
                           const SizedBox(height: 4),
@@ -405,10 +428,11 @@ class _HomeNewsState extends State<HomeNews> {
                               maxLines: 2,
                               overflow: TextOverflow.ellipsis,
                               style: const TextStyle(
-                                fontSize: 18,
+                                fontFamily: AppText.family,
+                                fontSize: AppText.subtitleSize,
+                                fontWeight: AppText.subtitleWeight,
                                 height: 1.3,
                                 color: Colors.white,
-                                fontWeight: FontWeight.w800,
                               ),
                             ),
                           ),
@@ -418,8 +442,10 @@ class _HomeNewsState extends State<HomeNews> {
                               Text(
                                 '상세 보기',
                                 style: TextStyle(
+                                  fontFamily: AppText.family,
+                                  fontSize: AppText.itemSize,
+                                  fontWeight: AppText.itemWeight,
                                   color: Colors.white,
-                                  fontSize: 13,
                                 ),
                               ),
                               SizedBox(width: 6),

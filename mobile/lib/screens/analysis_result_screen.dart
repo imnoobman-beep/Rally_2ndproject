@@ -1,3 +1,5 @@
+import '../theme/app_text.dart';
+
 import 'dart:convert';
 
 import 'package:material_ui/material_ui.dart';
@@ -41,8 +43,9 @@ class _ResultState extends State<AnalysisResultScreen> {
     child: Text(
       text,
       style: TextStyle(
-        fontWeight: FontWeight.w800,
-        fontSize: 18,
+        fontFamily: AppText.family,
+        fontSize: AppText.subtitleSize,
+        fontWeight: AppText.subtitleWeight,
         color: widget.forest,
       ),
     ),
@@ -55,9 +58,10 @@ class _ResultState extends State<AnalysisResultScreen> {
       Text(
         value,
         style: TextStyle(
-          fontSize: 22,
+          fontFamily: AppText.family,
+          fontSize: AppText.subtitleSize,
+          fontWeight: AppText.subtitleWeight,
           color: widget.lime,
-          fontWeight: FontWeight.bold,
         ),
       ),
     ],
@@ -113,7 +117,11 @@ class _ResultState extends State<AnalysisResultScreen> {
       children: [
         Text(
           widget.title,
-          style: const TextStyle(fontSize: 20, fontWeight: FontWeight.bold),
+          style: const TextStyle(
+            fontFamily: AppText.family,
+            fontSize: AppText.titleSize,
+            fontWeight: AppText.titleWeight,
+          ),
         ),
         Text('분석 구간 ${number(seconds, "초")} · ${ids.length}명'),
         const SizedBox(height: 16),

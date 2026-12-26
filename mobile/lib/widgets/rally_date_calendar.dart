@@ -1,3 +1,7 @@
+import '../theme/app_text.dart';
+
+import '../design/rally_theme.dart';
+
 import 'dart:math' as math;
 
 import 'package:material_ui/material_ui.dart';
@@ -106,7 +110,7 @@ class RallyDateCalendar extends StatelessWidget {
       margin: EdgeInsets.zero,
       elevation: 5,
       shadowColor: const Color(0x55304f3c),
-      color: const Color(0xfffffcf4),
+      color: RallyDesign.surface,
       surfaceTintColor: Colors.transparent,
       clipBehavior: Clip.antiAlias,
       shape: RoundedRectangleBorder(
@@ -137,9 +141,14 @@ class RallyDateCalendar extends StatelessWidget {
                           ChoiceChip(
                             label: Text(option.label),
                             selected: option == view,
+                            showCheckmark: false,
                             selectedColor: const Color(0xffd5f347),
-                            backgroundColor: const Color(0xfffffcf4),
-                            labelStyle: const TextStyle(color: _forest),
+                            backgroundColor: RallyDesign.surface,
+                            labelStyle: TextStyle(
+                              color: option == view
+                                  ? RallyDesign.ink
+                                  : RallyDesign.text,
+                            ),
                             onSelected: (selected) {
                               if (selected) onViewSelected?.call(option);
                             },
@@ -163,11 +172,10 @@ class RallyDateCalendar extends StatelessWidget {
                               title,
                               textAlign: TextAlign.center,
                               style: TextStyle(
+                                fontFamily: AppText.family,
+                                fontSize: AppText.subtitleSize,
+                                fontWeight: AppText.subtitleWeight,
                                 color: Colors.white,
-                                fontSize: view == RallyCalendarView.month
-                                    ? 22
-                                    : 17,
-                                fontWeight: FontWeight.w800,
                               ),
                             ),
                             if (showAttendanceSummary)
@@ -213,8 +221,10 @@ class RallyDateCalendar extends StatelessWidget {
                             label,
                             textAlign: TextAlign.center,
                             style: TextStyle(
+                              fontFamily: AppText.family,
+                              fontSize: AppText.itemSize,
+                              fontWeight: AppText.itemWeight,
                               color: _weekdayColor(i),
-                              fontWeight: FontWeight.w700,
                             ),
                           ),
                         ),
@@ -260,9 +270,9 @@ class RallyDateCalendar extends StatelessWidget {
   }
 
   Color _weekdayColor(int weekday) => switch (weekday) {
-    0 => const Color(0xffa13a2c),
-    6 => const Color(0xff236987),
-    _ => _forest,
+    0 => const Color(0xfff3a298),
+    6 => const Color(0xff99d1ed),
+    _ => RallyDesign.text,
   };
 
   Widget _tile(DateTime date, DateTime today, {bool daily = false}) {
@@ -271,11 +281,12 @@ class RallyDateCalendar extends StatelessWidget {
     final isToday = DateUtils.isSameDay(date, today);
     final attended = attendance.contains(key);
     final count = counts[key] ?? 0;
-    final colors = markers[key] ?? (count == 0 ? const <Color>{} : {_forest});
+    final colors =
+        markers[key] ?? (count == 0 ? const <Color>{} : {RallyDesign.green});
     final inRange = date.year >= 1900 && date.year <= 2200;
     final border = RoundedRectangleBorder(
       borderRadius: BorderRadius.circular(9),
-      side: BorderSide(color: isToday ? _forest : const Color(0xffece7d9)),
+      side: BorderSide(color: isToday ? RallyDesign.lime : RallyDesign.stroke),
     );
     void select() => onDaySelected(date);
     return Semantics(
@@ -287,7 +298,7 @@ class RallyDateCalendar extends StatelessWidget {
       onTap: inRange ? select : null,
       excludeSemantics: true,
       child: Material(
-        color: selected ? const Color(0xffd5f347) : Colors.white,
+        color: selected ? RallyDesign.lime : RallyDesign.raised,
         elevation: selected ? 3 : 1,
         shadowColor: const Color(0x55304f3c),
         shape: border,
@@ -306,40 +317,46 @@ class RallyDateCalendar extends StatelessWidget {
                         ? '${date.day}일 ${_weekdays[date.weekday % 7]}요일 · $count건'
                         : '${date.day}',
                     style: TextStyle(
+                      fontFamily: AppText.family,
+                      fontSize: AppText.itemSize,
+                      fontWeight: AppText.itemWeight,
                       color: selected
                           ? _forest
                           : _weekdayColor(date.weekday % 7),
-                      fontSize: daily ? 18 : null,
-                      fontWeight: selected || isToday
-                          ? FontWeight.w900
-                          : FontWeight.w600,
                     ),
                   ),
                 ),
               ),
-              SizedBox(
-                height: 11,
-                child: FittedBox(
-                  fit: BoxFit.scaleDown,
-                  child: Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      if (attended)
-                        const Icon(Icons.check, size: 10, color: _forest),
-                      if (!daily && showCountsOnGrid && count > 0)
-                        Text(
-                          '$count건',
-                          style: const TextStyle(fontSize: 9, color: _forest),
-                        ),
-                      for (final color in colors)
-                        Padding(
-                          padding: const EdgeInsets.symmetric(horizontal: 1),
-                          child: Icon(Icons.circle, size: 5, color: color),
-                        ),
-                    ],
+              if (colors.isNotEmpty ||
+                  (!daily && showCountsOnGrid && count > 0))
+                SizedBox(
+                  height: 11,
+                  child: FittedBox(
+                    fit: BoxFit.scaleDown,
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        if (!daily && showCountsOnGrid && count > 0)
+                          Text(
+                            '$count건',
+                            style: TextStyle(
+                              fontFamily: AppText.family,
+                              fontSize: AppText.itemSize,
+                              fontWeight: AppText.itemWeight,
+                              color: selected
+                                  ? RallyDesign.ink
+                                  : RallyDesign.text,
+                            ),
+                          ),
+                        for (final color in colors)
+                          Padding(
+                            padding: const EdgeInsets.symmetric(horizontal: 1),
+                            child: Icon(Icons.circle, size: 5, color: color),
+                          ),
+                      ],
+                    ),
                   ),
                 ),
-              ),
             ],
           ),
         ),

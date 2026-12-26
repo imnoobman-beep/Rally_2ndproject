@@ -1,3 +1,5 @@
+import '../theme/app_text.dart';
+
 import 'package:material_ui/material_ui.dart';
 
 import '../services/recruitment_api.dart';
@@ -43,8 +45,10 @@ class GroupRecruitmentCard extends StatelessWidget {
                   Text(
                     post.state.label,
                     style: TextStyle(
+                      fontFamily: AppText.family,
+                      fontSize: AppText.itemSize,
+                      fontWeight: AppText.itemWeight,
                       color: open ? colors.primary : colors.onSurfaceVariant,
-                      fontWeight: FontWeight.w700,
                     ),
                   ),
                 ],
@@ -55,7 +59,9 @@ class GroupRecruitmentCard extends StatelessWidget {
                 maxLines: 2,
                 overflow: TextOverflow.ellipsis,
                 style: theme.textTheme.titleMedium?.copyWith(
-                  fontWeight: FontWeight.w700,
+                  fontFamily: AppText.family,
+                  fontSize: AppText.itemSize,
+                  fontWeight: AppText.itemWeight,
                 ),
               ),
               const SizedBox(height: 6),

@@ -1,3 +1,7 @@
+import '../theme/app_text.dart';
+
+import '../design/rally_theme.dart';
+
 import 'package:material_ui/material_ui.dart';
 
 import '../services/match_api.dart';
@@ -332,32 +336,44 @@ class _MatchFormSheetState extends State<MatchFormSheet> {
     padding: const EdgeInsets.only(top: 20, bottom: 8),
     child: Text(
       text,
-      style: TextStyle(fontWeight: FontWeight.w800, color: widget.forestColor),
+      style: TextStyle(
+        fontFamily: AppText.family,
+        fontSize: AppText.itemSize,
+        fontWeight: AppText.itemWeight,
+        color: RallyDesign.green,
+      ),
     ),
   );
 
   Widget _timeButton(IconData icon, String text, VoidCallback onPressed) =>
       OutlinedButton.icon(
         style: OutlinedButton.styleFrom(
-          foregroundColor: widget.forestColor,
-          backgroundColor: Colors.white,
+          foregroundColor: RallyDesign.text,
+          backgroundColor: RallyDesign.raised,
           minimumSize: const Size(0, 48),
           padding: const EdgeInsets.symmetric(horizontal: 8),
-          side: BorderSide(color: widget.forestColor.withValues(alpha: 0.4)),
+          side: BorderSide(color: RallyDesign.green.withValues(alpha: 0.4)),
           shape: RoundedRectangleBorder(
             borderRadius: BorderRadius.circular(12),
           ),
         ),
         onPressed: onPressed,
         icon: Icon(icon, size: 18),
-        label: Text(text, style: const TextStyle(fontWeight: FontWeight.w700)),
+        label: Text(
+          text,
+          style: const TextStyle(
+            fontFamily: AppText.family,
+            fontSize: AppText.itemSize,
+            fontWeight: AppText.itemWeight,
+          ),
+        ),
       );
 
   InputDecoration _input(String hint, {String? error}) => InputDecoration(
     hintText: hint,
     errorText: error,
     filled: true,
-    fillColor: Colors.white,
+    fillColor: RallyDesign.surface,
     border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
   );
 
@@ -380,8 +396,10 @@ class _MatchFormSheetState extends State<MatchFormSheet> {
                       child: Text(
                         '새 경기 등록',
                         style: Theme.of(context).textTheme.titleLarge?.copyWith(
-                          color: widget.forestColor,
-                          fontWeight: FontWeight.w800,
+                          fontFamily: AppText.family,
+                          fontSize: AppText.titleSize,
+                          fontWeight: AppText.titleWeight,
+                          color: RallyDesign.green,
                         ),
                       ),
                     ),
@@ -413,8 +431,8 @@ class _MatchFormSheetState extends State<MatchFormSheet> {
   Widget _submitBar() => Container(
     padding: const EdgeInsets.fromLTRB(20, 10, 20, 14),
     decoration: const BoxDecoration(
-      color: Colors.white,
-      border: Border(top: BorderSide(color: Colors.black12)),
+      color: RallyDesign.surface,
+      border: Border(top: BorderSide(color: RallyDesign.stroke)),
     ),
     child: Column(
       mainAxisSize: MainAxisSize.min,
@@ -428,22 +446,28 @@ class _MatchFormSheetState extends State<MatchFormSheet> {
               child: Text(
                 error,
                 style: TextStyle(
+                  fontFamily: AppText.family,
+                  fontSize: AppText.itemSize,
+                  fontWeight: AppText.itemWeight,
                   color: Theme.of(context).colorScheme.error,
-                  fontWeight: FontWeight.w700,
                 ),
               ),
             ),
           ),
         FilledButton(
           style: FilledButton.styleFrom(
-            backgroundColor: widget.forestColor,
-            foregroundColor: Colors.white,
+            backgroundColor: RallyDesign.lime,
+            foregroundColor: RallyDesign.ink,
             minimumSize: const Size(0, 52),
           ),
           onPressed: _saving ? null : _save,
           child: Text(
             _saving ? '등록 중…' : '경기 등록하기',
-            style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w800),
+            style: const TextStyle(
+              fontFamily: AppText.family,
+              fontSize: AppText.itemSize,
+              fontWeight: AppText.itemWeight,
+            ),
           ),
         ),
       ],
@@ -473,11 +497,15 @@ class _MatchFormSheetState extends State<MatchFormSheet> {
         showSelectedIcon: false,
         style: SegmentedButton.styleFrom(
           minimumSize: const Size(0, 46),
-          backgroundColor: Colors.white,
-          foregroundColor: forest,
+          backgroundColor: RallyDesign.raised,
+          foregroundColor: RallyDesign.green,
           selectedBackgroundColor: widget.limeColor,
           selectedForegroundColor: forest,
-          textStyle: const TextStyle(fontWeight: FontWeight.w700),
+          textStyle: const TextStyle(
+            fontFamily: AppText.family,
+            fontSize: AppText.itemSize,
+            fontWeight: AppText.itemWeight,
+          ),
         ),
         segments: const [
           ButtonSegment(value: '단식', label: Text('단식')),
@@ -514,10 +542,15 @@ class _MatchFormSheetState extends State<MatchFormSheet> {
           color: widget.sandColor,
           borderRadius: BorderRadius.circular(12),
           child: ListTile(
-            leading: Icon(Icons.check_circle, color: forest),
+            leading: Icon(Icons.check_circle, color: RallyDesign.green),
             title: Text(
               '$_selectedPlaceName [$_selectedVenueType]',
-              style: TextStyle(fontWeight: FontWeight.w800, color: forest),
+              style: TextStyle(
+                fontFamily: AppText.family,
+                fontSize: AppText.itemSize,
+                fontWeight: AppText.itemWeight,
+                color: RallyDesign.green,
+              ),
             ),
             subtitle: Text(_selectedPlaceAddress),
           ),
@@ -534,6 +567,9 @@ class _MatchFormSheetState extends State<MatchFormSheet> {
               visualDensity: VisualDensity.compact,
               selected: _searchType == type,
               selectedColor: widget.limeColor,
+              labelStyle: TextStyle(
+                color: _searchType == type ? RallyDesign.ink : RallyDesign.text,
+              ),
               onSelected: (_) {
                 setState(() {
                   _searchType = type;
@@ -563,8 +599,8 @@ class _MatchFormSheetState extends State<MatchFormSheet> {
           const SizedBox(width: 8),
           FilledButton(
             style: FilledButton.styleFrom(
-              backgroundColor: forest,
-              foregroundColor: Colors.white,
+              backgroundColor: RallyDesign.lime,
+              foregroundColor: RallyDesign.ink,
               minimumSize: const Size(64, 52),
               padding: const EdgeInsets.symmetric(horizontal: 14),
               shape: RoundedRectangleBorder(
@@ -584,14 +620,21 @@ class _MatchFormSheetState extends State<MatchFormSheet> {
       else if (_placeResults.isNotEmpty) ...[
         const Padding(
           padding: EdgeInsets.only(top: 10, bottom: 6),
-          child: Text('아래에서 장소를 눌러 골라 주세요.', style: TextStyle(fontSize: 13)),
+          child: Text(
+            '아래에서 장소를 눌러 골라 주세요.',
+            style: TextStyle(
+              fontFamily: AppText.family,
+              fontSize: AppText.detailSize,
+              fontWeight: AppText.detailWeight,
+            ),
+          ),
         ),
         Material(
-          color: Colors.white,
+          color: RallyDesign.surface,
           clipBehavior: Clip.antiAlias,
           shape: RoundedRectangleBorder(
             borderRadius: BorderRadius.circular(12),
-            side: const BorderSide(color: Colors.black12),
+            side: const BorderSide(color: RallyDesign.stroke),
           ),
           child: Column(
             children: [
@@ -609,7 +652,7 @@ class _MatchFormSheetState extends State<MatchFormSheet> {
         ),
       TextButton.icon(
         style: TextButton.styleFrom(
-          foregroundColor: forest,
+          foregroundColor: RallyDesign.green,
           minimumSize: const Size(0, 48),
         ),
         onPressed: _pickOnMap,

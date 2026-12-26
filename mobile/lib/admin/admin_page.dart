@@ -1,3 +1,5 @@
+import '../theme/app_text.dart';
+
 import 'dart:async';
 
 import 'package:material_ui/material_ui.dart';
@@ -120,8 +122,9 @@ class _RallyAdminPageState extends State<RallyAdminPage> {
                     child: const Text(
                       '테스트 모드 · 예시 데이터 / 실제 서버 및 DB 미연동',
                       style: TextStyle(
-                        fontWeight: FontWeight.w700,
-                        fontSize: 12,
+                        fontFamily: AppText.family,
+                        fontSize: AppText.detailSize,
+                        fontWeight: AppText.detailWeight,
                       ),
                     ),
                   ),
@@ -145,8 +148,9 @@ class _RallyAdminPageState extends State<RallyAdminPage> {
           child: Text(
             'RALLY ADMIN',
             style: TextStyle(
-              fontSize: 23,
-              fontWeight: FontWeight.w900,
+              fontFamily: AppText.family,
+              fontSize: AppText.titleSize,
+              fontWeight: AppText.titleWeight,
               color: close ? adminForest : adminLime,
             ),
           ),
@@ -248,7 +252,11 @@ class _DashboardState extends State<_Dashboard> {
                 const Expanded(
                   child: Text(
                     '운영 현황',
-                    style: TextStyle(fontSize: 25, fontWeight: FontWeight.w800),
+                    style: TextStyle(
+                      fontFamily: AppText.family,
+                      fontSize: AppText.titleSize,
+                      fontWeight: AppText.titleWeight,
+                    ),
                   ),
                 ),
                 IconButton(
@@ -279,8 +287,9 @@ class _DashboardState extends State<_Dashboard> {
                             Text(
                               '${stat.$2 ?? '—'}',
                               style: const TextStyle(
-                                fontSize: 26,
-                                fontWeight: FontWeight.w800,
+                                fontFamily: AppText.family,
+                                fontSize: AppText.titleSize,
+                                fontWeight: AppText.titleWeight,
                                 color: adminForest,
                               ),
                             ),
@@ -301,8 +310,9 @@ class _DashboardState extends State<_Dashboard> {
                     const Text(
                       'AI 분석 결과 통계',
                       style: TextStyle(
-                        fontSize: 17,
-                        fontWeight: FontWeight.bold,
+                        fontFamily: AppText.family,
+                        fontSize: AppText.subtitleSize,
+                        fontWeight: AppText.subtitleWeight,
                       ),
                     ),
                     const SizedBox(height: 10),
@@ -324,7 +334,11 @@ class _DashboardState extends State<_Dashboard> {
             const SizedBox(height: 16),
             const Text(
               '관리 메뉴',
-              style: TextStyle(fontSize: 20, fontWeight: FontWeight.bold),
+              style: TextStyle(
+                fontFamily: AppText.family,
+                fontSize: AppText.subtitleSize,
+                fontWeight: AppText.subtitleWeight,
+              ),
             ),
             const SizedBox(height: 8),
             LayoutBuilder(
@@ -355,14 +369,20 @@ class _DashboardState extends State<_Dashboard> {
                               Text(
                                 section.title,
                                 style: const TextStyle(
-                                  fontWeight: FontWeight.w800,
+                                  fontFamily: AppText.family,
+                                  fontSize: AppText.itemSize,
+                                  fontWeight: AppText.itemWeight,
                                 ),
                               ),
                               Text(
                                 section.subtitle,
                                 maxLines: 2,
                                 overflow: TextOverflow.ellipsis,
-                                style: const TextStyle(fontSize: 11),
+                                style: const TextStyle(
+                                  fontFamily: AppText.family,
+                                  fontSize: AppText.detailSize,
+                                  fontWeight: AppText.detailWeight,
+                                ),
                               ),
                             ],
                           ),
@@ -555,7 +575,11 @@ class _RecordListState extends State<_RecordList> {
                     onTap: () => _edit(r),
                     title: Text(
                       r.title,
-                      style: const TextStyle(fontWeight: FontWeight.bold),
+                      style: const TextStyle(
+                        fontFamily: AppText.family,
+                        fontSize: AppText.itemSize,
+                        fontWeight: AppText.itemWeight,
+                      ),
                     ),
                     subtitle: Text(
                       '${r.id} · ${r.owner.isEmpty ? r.detail : r.owner}',
@@ -903,7 +927,11 @@ class _ServerPageState extends State<_ServerPage> {
                     children: [
                       Text(
                         '최근 확인: ${_date(data.checkedAt)}',
-                        style: const TextStyle(fontSize: 12),
+                        style: const TextStyle(
+                          fontFamily: AppText.family,
+                          fontSize: AppText.detailSize,
+                          fontWeight: AppText.detailWeight,
+                        ),
                       ),
                       if (_tab == 0)
                         for (final m in data.metrics)
@@ -919,7 +947,9 @@ class _ServerPageState extends State<_ServerPage> {
                                         child: Text(
                                           m.name,
                                           style: const TextStyle(
-                                            fontWeight: FontWeight.bold,
+                                            fontFamily: AppText.family,
+                                            fontSize: AppText.itemSize,
+                                            fontWeight: AppText.itemWeight,
                                           ),
                                         ),
                                       ),
@@ -928,8 +958,9 @@ class _ServerPageState extends State<_ServerPage> {
                                             ? '미수집'
                                             : '${m.value!.toStringAsFixed(0)}${m.unit}',
                                         style: const TextStyle(
-                                          fontSize: 20,
-                                          fontWeight: FontWeight.bold,
+                                          fontFamily: AppText.family,
+                                          fontSize: AppText.subtitleSize,
+                                          fontWeight: AppText.subtitleWeight,
                                         ),
                                       ),
                                     ],

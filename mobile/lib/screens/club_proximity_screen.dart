@@ -1,3 +1,5 @@
+import '../theme/app_text.dart';
+
 import 'package:material_ui/material_ui.dart';
 
 import '../services/proximity/ble_service.dart';
@@ -194,7 +196,12 @@ class _ClubProximityScreenState extends State<ClubProximityScreen> {
           if (title != null)
             Text(
               title,
-              style: const TextStyle(color: muted, fontWeight: FontWeight.w600),
+              style: const TextStyle(
+                fontFamily: AppText.family,
+                fontSize: AppText.itemSize,
+                fontWeight: AppText.itemWeight,
+                color: muted,
+              ),
             ),
           const SizedBox(height: 6),
           Row(
@@ -209,8 +216,10 @@ class _ClubProximityScreenState extends State<ClubProximityScreen> {
                 child: Text(
                   proximityPhaseLabel(a.phase),
                   style: const TextStyle(
+                    fontFamily: AppText.family,
+                    fontSize: AppText.itemSize,
+                    fontWeight: AppText.itemWeight,
                     color: proximityLime,
-                    fontWeight: FontWeight.w700,
                   ),
                 ),
               ),
@@ -232,16 +241,24 @@ class _ClubProximityScreenState extends State<ClubProximityScreen> {
                       : '주변 동호회원 탐색 중')
                 : '주변 동호회원과 함께 활동해 보세요',
             textAlign: TextAlign.center,
-            style: Theme.of(context).textTheme.titleMedium
-                ?.copyWith(color: Colors.white, fontWeight: FontWeight.w800),
+            style: Theme.of(context).textTheme.titleMedium?.copyWith(
+              fontFamily: AppText.family,
+              fontSize: AppText.itemSize,
+              fontWeight: AppText.itemWeight,
+              color: Colors.white,
+            ),
           ),
           const SizedBox(height: 10),
           if (active) ...[
             Text(
               proximityClock(a.elapsed),
               textAlign: TextAlign.center,
-              style: Theme.of(context).textTheme.headlineMedium
-                  ?.copyWith(color: Colors.white, fontWeight: FontWeight.w800),
+              style: Theme.of(context).textTheme.headlineMedium?.copyWith(
+                fontFamily: AppText.family,
+                fontSize: AppText.subtitleSize,
+                fontWeight: AppText.subtitleWeight,
+                color: Colors.white,
+              ),
             ),
             if (a.remaining case final remaining?)
               Text(
@@ -262,7 +279,12 @@ class _ClubProximityScreenState extends State<ClubProximityScreen> {
             const Text(
               '탐색 상태 표시 · 실제 위치나 거리가 아니에요.',
               textAlign: TextAlign.center,
-              style: TextStyle(color: muted, fontSize: 12),
+              style: TextStyle(
+                fontFamily: AppText.family,
+                fontSize: AppText.detailSize,
+                fontWeight: AppText.detailWeight,
+                color: muted,
+              ),
             ),
           ] else
             const Text(
@@ -286,8 +308,12 @@ class _ClubProximityScreenState extends State<ClubProximityScreen> {
         Text(
           '$count명',
           textAlign: TextAlign.center,
-          style: Theme.of(context).textTheme.headlineSmall
-              ?.copyWith(color: Colors.white, fontWeight: FontWeight.w800),
+          style: Theme.of(context).textTheme.headlineSmall?.copyWith(
+            fontFamily: AppText.family,
+            fontSize: AppText.subtitleSize,
+            fontWeight: AppText.subtitleWeight,
+            color: Colors.white,
+          ),
         ),
         const SizedBox(height: 4),
         Text(
@@ -559,7 +585,9 @@ class _ClubProximityScreenState extends State<ClubProximityScreen> {
               child: Text(
                 '함께 활동한 회원',
                 style: theme.textTheme.titleLarge?.copyWith(
-                  fontWeight: FontWeight.w800,
+                  fontFamily: AppText.family,
+                  fontSize: AppText.subtitleSize,
+                  fontWeight: AppText.subtitleWeight,
                 ),
               ),
             ),
@@ -642,7 +670,9 @@ class _ClubProximityScreenState extends State<ClubProximityScreen> {
           Text(
             '공동 기록 확인 ${summaries.length}명',
             style: theme.textTheme.titleMedium?.copyWith(
-              fontWeight: FontWeight.w700,
+              fontFamily: AppText.family,
+              fontSize: AppText.subtitleSize,
+              fontWeight: AppText.subtitleWeight,
             ),
           ),
           const SizedBox(height: 6),
@@ -700,7 +730,9 @@ class _ClubProximityScreenState extends State<ClubProximityScreen> {
                           Text(
                             person.peer,
                             style: theme.textTheme.titleMedium?.copyWith(
-                              fontWeight: FontWeight.w700,
+                              fontFamily: AppText.family,
+                              fontSize: AppText.itemSize,
+                              fontWeight: AppText.itemWeight,
                             ),
                           ),
                           const SizedBox(height: 4),

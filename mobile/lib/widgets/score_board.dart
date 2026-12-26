@@ -1,3 +1,5 @@
+import '../theme/app_text.dart';
+
 import 'package:material_ui/material_ui.dart';
 
 import '../services/match_score.dart';
@@ -44,8 +46,10 @@ class ScoreBoard extends StatelessWidget {
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
                   style: const TextStyle(
+                    fontFamily: AppText.family,
+                    fontSize: AppText.itemSize,
+                    fontWeight: AppText.itemWeight,
                     color: Colors.white,
-                    fontWeight: FontWeight.w700,
                   ),
                 ),
                 const SizedBox(height: 6),
@@ -149,10 +153,11 @@ class _FlipCard extends StatelessWidget {
                 '$value',
                 textScaler: TextScaler.noScaling,
                 style: TextStyle(
+                  fontFamily: AppText.family,
+                  fontSize: AppText.titleSize,
+                  fontWeight: AppText.titleWeight,
                   color: color,
-                  fontSize: 100,
                   height: 1,
-                  fontWeight: FontWeight.w900,
                 ),
               ),
             ),
