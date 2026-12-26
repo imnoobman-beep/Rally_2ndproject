@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../widgets/glass_popup.dart';
+import '../widgets/login_prompt.dart';
 
 import '../services/activity_link_api.dart';
 import '../services/club_community_api.dart';
@@ -261,7 +262,7 @@ class _RecruitmentActivityScreenState extends State<RecruitmentActivityScreen> {
             ),
           ),
         ],
-        if (widget.api.guest && open) const Text('신청하려면 로그인해 주세요.'),
+        if (widget.api.guest && open) const LoginPrompt('신청하려면 로그인해 주세요.'),
         if (activity.canCancel)
           OutlinedButton(
             onPressed: _saving

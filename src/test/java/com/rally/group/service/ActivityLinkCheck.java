@@ -222,13 +222,18 @@ public final class ActivityLinkCheck {
         rejected(HttpStatus.FORBIDDEN, "unlink by another member", () -> links.unlinkMatch(open, as("link_mate")));
         links.unlinkMatch(open, as("link_host"));
         check(listed(matches, open, null), "public again");
+        // The home calendar, my page and the club read the same event.
+        check(myEvent(clubs, owner, event).attending && myEvent(clubs, mate, event).attending, "my events of the owner and a member");
+        check(clubs.myEvents("user:link_stranger").isEmpty(), "no events for outsiders");
         ordinary(matches, open, start);
 
         // Moving the event, leaving it and cancelling it.
         input.startsAt = noon(4).toString(); input.endsAt = noon(4).plus(3, ChronoUnit.HOURS).toString();
         clubs.editEvent(club, event, owner, input);
         check(links.view(Target.EVENT, event, as("link_host")).matches.stream().allMatch(row -> row.otherDay), "moved event is pointed out");
+        check(Instant.parse(myEvent(clubs, mate, event).startsAt).equals(noon(4)), "my events follow a change");
         clubs.attend(club, event, third, false);
+        check(clubs.myEvents(third).stream().noneMatch(row -> row.event.id == event), "my events follow a withdrawal");
         check(count("match_participant WHERE match_id = ?", doubles) == 2, "absent member leaves the match");
         links.leaveMatch(doubles, as("link_mate"));
         rejected(HttpStatus.NOT_FOUND, "left already", () -> links.leaveMatch(doubles, as("link_mate")));
@@ -248,6 +253,7 @@ public final class ActivityLinkCheck {
         rejected(HttpStatus.CONFLICT, "cancel after a score", () -> matches.cancelJoin(scored, null, as("link_mate")));
         rejected(HttpStatus.CONFLICT, "delete after a score", () -> matches.deleteMatch(scored, as("link_host")));
         clubs.cancelEvent(club, event, staff);
+        check(myEvent(clubs, mate, event).cancelled, "my events follow a cancellation");
         check(count("match_entry WHERE id IN (?, ?)", singles, doubles) == 0 && count("group_match_link WHERE event_id = ?", event) == 1,
                 "cancelled event removes its unplayed matches");
         check(count("match_entry WHERE id IN (?, ?, ?, ?)", open, otherDay, outside, borrowed) == 4, "the host's own matches stay");
@@ -423,11 +429,24 @@ public final class ActivityLinkCheck {
         check(history.companions.size() == 1 && history.companions.get(0).name.equals("host") && history.companions.get(0).days == 1, "companions");
         check(history.matches.stream().anyMatch(row -> row.matchId == match && row.eventId == event), "linked matches");
         check(history.analyses.size() == 1 && history.analyses.get(0).aboutMe && history.analyses.get(0).activity.equals("played"), "analysis history");
+        check(history.unavailable.isEmpty(), "every list was read");
+        jdbc.execute("RENAME TABLE group_analysis_link TO group_analysis_link_off");
+        try {
+            var partial = links.history(as("link_mate"));
+            check(partial.unavailable.equals(List.of("analyses")) && partial.analyses.isEmpty()
+                    && partial.events.size() == 1 && !partial.matches.isEmpty(), "one unreadable list leaves the others: " + partial.unavailable);
+        } finally {
+            jdbc.execute("RENAME TABLE group_analysis_link_off TO group_analysis_link");
+        }
         links.deleteReview(mine, as("link_mate"));
         jdbc.update("DELETE FROM venue_review WHERE content = 'repeated'");
         check(links.view(Target.EVENT, event, as("link_mate")).review.canWrite, "review again after deletion");
         jdbc.update("DELETE FROM analysis_job WHERE title = 'smash'");
         check(count("group_analysis_link WHERE id = ?", linked.id) == 0, "deleted analysis drops its link");
+    }
+
+    private static ClubCommunity.Event myEvent(ClubCommunityService clubs, String actor, long event) {
+        return clubs.myEvents(actor).stream().map(row -> row.event).filter(row -> row.id == event).findFirst().orElseThrow();
     }
 
     private static com.rally.match.dto.MatchScoreDto score(int version) {

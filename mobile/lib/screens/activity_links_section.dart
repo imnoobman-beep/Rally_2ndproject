@@ -352,6 +352,7 @@ class _ActivityLinksSectionState extends State<ActivityLinksSection> {
           child: SingleChildScrollView(
             padding: EdgeInsets.all(18),
             child: AnalysisTab(
+              preferServer: true,
               forest: RallyDesign.green,
               lime: _lime,
               sand: RallyDesign.surface,

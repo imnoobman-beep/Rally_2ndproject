@@ -1,6 +1,7 @@
 package com.rally.group.dto;
 
 import com.rally.group.dto.ClubCommunity.CheckInStatus;
+import java.util.ArrayList;
 import java.util.List;
 
 /** The viewer's own records, read from their source tables. Attendance, participation and matches stay separate. */
@@ -11,6 +12,8 @@ public final class ActivityHistory {
     public List<Companion> companions;
     public List<ActivityLinks.MatchLink> matches;
     public List<ActivityLinks.Analysis> analyses;
+    /** Names of the lists above that could not be read. They are empty, which does not mean there are no records. */
+    public List<String> unavailable = new ArrayList<>();
 
     public static class Club {
         public long id;

@@ -14,6 +14,7 @@ import '../services/match_score.dart';
 import '../services/rally_calendar.dart';
 import '../services/recruitment_api.dart';
 import '../widgets/calendar_prompt.dart';
+import '../widgets/login_prompt.dart';
 import '../widgets/shuttle_icon.dart';
 import 'activity_links_section.dart';
 import 'group_venue_screen.dart';
@@ -77,8 +78,16 @@ class _MatchTabState extends State<MatchTab> {
   }
 
   void _loginNotice() {
-    ScaffoldMessenger.of(context)
-        .showSnackBar(const SnackBar(content: Text('로그인 후 이용할 수 있어요.')));
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: const Text('로그인 후 이용할 수 있어요.'),
+        persist: false,
+        action: SnackBarAction(
+          label: '로그인하기',
+          onPressed: () => openLogin(context),
+        ),
+      ),
+    );
   }
 
   Future<void> loadMatches() async {
@@ -756,6 +765,15 @@ class _MatchTabState extends State<MatchTab> {
   );
 
   Widget _emptyMatches() {
+    // 비회원은 경기를 조회하지 않으므로 경기가 없다고 안내하지 않습니다.
+    if (widget.guest) {
+      return _emptyCard(
+        Icons.lock_outline,
+        '로그인하면 경기를 보고 참가할 수 있어요.',
+        '로그인하기',
+        () => openLogin(context),
+      );
+    }
     if (_statusFilter != '전체' || _venueFilter != '전체') {
       return _emptyCard(
         Icons.filter_alt_off_outlined,

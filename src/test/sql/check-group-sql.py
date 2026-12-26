@@ -49,5 +49,6 @@ assert common.count("FROM information_schema.columns") == 5
 match_upgrade = (resources / "match-score-journal.sql").read_text(encoding="utf-8")
 assert not re.search(r"\b(?:DROP DATABASE|DROP TABLE|TRUNCATE TABLE|DELETE FROM)\b", match_upgrade, re.I)
 assert match_upgrade.split("USE rally;", 1)[1].strip() in common
+assert match_upgrade.split("USE rally;", 1)[1].strip() in schema  # migration 008 reads these columns
 assert "WHERE @rally_member_new" in common
 print("PASS common SQL non-destructive policy")

@@ -390,7 +390,8 @@ class ActivityHistory {
       recruitments = GroupClient.listOf(data['recruitments'], _recruitment),
       companions = GroupClient.listOf(data['companions'], _companion),
       matches = GroupClient.listOf(data['matches'], _matchLink),
-      analyses = GroupClient.listOf(data['analyses'], LinkedAnalysis.fromJson);
+      analyses = GroupClient.listOf(data['analyses'], LinkedAnalysis.fromJson),
+      unavailable = {...?(data['unavailable'] as List?)?.cast<String>()};
 
   final List<HistoryClub> clubs;
   final List<HistoryEvent> events;
@@ -398,6 +399,9 @@ class ActivityHistory {
   final List<HistoryCompanion> companions;
   final List<MatchLink> matches;
   final List<LinkedAnalysis> analyses;
+
+  /// 서버가 읽지 못한 목록의 이름. 비어 있어도 기록이 없다는 뜻이 아닙니다.
+  final Set<String> unavailable;
 
   static HistoryClub _club(Object? value) {
     final data = GroupClient.object(value);

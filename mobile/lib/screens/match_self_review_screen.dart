@@ -6,6 +6,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../services/match_api.dart';
 import '../services/match_score.dart';
+import '../widgets/login_prompt.dart';
 import '../widgets/match_journal_sheet.dart';
 
 /// 마이페이지: 내가 참여해 끝난 경기마다 자기 리뷰를 쓰고 다시 봅니다.
@@ -99,7 +100,7 @@ class _MatchSelfReviewScreenState extends State<MatchSelfReviewScreen> {
     return Scaffold(
       appBar: AppBar(title: const Text('경기 후 자기 리뷰')),
       body: widget.memberId.isEmpty
-          ? const Center(child: Text('로그인 후 이용할 수 있어요.'))
+          ? const Center(child: LoginPrompt('로그인 후 이용할 수 있어요.'))
           : _failed
           ? Center(
               child: OutlinedButton(

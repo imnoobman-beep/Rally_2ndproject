@@ -1,7 +1,7 @@
 -- 기존 팀원: 이 파일 전체만 실행 (다른 마이그레이션/초기화/시드 실행 불필요).
 -- 모임 탭 설치/갱신 진입점 (MySQL 8.4). 전체 복사 후 실행 가능.
--- 기존 데이터 보존. 다른 탭 테이블은 생성하거나 변경하지 않는다.
--- 예외: 회원 테이블(member)에 급수·구력 열이 없으면 추가한다.
+-- 기존 데이터 보존. 다른 탭 테이블은 아래 예외 말고는 생성하거나 변경하지 않는다.
+-- 예외: 회원 테이블(member)의 급수·구력 열, 경기 테이블(match_entry)의 점수 열과 match_journal 테이블이 없으면 추가한다.
 -- 변경 이력: migrations/README.md. 신규 변경은 번호별 SQL에도 기록한다.
 
 CREATE DATABASE IF NOT EXISTS rally CHARACTER SET utf8mb4;
@@ -556,6 +556,37 @@ END$$
 DELIMITER ;
 CALL rally_upgrade_group_roles_and_levels();
 DROP PROCEDURE rally_upgrade_group_roles_and_levels;
+
+-- 경기 점수와 활동 기록 (match-score-journal.sql과 같은 내용). 008의 연동 기능과 경기 목록 조회에 필요하다.
+DROP PROCEDURE IF EXISTS rally_upgrade_match_score;
+DELIMITER $$
+CREATE PROCEDURE rally_upgrade_match_score()
+BEGIN
+  IF NOT EXISTS (SELECT 1 FROM information_schema.columns WHERE table_schema = DATABASE() AND table_name = 'match_entry' AND column_name = 'set_scores') THEN
+    ALTER TABLE match_entry ADD COLUMN set_scores VARCHAR(60) NOT NULL DEFAULT '';
+  END IF;
+  IF NOT EXISTS (SELECT 1 FROM information_schema.columns WHERE table_schema = DATABASE() AND table_name = 'match_entry' AND column_name = 'score_version') THEN
+    ALTER TABLE match_entry ADD COLUMN score_version INT NOT NULL DEFAULT 0;
+  END IF;
+END$$
+DELIMITER ;
+CALL rally_upgrade_match_score();
+DROP PROCEDURE rally_upgrade_match_score;
+
+-- kind: ACTIVITY = 참여자끼리 보는 활동 기록, SELF = 본인만 보는 자기 리뷰
+CREATE TABLE IF NOT EXISTS match_journal (
+  id BIGINT AUTO_INCREMENT PRIMARY KEY,
+  match_id BIGINT NOT NULL,
+  member_id VARCHAR(50) NOT NULL,
+  kind VARCHAR(10) NOT NULL,
+  rating INT NULL,
+  content TEXT NOT NULL,
+  created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+  updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+  UNIQUE KEY uq_journal_match_member (match_id, member_id, kind),
+  KEY ix_journal_member (member_id, kind),
+  CONSTRAINT fk_journal_match FOREIGN KEY (match_id) REFERENCES match_entry(id) ON DELETE CASCADE
+);
 
 -- 008: 모임 활동과 경기·영상 분석 연결, 모임 참가자의 구장 리뷰.
 -- 경기와 영상 분석의 원본은 match_entry, analysis_job(rally.sql)이며 여기에는 연결 정보만 둡니다.

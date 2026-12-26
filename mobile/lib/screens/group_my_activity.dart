@@ -102,7 +102,17 @@ class _GroupMyActivityState extends State<GroupMyActivity> {
           retry: _reload,
           unavailableHeader: widget.calendar == null
               ? null
-              : _calendar(widget.calendar!),
+              : FutureBuilder(
+                  future: _data,
+                  builder: (_, snapshot) => _calendar(
+                    widget.calendar!,
+                    emptyText: widget.api.guest
+                        ? '로그인하면 참가하는 모임 일정을 볼 수 있어요.'
+                        : snapshot.hasError
+                        ? unreadGroupEntries
+                        : loadingGroupEntries,
+                  ),
+                ),
           builder: (data) {
             final ownPosts = data.posts.where((item) => item.owner);
             final applications = data.posts.where((item) => !item.owner);
@@ -122,8 +132,14 @@ class _GroupMyActivityState extends State<GroupMyActivity> {
             final entries = groupSchedule(
               context,
               widget.api,
-              data.events,
-              data.posts,
+              data.events.where((item) => !item.event.cancelled),
+              data.posts.where(
+                (item) =>
+                    item.post.state != RecruitmentState.cancelled &&
+                    item.post.state != RecruitmentState.deleted &&
+                    item.myStatus != ApplicationStatus.rejected &&
+                    item.myStatus != ApplicationStatus.cancelled,
+              ),
               clubs: data.joined,
             );
             return Column(
@@ -163,13 +179,16 @@ class _GroupMyActivityState extends State<GroupMyActivity> {
     RallyCalendar calendar, {
     List<CalendarEntry> entries = const [],
     ValueChanged<CalendarEntry>? onOpen,
+    String emptyText = noCalendarEntries,
   }) => HomeCalendar(
+    emptyText: emptyText,
     calendar: calendar,
     attendance: const {},
     onAttend: null,
     showAttendance: false,
     kinds: const {CalendarKind.group},
-    newKind: CalendarKind.group,
+    // 비회원은 모임을 등록할 수 없습니다.
+    newKind: widget.api.guest ? null : CalendarKind.group,
     linkedEntries: entries,
     onLinkedEntryTap: onOpen,
     onAddEntry: calendar.practiceMemberId.isEmpty

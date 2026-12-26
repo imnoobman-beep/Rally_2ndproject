@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../services/group_client.dart';
+import '../widgets/login_prompt.dart';
 
 const _weekdays = ['월', '화', '수', '목', '금', '토', '일'];
 
@@ -132,6 +133,14 @@ class GroupLoad<T> extends StatelessWidget {
       }
       if (snapshot.hasError) {
         final error = snapshot.error;
+        if (error is GroupRequestException && error.statusCode == 401) {
+          return _unavailable(
+            Padding(
+              padding: const EdgeInsets.symmetric(vertical: 16, horizontal: 12),
+              child: LoginPrompt(error.message),
+            ),
+          );
+        }
         return _unavailable(
           Padding(
             padding: const EdgeInsets.symmetric(vertical: 16, horizontal: 12),

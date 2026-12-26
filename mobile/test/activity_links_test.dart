@@ -1,16 +1,21 @@
 import 'dart:convert';
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:rally_mobile/screens/activity_history_screen.dart';
 import 'package:rally_mobile/screens/activity_links_section.dart';
+import 'package:rally_mobile/screens/analysis_tab.dart';
 import 'package:rally_mobile/screens/club_checkin_screen.dart';
 import 'package:rally_mobile/screens/club_event_detail.dart';
+import 'package:rally_mobile/screens/group_my_activity.dart';
 import 'package:rally_mobile/screens/group_partner_screen.dart';
 import 'package:rally_mobile/screens/group_schedule.dart';
+import 'package:rally_mobile/screens/group_tab.dart';
 import 'package:rally_mobile/screens/group_venue_screen.dart';
+import 'package:rally_mobile/screens/login_screen.dart';
 import 'package:rally_mobile/screens/match_tab.dart';
 import 'package:rally_mobile/services/activity_link_api.dart';
 import 'package:rally_mobile/services/auth_service.dart';
@@ -21,6 +26,7 @@ import 'package:rally_mobile/services/match_api.dart';
 import 'package:rally_mobile/services/match_score.dart';
 import 'package:rally_mobile/services/rally_calendar.dart';
 import 'package:rally_mobile/services/recruitment_api.dart';
+import 'package:rally_mobile/widgets/home_calendar.dart';
 
 const _base = 'http://rally.test/api';
 
@@ -659,5 +665,221 @@ void main() {
     expect(await MatchApi.deleteMatch(1), contains('기록이 남은 경기'));
     MatchApi.testClient = MockClient((_) async => _json({'ok': true}));
     expect(await MatchApi.deleteMatch(1), isNull);
+  });
+
+  testWidgets('홈 달력은 읽지 못한 모임과 일정이 없는 날을 구분한다', (t) async {
+    final now = DateTime.now();
+    var status = 500;
+    final api = _api((request) async {
+      final path = request.url.path.split('groups/').last;
+      return switch (path) {
+        'clubs/mine/events' => _json(status == 200 ? <Object>[] : {}, status),
+        'recruitments/mine' => _json([_activity(_post(20, now), null)]),
+        'mine/match-links' || 'clubs/mine' => _json({}, 500),
+        _ => _json({}, 404),
+      };
+    });
+    final calendar = _Calendar();
+    addTearDown(calendar.dispose);
+    await _pump(
+      t,
+      Scaffold(
+        body: ListView(
+          children: [GroupCalendarPanel(calendar: calendar, api: api)],
+        ),
+      ),
+    );
+    // 일정을 읽지 못해도 읽은 모집은 보여 줍니다.
+    expect(find.text('모집 20'), findsOneWidget);
+    final retry = find.text('모임 일정을 불러오지 못했어요. 다시 시도');
+    expect(retry, findsOneWidget);
+    status = 200;
+    await t.tap(retry);
+    await t.pumpAndSettle();
+    expect(retry, findsNothing);
+
+    status = 401;
+    t.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
+    t.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+    await t.pumpAndSettle();
+    expect(retry, findsNothing);
+    expect(find.text('로그인하기'), findsOneWidget);
+  });
+
+  testWidgets('내 모임 활동은 조회 실패를 일정 없음으로 표시하지 않는다', (t) async {
+    final calendar = _Calendar();
+    addTearDown(calendar.dispose);
+    await _pump(
+      t,
+      GroupMyActivity(
+        calendar: calendar,
+        api: _api((_) async => _json({}, 500)),
+      ),
+    );
+    expect(find.text('등록된 일정이 없어요.'), findsNothing);
+    expect(find.text('모임 일정을 불러오지 못해 일정이 있는지 확인할 수 없어요.'), findsOneWidget);
+    expect(find.text('모임 일정 추가'), findsOneWidget);
+    expect(find.text('다시 시도'), findsOneWidget);
+  });
+
+  testWidgets('내 모임 활동 달력은 확정 일정을 보여 주고 취소 일정은 숨긴다', (t) async {
+    final now = DateTime.now().add(const Duration(minutes: 1));
+    final calendar = _Calendar();
+    addTearDown(calendar.dispose);
+    await _pump(
+      t,
+      GroupMyActivity(
+        calendar: calendar,
+        api: _api(
+          (request) async => _json([
+            if (request.url.path.endsWith('mine/events'))
+              for (final event in [
+                _event(1, now),
+                _event(2, now, cancelled: true),
+                _event(3, now, attending: false),
+              ])
+                {'clubId': 1, 'clubName': '505', 'event': event},
+          ]),
+        ),
+      ),
+    );
+    final agenda = find.byType(HomeCalendar);
+    Finder shown(String title) =>
+        find.descendant(of: agenda, matching: find.text(title));
+    expect(shown('일정 1'), findsOneWidget);
+    expect(shown('일정 2'), findsNothing);
+    expect(shown('일정 3'), findsOneWidget);
+    expect(find.textContaining('내 참가 신청 없음'), findsWidgets);
+  });
+
+  testWidgets('비회원에게는 모임 추가 대신 로그인을 안내한다', (t) async {
+    final calendar = _Calendar(guest: true);
+    addTearDown(calendar.dispose);
+    await _pump(
+      t,
+      GroupMyActivity(calendar: calendar, api: const GuestGroupApi()),
+    );
+    expect(find.text('모임 일정 추가'), findsNothing);
+    expect(find.text('등록된 일정이 없어요.'), findsNothing);
+    expect(find.text('다시 시도'), findsNothing);
+    await t.tap(find.text('로그인하기'));
+    await t.pumpAndSettle();
+    expect(find.byType(LoginScreen), findsOneWidget);
+    expect(find.byType(GroupMyActivity), findsNothing);
+  });
+
+  testWidgets('활동 이력은 읽은 기록을 따로 보여 준다', (t) async {
+    const failed = '이 기록을 불러오지 못했습니다. 다시 시도';
+    Map<String, Object?> history(List<String> unavailable) => {
+      for (final name in [
+        'clubs',
+        'recruitments',
+        'companions',
+        'matches',
+        'analyses',
+      ])
+        name: <Object>[],
+      'events': [
+        {
+          'id': 7,
+          'clubId': 1,
+          'clubName': '505',
+          'title': '정기모임',
+          'startsAt': '2026-01-02T10:00:00Z',
+          'checkIn': 'PRESENT',
+        },
+      ],
+      'unavailable': unavailable,
+    };
+    var matchStatus = 500, groupStatus = 200;
+    MatchApi.testClient = MockClient(
+      (_) async => _json([_match(1, host: 'me')], matchStatus),
+    );
+    final api = _api((_) async => _json(history(['analyses']), groupStatus));
+    await _pump(t, ActivityHistoryScreen(memberId: 'me', api: api));
+    expect(find.text('정기모임'), findsOneWidget);
+    expect(find.text('모임 참가 확정 1회 · 출석 1회'), findsOneWidget);
+    // 경기와 영상 분석만 실패했고 0회로 표시하지 않습니다.
+    expect(find.text('경기'), findsOneWidget);
+    expect(find.text('연결된 영상 분석'), findsOneWidget);
+    expect(find.text(failed), findsNWidgets(2));
+
+    matchStatus = 200;
+    groupStatus = 500;
+    await t.tap(find.byTooltip('새로고침'));
+    await t.pumpAndSettle();
+    expect(find.text('경기 (1회)'), findsOneWidget);
+    expect(find.text('경기 1'), findsOneWidget);
+    expect(find.text(failed), findsNWidgets(5));
+
+    matchStatus = 500;
+    await t.tap(find.byTooltip('새로고침'));
+    await t.pumpAndSettle();
+    expect(find.text('다시 시도'), findsOneWidget);
+    groupStatus = 401;
+    await t.tap(find.text('다시 시도'));
+    await t.pumpAndSettle();
+    expect(find.text('로그인하기'), findsOneWidget);
+  });
+
+  testWidgets('비회원 모임 탭에는 회원 전용 메뉴가 없다', (t) async {
+    await _pump(
+      t,
+      Scaffold(
+        body: SingleChildScrollView(
+          child: GroupTab(
+            api: GuestGroupApi(
+              client: MockClient((_) async => _json([])),
+              baseUrl: _base,
+            ),
+            forest: Colors.black,
+            sand: Colors.white,
+          ),
+        ),
+      ),
+    );
+    for (final tab in ['동호회 찾기', '모집']) {
+      await t.tap(find.text(tab));
+      await t.pumpAndSettle();
+      for (final label in ['파트너 찾기', '관심 목록', '알림', '모집 글 작성']) {
+        expect(find.text(label), findsNothing);
+      }
+    }
+  });
+
+  testWidgets('비회원 경기 탭은 경기가 없다고 하지 않고 로그인으로 안내한다', (t) async {
+    await _pump(
+      t,
+      const Scaffold(body: SingleChildScrollView(child: MatchTab(guest: true))),
+    );
+    expect(find.text('아직 등록하거나 참가한 경기가 없어요.'), findsNothing);
+    await t.tap(find.text('로그인하기'));
+    await t.pumpAndSettle();
+    expect(find.byType(LoginScreen), findsOneWidget);
+  });
+
+  testWidgets('모임에서 여는 새 영상 분석은 서버 분석을 먼저 고른다', (t) async {
+    debugDefaultTargetPlatformOverride = TargetPlatform.android;
+    try {
+      await _pump(
+        t,
+        const Scaffold(
+          body: SingleChildScrollView(
+            child: AnalysisTab(
+              preferServer: true,
+              forest: Colors.green,
+              lime: Colors.lime,
+              sand: Colors.white,
+            ),
+          ),
+        ),
+      );
+      bool selected(String label) =>
+          t.widget<ChoiceChip>(find.widgetWithText(ChoiceChip, label)).selected;
+      expect(selected('서버 분석'), isTrue);
+      expect(selected('휴대폰 분석'), isFalse);
+    } finally {
+      debugDefaultTargetPlatformOverride = null;
+    }
   });
 }

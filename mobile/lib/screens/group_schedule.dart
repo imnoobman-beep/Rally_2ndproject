@@ -10,6 +10,7 @@ import '../services/rally_calendar.dart';
 import '../services/recruitment_api.dart';
 import '../widgets/glass_popup.dart';
 import '../widgets/home_calendar.dart';
+import '../widgets/login_prompt.dart';
 import 'club_event_detail.dart';
 import 'group_widgets.dart';
 import 'recruitment_activity.dart';
@@ -19,7 +20,11 @@ String groupEventDetails(BuildContext context, MyClubEvent item) {
   return '${item.clubName} · ${groupDate(context, event.startsAt)}'
       '${event.endsAt == null ? '' : ' ~ ${groupDate(context, event.endsAt!)}'}'
       ' · ${event.venue}\n마감 ${groupDate(context, event.deadline)}'
-      ' · ${event.statusAt(DateTime.now()).label}${event.guest ? ' · 게스트' : ''}';
+      ' · ${event.statusAt(DateTime.now()).label}${event.guest
+          ? ' · 게스트'
+          : event.attending
+          ? ''
+          : ' · 내 참가 신청 없음'}';
 }
 
 String groupPostDetails(BuildContext context, RecruitmentActivity item) =>
@@ -81,11 +86,12 @@ GroupSchedule groupSchedule(
   };
 }
 
+/// 읽지 못한 목록은 null입니다.
 typedef _Confirmed = ({
-  List<MyClubEvent> events,
-  List<RecruitmentActivity> posts,
-  List<MatchLink> matches,
-  List<Club> clubs,
+  List<MyClubEvent>? events,
+  List<RecruitmentActivity>? posts,
+  List<MatchLink>? matches,
+  List<Club>? clubs,
   Set<String> cancelled,
 });
 
@@ -107,7 +113,7 @@ class GroupCalendarPanel extends StatefulWidget {
 class _GroupCalendarPanelState extends State<GroupCalendarPanel> {
   late final AppLifecycleListener _lifecycle;
   _Confirmed? _confirmed;
-  bool _failed = false;
+  bool _signedOut = false;
   int _request = 0;
 
   @override
@@ -128,45 +134,49 @@ class _GroupCalendarPanelState extends State<GroupCalendarPanel> {
     if (widget.calendar.practiceMemberId.isEmpty) return;
     final request = ++_request;
     final clubApi = ClubApi(widget.api.transport);
-    _Confirmed? next;
-    try {
-      final (events, posts, matches, clubs, cancelled) = await (
-        clubApi.myEvents(),
-        widget.api.mine(),
-        ActivityLinkApi(widget.api.transport).myMatches(),
-        clubApi.mine(),
-        _cancelledMatches(),
-      ).wait;
-      next = (
-        events: [
-          for (final item in events)
-            if (!item.event.cancelled &&
-                (item.event.attending || item.event.guest))
-              item,
-        ],
-        posts: [
-          for (final item in posts)
-            if ((item.owner || item.myStatus == ApplicationStatus.approved) &&
-                item.post.eventId == null &&
-                item.post.approved > 0 &&
-                item.post.state != RecruitmentState.cancelled &&
-                item.post.state != RecruitmentState.deleted)
-              item,
-        ],
+    var signedOut = false;
+    Future<T?> read<T>(Future<T> source) async {
+      try {
+        return await source;
+      } on GroupRequestException catch (error) {
+        if (error.statusCode == 401) signedOut = true;
+        return null;
+      }
+    }
+
+    final (events, posts, matches, clubs, cancelled) = await (
+      read(clubApi.myEvents()),
+      read(widget.api.mine()),
+      read(ActivityLinkApi(widget.api.transport).myMatches()),
+      read(clubApi.mine()),
+      _cancelledMatches(),
+    ).wait;
+    if (!mounted || request != _request) return;
+    setState(() {
+      // 다시 읽지 못하면 취소된 일정이 남지 않도록 이전 내용도 지웁니다.
+      _signedOut = signedOut;
+      _confirmed = (
+        events: events
+            ?.where(
+              (item) =>
+                  !item.event.cancelled &&
+                  (item.event.attending || item.event.guest),
+            )
+            .toList(),
+        posts: posts
+            ?.where(
+              (item) =>
+                  (item.owner || item.myStatus == ApplicationStatus.approved) &&
+                  item.post.eventId == null &&
+                  item.post.approved > 0 &&
+                  item.post.state != RecruitmentState.cancelled &&
+                  item.post.state != RecruitmentState.deleted,
+            )
+            .toList(),
         matches: matches,
         clubs: clubs,
         cancelled: cancelled,
       );
-    } on ParallelWaitError {
-      next = null;
-    } on GroupRequestException {
-      next = null;
-    }
-    if (!mounted || request != _request) return;
-    setState(() {
-      // 다시 읽지 못하면 취소된 일정이 남지 않도록 이전 내용도 지웁니다.
-      _confirmed = next;
-      _failed = next == null;
     });
   }
 
@@ -211,10 +221,11 @@ class _GroupCalendarPanelState extends State<GroupCalendarPanel> {
         : groupSchedule(
             context,
             widget.api,
-            data.events,
-            data.posts,
-            clubs: data.clubs,
+            data.events ?? const [],
+            data.posts ?? const [],
+            clubs: data.clubs ?? const [],
           );
+    final failed = data != null && (data.events == null || data.posts == null);
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -225,6 +236,11 @@ class _GroupCalendarPanelState extends State<GroupCalendarPanel> {
             if (schedule[entry.id] case final item?) _open(item.page);
           },
           // 모임이 달력에 있으면 그 모임의 경기를 따로 표시하지 않습니다.
+          emptyText: failed
+              ? unreadGroupEntries
+              : data == null && widget.calendar.practiceMemberId.isNotEmpty
+              ? loadingGroupEntries
+              : noCalendarEntries,
           hiddenEntryIds: {
             ...?data?.cancelled,
             for (final link in data?.matches ?? const <MatchLink>[])
@@ -233,7 +249,9 @@ class _GroupCalendarPanelState extends State<GroupCalendarPanel> {
                 'match:${link.matchId}',
           },
         ),
-        if (_failed)
+        if (_signedOut)
+          const LoginPrompt('모임 일정을 보려면 다시 로그인해 주세요.')
+        else if (failed)
           TextButton(
             onPressed: _load,
             child: const Text('모임 일정을 불러오지 못했어요. 다시 시도'),

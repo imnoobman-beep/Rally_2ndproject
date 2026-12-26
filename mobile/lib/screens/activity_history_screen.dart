@@ -13,7 +13,8 @@ import 'club_event_detail.dart';
 import 'group_widgets.dart';
 import 'recruitment_activity.dart';
 
-typedef _History = ({ActivityHistory groups, List<dynamic> matches});
+/// 읽지 못한 쪽은 null입니다.
+typedef _History = ({ActivityHistory? groups, List<dynamic>? matches});
 
 /// 모임, 출석, 매칭, 공동 활동, 경기, 영상 분석 기록을 원본에서 읽어 한곳에 보여 줍니다.
 class ActivityHistoryScreen extends StatefulWidget {
@@ -34,15 +35,20 @@ class _ActivityHistoryScreenState extends State<ActivityHistoryScreen> {
 
   Future<_History> _fetch() async {
     final reading = MatchApi.fetchMatches(memberId: widget.memberId);
-    final groups = await ActivityLinkApi(widget.api.transport).history();
-    final matches = await reading;
-    if (matches == null) {
-      throw const GroupRequestException('경기 기록을 불러오지 못했습니다.');
+    ActivityHistory? groups;
+    GroupRequestException? failure;
+    try {
+      groups = await ActivityLinkApi(widget.api.transport).history();
+    } on GroupRequestException catch (error) {
+      if (error.statusCode == 401) rethrow;
+      failure = error;
     }
+    final matches = await reading;
+    if (matches == null && failure != null) throw failure;
     return (
       groups: groups,
       matches: matches
-          .where(
+          ?.where(
             (match) =>
                 isMatchParticipant(match, widget.memberId) &&
                 isMatchOver(match) &&
@@ -91,14 +97,24 @@ class _ActivityHistoryScreenState extends State<ActivityHistoryScreen> {
   Widget _content(_History data) {
     final groups = data.groups;
     final now = DateTime.now();
-    final held = groups.recruitments
+    final events = groups?.events ?? const [];
+    final recruitments = groups?.recruitments ?? const [];
+    final companions = groups?.companions ?? const [];
+    final analyses = groups?.analyses ?? const [];
+    final matches = data.matches ?? const [];
+    // 읽지 못한 목록은 0회로 세지 않습니다.
+    bool missing(String name) =>
+        groups == null || groups.unavailable.contains(name);
+    String counted(String name, String title, String count) =>
+        missing(name) ? title : '$title $count';
+    final held = recruitments
         .where((post) => !post.startsAt.isAfter(now))
         .length;
-    final present = groups.events
+    final present = events
         .where((event) => event.checkIn == ClubCheckInStatus.present)
         .length;
     var wins = 0, losses = 0, unknown = 0, unscored = 0;
-    for (final match in data.matches) {
+    for (final match in matches) {
       if (MatchScore.fromMatch(match).isEmpty) {
         unscored++;
         continue;
@@ -112,7 +128,9 @@ class _ActivityHistoryScreenState extends State<ActivityHistoryScreen> {
           unknown++;
       }
     }
-    final linked = {for (final link in groups.matches) link.matchId};
+    final linked = {
+      for (final link in groups?.matches ?? const <MatchLink>[]) link.matchId,
+    };
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -120,7 +138,7 @@ class _ActivityHistoryScreenState extends State<ActivityHistoryScreen> {
           '참가, 출석, 경기, 공동 활동은 서로 다른 기록입니다. 개인 연습은 마이페이지의 연습 기록에서 확인하세요.',
         ),
         ..._section('소속 동호회', [
-          for (final club in groups.clubs)
+          for (final club in groups?.clubs ?? const <HistoryClub>[])
             _tile(
               club.name,
               '${club.owner
@@ -132,31 +150,35 @@ class _ActivityHistoryScreenState extends State<ActivityHistoryScreen> {
                 ClubDetailScreen(id: club.id, recruitmentApi: widget.api),
               ),
             ),
-        ]),
-        ..._section('모임 참가 확정 ${groups.events.length}회 · 출석 $present회', [
-          for (final event in groups.events)
-            _tile(
-              event.title,
-              '${event.clubName} · ${groupDate(context, event.startsAt)}\n'
-              '${event.guest ? '게스트 참가' : '참가 확정'} · 출석 ${event.checkIn.label}',
-              // 게스트에게는 동호회 일정 상세가 열리지 않습니다.
-              event.guest
-                  ? null
-                  : () => _open(
-                      ClubEventDetailScreen(
-                        api: ClubCommunityApi(
-                          widget.api.transport,
-                          event.clubId,
+        ], failed: missing('clubs')),
+        ..._section(
+          counted('events', '모임 참가 확정', '${events.length}회 · 출석 $present회'),
+          [
+            for (final event in events)
+              _tile(
+                event.title,
+                '${event.clubName} · ${groupDate(context, event.startsAt)}\n'
+                '${event.guest ? '게스트 참가' : '참가 확정'} · 출석 ${event.checkIn.label}',
+                // 게스트에게는 동호회 일정 상세가 열리지 않습니다.
+                event.guest
+                    ? null
+                    : () => _open(
+                        ClubEventDetailScreen(
+                          api: ClubCommunityApi(
+                            widget.api.transport,
+                            event.clubId,
+                          ),
+                          eventId: event.id,
+                          recruitmentApi: widget.api,
+                          clubName: event.clubName,
                         ),
-                        eventId: event.id,
-                        recruitmentApi: widget.api,
-                        clubName: event.clubName,
                       ),
-                    ),
-            ),
-        ]),
-        ..._section('모집·파트너 매칭 ($held회)', [
-          for (final post in groups.recruitments)
+              ),
+          ],
+          failed: missing('events'),
+        ),
+        ..._section(counted('recruitments', '모집·파트너 매칭', '($held회)'), [
+          for (final post in recruitments)
             _tile(
               post.title,
               '${post.startsAt.isAfter(now) ? '예정 · ' : ''}${post.type.label} · ${groupDate(context, post.startsAt)} · ${post.owner ? '내가 모집' : '참가 확정'}'
@@ -165,19 +187,23 @@ class _ActivityHistoryScreenState extends State<ActivityHistoryScreen> {
                 RecruitmentActivityScreen(api: widget.api, id: post.id),
               ),
             ),
-        ]),
-        ..._section('블루투스 공동 활동 (${groups.companions.length}명)', [
-          for (final person in groups.companions)
-            _tile(
-              person.name,
-              '함께 활동한 날 ${person.days}일 · 최근 ${groupDay(person.lastAt)}',
-              null,
-            ),
-        ]),
+        ], failed: missing('recruitments')),
         ..._section(
-          '경기 (${data.matches.length}회)',
+          counted('companions', '블루투스 공동 활동', '(${companions.length}명)'),
           [
-            for (final match in data.matches)
+            for (final person in companions)
+              _tile(
+                person.name,
+                '함께 활동한 날 ${person.days}일 · 최근 ${groupDay(person.lastAt)}',
+                null,
+              ),
+          ],
+          failed: missing('companions'),
+        ),
+        ..._section(
+          data.matches == null ? '경기' : '경기 (${matches.length}회)',
+          [
+            for (final match in matches)
               _tile(
                 '${match['title'] ?? ''}',
                 '${match['matchDate'] ?? ''} · ${match['matchType'] ?? ''}'
@@ -190,13 +216,15 @@ class _ActivityHistoryScreenState extends State<ActivityHistoryScreen> {
                 ),
               ),
           ],
-          note: data.matches.isEmpty
+          failed: data.matches == null,
+          note: matches.isEmpty
               ? null
               : '승 $wins · 패 $losses${unknown == 0 ? '' : ' · 승패 미확인 $unknown'}'
-                    '${unscored == 0 ? '' : ' · 점수 미등록 $unscored'}',
+                    '${unscored == 0 ? '' : ' · 점수 미등록 $unscored'}'
+                    '${missing('matches') ? '\n모임 경기 여부는 확인하지 못했습니다.' : ''}',
         ),
-        ..._section('연결된 영상 분석 (${groups.analyses.length}개)', [
-          for (final item in groups.analyses)
+        ..._section(counted('analyses', '연결된 영상 분석', '(${analyses.length}개)'), [
+          for (final item in analyses)
             _tile(
               item.title,
               '${item.activity} · ${item.statusLabel}\n'
@@ -207,7 +235,7 @@ class _ActivityHistoryScreenState extends State<ActivityHistoryScreen> {
                     ).push<void>(linkedResultRoute(widget.api.transport, item))
                   : null,
             ),
-        ]),
+        ], failed: missing('analyses')),
       ],
     );
   }
@@ -230,18 +258,30 @@ class _ActivityHistoryScreenState extends State<ActivityHistoryScreen> {
     return outcome.isEmpty ? score.summary : '${score.summary} · $outcome';
   }
 
-  List<Widget> _section(String title, List<Widget> children, {String? note}) =>
-      [
-        const SizedBox(height: 18),
-        Text(title, style: Theme.of(context).textTheme.titleMedium),
-        if (note != null) Text(note),
-        if (children.isEmpty)
-          const Padding(
-            padding: EdgeInsets.symmetric(vertical: 8),
-            child: Text('기록이 없습니다.'),
-          ),
-        ...children,
-      ];
+  List<Widget> _section(
+    String title,
+    List<Widget> children, {
+    String? note,
+    bool failed = false,
+  }) => [
+    const SizedBox(height: 18),
+    Text(title, style: Theme.of(context).textTheme.titleMedium),
+    if (note != null) Text(note),
+    if (failed)
+      Align(
+        alignment: Alignment.centerLeft,
+        child: TextButton(
+          onPressed: _reload,
+          child: const Text('이 기록을 불러오지 못했습니다. 다시 시도'),
+        ),
+      )
+    else if (children.isEmpty)
+      const Padding(
+        padding: EdgeInsets.symmetric(vertical: 8),
+        child: Text('기록이 없습니다.'),
+      ),
+    ...children,
+  ];
 
   Widget _tile(String title, String subtitle, VoidCallback? onTap) => ListTile(
     contentPadding: EdgeInsets.zero,

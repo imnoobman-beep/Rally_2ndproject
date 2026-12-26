@@ -11,7 +11,7 @@ MySQL 8.4 기준. 일반 갱신은 상위 폴더의 `group-schema.sql` 전체를
 | 005 | 공지 작성·수정 시각, 동호회 운영 종료 시각 열 추가 | 기존 공지·동호회 보존 |
 | 006 | 신청 메시지 열, 확정자 대화 테이블 추가 | 기존 신청 보존 |
 | 007 | 일정 대기 신청 테이블, 운영진 열, 회원(member) 급수·구력 열 추가 | 기존 회원·동호회 보존 |
-| 008 | 경기 연결, 영상 분석 연결, 모임 참가자 구장 리뷰 테이블 추가 | rally.sql의 match_entry, analysis_job 필요. 기존 경기·분석 보존 |
+| 008 | 경기 연결, 영상 분석 연결, 모임 참가자 구장 리뷰 테이블 추가 | rally.sql의 match_entry, analysis_job 필요. 경기 점수 열과 match_journal이 없는 DB는 상위 폴더의 match-score-journal.sql을 먼저 실행. 기존 경기·분석 보존 |
 
 새 스키마 변경마다 다음 번호 파일을 추가하고 `group-schema.sql`의 최신 CREATE 및 재실행 가능한 갱신 구문을 함께 수정한다. 과거 migration은 임의로 수정하지 않는다. 직접 SQL을 실행하는 방식이므로 자동 적용 이력 테이블은 두지 않고 information_schema의 열/인덱스 정의로 적용 여부를 확인한다.
 
