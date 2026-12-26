@@ -43,6 +43,7 @@ public class RecruitmentDao {
                 row.getObject("club_id", Long.class), row.getString("club_name"), row.getObject("event_id", Long.class),
                 Lifecycle.valueOf(row.getString("lifecycle")), row.getBoolean("event_cancelled"), row.getObject("event_remaining", Integer.class),
                 row.getString("game_format"), row.getString("court_status"), row.getObject("minimum_players", Integer.class));
+        post.authorActor = author;
         post.venueInfo = VenueInfoStorage.read(row.getString("venue_info"));
         return post;
     };

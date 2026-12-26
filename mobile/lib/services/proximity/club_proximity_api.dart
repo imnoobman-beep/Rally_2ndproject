@@ -21,16 +21,51 @@ class ClubProximityLease {
   }
 }
 
+/// 서버가 같은 동호회 회원임을 확인한 상대. [key]는 활동 이력의 peerKey와 같고 로그인 아이디가 아니다.
+class ClubPeer {
+  final String key, name;
+  final String? level;
+
+  /// 이번 활동 전까지 함께 운동한 기록.
+  final int days;
+  final Duration total;
+  final DateTime? lastAt;
+
+  const ClubPeer(
+    this.key,
+    this.name, {
+    this.level,
+    this.days = 0,
+    this.total = Duration.zero,
+    this.lastAt,
+  });
+
+  factory ClubPeer.fromJson(Object? value) {
+    final data = GroupClient.object(value);
+    final last = data['lastAtMs'] as int? ?? 0;
+    return ClubPeer(
+      data['key'] as String,
+      data['name'] as String,
+      level: data['level'] as String?,
+      days: data['days'] as int? ?? 0,
+      total: Duration(milliseconds: data['totalMs'] as int? ?? 0),
+      lastAt: last == 0 ? null : DateTime.fromMillisecondsSinceEpoch(last),
+    );
+  }
+}
+
 class ClubPeerEligibility {
   final bool allowed;
   final int validUntilMs;
+  final ClubPeer? peer;
 
-  const ClubPeerEligibility(this.allowed, this.validUntilMs);
+  const ClubPeerEligibility(this.allowed, this.validUntilMs, [this.peer]);
   factory ClubPeerEligibility.fromJson(Object? value) {
     final data = GroupClient.object(value);
     return ClubPeerEligibility(
       data['allowed'] as bool,
       data['validUntilMs'] as int,
+      data['peer'] == null ? null : ClubPeer.fromJson(data['peer']),
     );
   }
 }

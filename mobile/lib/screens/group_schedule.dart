@@ -18,7 +18,7 @@ import 'recruitment_activity.dart';
 String groupEventDetails(BuildContext context, MyClubEvent item) {
   final event = item.event;
   return '${item.clubName} · ${groupDate(context, event.startsAt)}'
-      '${event.endsAt == null ? '' : ' ~ ${groupDate(context, event.endsAt!)}'}'
+      '${event.endsAt == null ? '' : ' ~ ${DateUtils.isSameDay(event.startsAt, event.endsAt) ? groupTime(event.endsAt!) : groupDate(context, event.endsAt!)}'}'
       ' · ${event.venue}\n마감 ${groupDate(context, event.deadline)}'
       ' · ${event.statusAt(DateTime.now()).label}${event.guest
           ? ' · 게스트'

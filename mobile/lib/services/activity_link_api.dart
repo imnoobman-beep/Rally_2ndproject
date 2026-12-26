@@ -114,6 +114,7 @@ class ActivityLinks {
       people = GroupClient.listOf(data['people'], ActivityPerson.fromJson),
       matches = GroupClient.listOf(data['matches'], LinkedMatch.fromJson),
       analyses = GroupClient.listOf(data['analyses'], LinkedAnalysis.fromJson),
+      linkedVideos = {...?(data['linkedVideos'] as List?)?.cast<String>()},
       canReview = (data['review'] as Map?)?['canWrite'] == true,
       reviewReason = (data['review'] as Map?)?['reason'] as String?,
       myReview = switch ((data['review'] as Map?)?['mine']) {
@@ -128,6 +129,9 @@ class ActivityLinks {
   final List<ActivityPerson> people;
   final List<LinkedMatch> matches;
   final List<LinkedAnalysis> analyses;
+
+  /// 이미 어느 활동에 연결한 내 영상. 영상은 한 번만 연결합니다.
+  final Set<String> linkedVideos;
   final String? reviewReason;
   final PlaceReview? myReview;
 }
@@ -379,7 +383,40 @@ typedef HistoryRecruitment = ({
   bool owner,
   List<String> partners,
 });
-typedef HistoryCompanion = ({String name, int days, DateTime lastAt});
+
+/// 블루투스가 서로의 기록으로 확인한 함께 운동한 회원. [key]는 로그인 아이디가 아닙니다.
+class Companion {
+  Companion.fromJson(Object? value) : this._(GroupClient.object(value));
+  Companion._(Map<String, dynamic> data)
+    : key = data['key'] as String? ?? '',
+      name = data['name'] as String,
+      level = data['level'] as String?,
+      days = data['days'] as int? ?? 0,
+      total = Duration(milliseconds: data['totalMs'] as int? ?? 0),
+      lastAt = (data['lastAtMs'] as int? ?? 0) == 0
+          ? null
+          : DateTime.fromMillisecondsSinceEpoch(data['lastAtMs'] as int),
+      clubs = List<String>.from(data['clubs'] as List? ?? const []),
+      matches = data['matches'] as int? ?? 0,
+      wins = data['wins'] as int? ?? 0,
+      losses = data['losses'] as int? ?? 0,
+      recruitmentId = data['recruitmentId'] as int?;
+
+  final String key, name;
+  final String? level;
+
+  /// 함께 운동한 날 수와, 겹친 기록을 한 번만 센 시간.
+  final int days;
+  final Duration total;
+  final DateTime? lastAt;
+  final List<String> clubs;
+
+  /// 함께 뛴 끝난 경기. 복식은 팀이 저장되지 않아 승패는 단식만 압니다.
+  final int matches, wins, losses;
+
+  /// 이 회원이 모집 중이고 내가 신청할 수 있는 파트너 모집.
+  final int? recruitmentId;
+}
 
 /// 내 활동 기록. 참가, 출석, 경기, 공동 활동은 서로 다른 기록입니다.
 class ActivityHistory {
@@ -388,7 +425,7 @@ class ActivityHistory {
     : clubs = GroupClient.listOf(data['clubs'], _club),
       events = GroupClient.listOf(data['events'], _event),
       recruitments = GroupClient.listOf(data['recruitments'], _recruitment),
-      companions = GroupClient.listOf(data['companions'], _companion),
+      companions = GroupClient.listOf(data['companions'], Companion.fromJson),
       matches = GroupClient.listOf(data['matches'], _matchLink),
       analyses = GroupClient.listOf(data['analyses'], LinkedAnalysis.fromJson),
       unavailable = {...?(data['unavailable'] as List?)?.cast<String>()};
@@ -396,7 +433,7 @@ class ActivityHistory {
   final List<HistoryClub> clubs;
   final List<HistoryEvent> events;
   final List<HistoryRecruitment> recruitments;
-  final List<HistoryCompanion> companions;
+  final List<Companion> companions;
   final List<MatchLink> matches;
   final List<LinkedAnalysis> analyses;
 
@@ -441,15 +478,6 @@ class ActivityHistory {
       type: RecruitmentType.parse(data['type'] as String),
       owner: data['owner'] == true,
       partners: List<String>.from(data['partners'] as List),
-    );
-  }
-
-  static HistoryCompanion _companion(Object? value) {
-    final data = GroupClient.object(value);
-    return (
-      name: data['name'] as String,
-      days: data['days'] as int,
-      lastAt: DateTime.fromMillisecondsSinceEpoch(data['lastAtMs'] as int),
     );
   }
 }

@@ -8,18 +8,19 @@ import re
 
 resources = Path(__file__).resolve().parents[2] / "main" / "resources"
 schema = (resources / "group-schema.sql").read_text(encoding="utf-8")
-reset = (resources / "group-reset.sql").read_text(encoding="utf-8")
-seed = (resources / "group-seed.sql").read_text(encoding="utf-8")
-proximity = (resources / "group-proximity-schema.sql").read_text(encoding="utf-8")
+reset = (Path(__file__).resolve().parent / "fixtures/group-reset-test-fixture.sql").read_text(encoding="utf-8")
+assert {p.name for p in resources.glob("group-*.sql")} == {"group-schema.sql", "group-demo-seed.sql"}
+assert not list((resources / "migrations").glob("*.sql"))
+assert not (resources / "maintenance/group-demo-cleanup.sql").exists()
 
 tables = dict(re.findall(
     r"CREATE TABLE IF NOT EXISTS (group_\w+)\s*\((.*?)\) ENGINE=InnoDB",
     schema, re.S,
 ))
-assert len(tables) == 36
+assert len(tables) == 37 and 'group_demo_initialization' in tables
 assert len(re.findall(r"CREATE OR REPLACE VIEW group_\w+", schema)) == 2
 deleted = re.findall(r"DELETE FROM (group_\w+);", reset)
-assert len(deleted) == len(tables) and set(deleted) == set(tables)
+assert len(deleted) == 36 and set(deleted) == set(tables) - {'group_demo_initialization'}
 for table, definition in tables.items():
     for parent in re.findall(r"REFERENCES (group_\w+)\(", definition):
         assert parent in tables
@@ -31,17 +32,20 @@ assert "closed_at DATETIME(3) NULL" in tables["group_club"]
 assert "created_at DATETIME(3) NULL" in tables["group_club_notice"]
 assert "image_data MEDIUMBLOB NULL" in tables["group_club_post"]
 assert not re.search(r"\b(?:DROP DATABASE|DROP TABLE|TRUNCATE TABLE|DELETE FROM)\b", schema, re.I)
-for file in sorted((resources / "migrations").glob("*.sql")):
-    migration = file.read_text(encoding="utf-8").split("USE rally;", 1)[1].strip()
-    assert migration in schema, file.name
-    if "proximity" in file.name:
-        assert migration in proximity
-assert seed.startswith("-- 개발 DB")
-assert "SET @group_seed_login_id = NULL;" in seed
-assert "IF @group_seed_login_id IS NULL OR NOT EXISTS" in seed
-assert not re.search(r"\b(?:DELETE FROM|TRUNCATE TABLE|DROP TABLE|DROP DATABASE)\b", seed, re.I)
-assert set(re.findall(r"INSERT INTO (group_\w+)", seed)) <= set(tables)
-print("PASS: 36 tables, 2 views, reset dependency order, migration parity, safe seed defaults")
+# All historical upgrades are managed in the single schema file.
+for procedure in (
+    "rally_upgrade_group_proximity_pairs", "rally_upgrade_group_venue_info",
+    "rally_upgrade_group_workspace", "rally_upgrade_group_club_management",
+    "rally_upgrade_group_application_message", "rally_upgrade_group_roles_and_levels",
+    "rally_upgrade_match_score",
+):
+    assert f"CALL {procedure}();" in schema, procedure
+demo = (resources / "group-demo-seed.sql").read_text(encoding="utf-8")
+assert not re.search(r"\b(?:DELETE|TRUNCATE|ALTER|DROP TABLE|DROP DATABASE)\b", demo, re.I)
+assert set(re.findall(r"INSERT INTO (group_\w+)", demo)) <= set(tables)
+assert 'INSERT IGNORE INTO group_demo_initialization' in demo
+assert 'IF ROW_COUNT() = 0 THEN' in demo
+print("PASS: 36 group tables + seed marker, 2 views, test reset dependency order, single schema, one-time demo seed")
 
 common = (resources / "rally.sql").read_text(encoding="utf-8")
 assert not re.search(r"\b(?:DROP DATABASE|DROP TABLE|TRUNCATE TABLE|DELETE FROM)\b", common, re.I)

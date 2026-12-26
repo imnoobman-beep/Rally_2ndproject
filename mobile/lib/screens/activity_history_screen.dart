@@ -11,6 +11,7 @@ import 'activity_links_section.dart';
 import 'club_detail.dart';
 import 'club_event_detail.dart';
 import 'group_widgets.dart';
+import 'joint_activity_section.dart';
 import 'recruitment_activity.dart';
 
 /// 읽지 못한 쪽은 null입니다.
@@ -158,7 +159,7 @@ class _ActivityHistoryScreenState extends State<ActivityHistoryScreen> {
               _tile(
                 event.title,
                 '${event.clubName} · ${groupDate(context, event.startsAt)}\n'
-                '${event.guest ? '게스트 참가' : '참가 확정'} · 출석 ${event.checkIn.label}',
+                '${event.guest ? '게스트 참가' : '참가 확정'} · ${event.checkIn == ClubCheckInStatus.unmarked ? '출석 미기록' : event.checkIn.label}',
                 // 게스트에게는 동호회 일정 상세가 열리지 않습니다.
                 event.guest
                     ? null
@@ -191,11 +192,19 @@ class _ActivityHistoryScreenState extends State<ActivityHistoryScreen> {
         ..._section(
           counted('companions', '블루투스 공동 활동', '(${companions.length}명)'),
           [
-            for (final person in companions)
-              _tile(
-                person.name,
-                '함께 활동한 날 ${person.days}일 · 최근 ${groupDay(person.lastAt)}',
-                null,
+            for (final person in companions.take(5)) CompanionTile(person),
+            if (companions.isNotEmpty)
+              Align(
+                alignment: Alignment.centerRight,
+                child: TextButton(
+                  onPressed: () => _open(
+                    JointActivityScreen(
+                      transport: widget.api.transport,
+                      recruitmentApi: widget.api,
+                    ),
+                  ),
+                  child: const Text('함께 운동한 기록 전체 보기'),
+                ),
               ),
           ],
           failed: missing('companions'),
@@ -255,7 +264,12 @@ class _ActivityHistoryScreenState extends State<ActivityHistoryScreen> {
     final score = MatchScore.fromMatch(match);
     if (score.isEmpty) return '점수 미등록';
     final outcome = _outcome(match);
-    return outcome.isEmpty ? score.summary : '${score.summary} · $outcome';
+    if (outcome.isEmpty) return score.summary;
+    // 점수는 등록자 기준으로 저장되므로 상대로 뛴 경기는 내 점수를 앞에 놓습니다.
+    final summary = matchViewerSide(match, widget.memberId) > 0
+        ? score.summary.split(' : ').reversed.join(' : ')
+        : score.summary;
+    return '$summary · $outcome';
   }
 
   List<Widget> _section(

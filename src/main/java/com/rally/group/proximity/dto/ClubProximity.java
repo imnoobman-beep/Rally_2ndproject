@@ -32,10 +32,19 @@ public final class ClubProximity {
     public static class Eligibility {
         public final boolean allowed;
         public final long validUntilMs;
+        /** Only for an allowed member of the same club. */
+        public Peer peer;
         public Eligibility(boolean allowed, long validUntilMs) {
             this.allowed = allowed;
             this.validUntilMs = validUntilMs;
         }
+    }
+
+    /** A nearby member with what both have already recorded together. The key matches the history. */
+    public static class Peer {
+        public String key, name, level;
+        public int days;
+        public long totalMs, lastAtMs;
     }
 
     public static class ObservationResult {

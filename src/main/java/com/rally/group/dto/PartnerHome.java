@@ -6,11 +6,15 @@ public final class PartnerHome {
     public final Preference preference;
     public final List<Suggestion> suggestions;
     public final List<Match> matches;
+    /** Members Bluetooth recorded nearby, the most frequent and recent first. */
+    public final List<ActivityHistory.Companion> companions;
 
-    public PartnerHome(Preference preference, List<Suggestion> suggestions, List<Match> matches) {
+    public PartnerHome(Preference preference, List<Suggestion> suggestions, List<Match> matches,
+            List<ActivityHistory.Companion> companions) {
         this.preference = preference;
         this.suggestions = suggestions;
         this.matches = matches;
+        this.companions = companions;
     }
 
     public static class Preference {
@@ -41,6 +45,8 @@ public final class PartnerHome {
         @com.fasterxml.jackson.annotation.JsonIgnore public String partnerActor;
         /** Korean calendar days Bluetooth recorded both partners near each other. */
         public int daysTogether;
+        /** Level, joint exercise and shared matches of the partner. */
+        public ActivityHistory.Companion record;
 
         public Match(RecruitmentDto post, String partner) {
             this.post = post;

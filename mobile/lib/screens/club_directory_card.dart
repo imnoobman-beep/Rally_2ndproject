@@ -62,17 +62,13 @@ class MyClubCard extends StatelessWidget {
                             style: TextStyle(color: colors.onPrimary),
                           ),
                         ),
-                        Flexible(
-                          child: Text(
-                            role,
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: TextStyle(
-                              fontFamily: AppText.family,
-                              fontSize: AppText.itemSize,
-                              fontWeight: AppText.itemWeight,
-                              color: colors.onPrimary,
-                            ),
+                        Text(
+                          role,
+                          style: TextStyle(
+                            fontFamily: AppText.family,
+                            fontSize: AppText.itemSize,
+                            fontWeight: AppText.itemWeight,
+                            color: colors.onPrimary,
                           ),
                         ),
                       ],

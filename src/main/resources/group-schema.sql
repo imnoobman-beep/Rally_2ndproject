@@ -1,8 +1,10 @@
--- 기존 팀원: 이 파일 전체만 실행 (다른 마이그레이션/초기화/시드 실행 불필요).
--- 모임 탭 설치/갱신 진입점 (MySQL 8.4). 전체 복사 후 실행 가능.
--- 기존 데이터 보존. 다른 탭 테이블은 아래 예외 말고는 생성하거나 변경하지 않는다.
--- 예외: 회원 테이블(member)의 급수·구력 열, 경기 테이블(match_entry)의 점수 열과 match_journal 테이블이 없으면 추가한다.
--- 변경 이력: migrations/README.md. 신규 변경은 번호별 SQL에도 기록한다.
+-- RALLY 모임 탭 설치·갱신 단일 진입점 (MySQL 8.4).
+-- 기존 rally 공용 DB에 이 파일 전체를 실행한다. 반복 실행 가능하며 기존 데이터를 삭제하지 않는다.
+-- 신규 DB는 공용 rally.sql로 회원·경기·영상 분석 기본 테이블을 먼저 설치한다.
+-- 모임 테스트 데이터는 별도 group-demo-seed.sql로 최초 한 번만 선택 적용한다.
+-- 회원 급수·경력, 경기 점수 버전 및 match_journal의 연동 호환 갱신을 포함한다.
+-- 새 변경은 최신 CREATE 정의와 information_schema 기반 멱등 갱신으로 이 파일에만 누적한다.
+-- 상세 변경 이력: group-schema-history.md 및 Git.
 
 CREATE DATABASE IF NOT EXISTS rally CHARACTER SET utf8mb4;
 USE rally;
@@ -642,4 +644,12 @@ CREATE TABLE IF NOT EXISTS group_venue_review (
     UNIQUE (event_id, actor),
     CHECK (rating BETWEEN 1 AND 5),
     FOREIGN KEY (event_id) REFERENCES group_club_event(id)
+) ENGINE=InnoDB DEFAULT CHARACTER SET utf8mb4;
+
+-- 최초 개발용 더미 초기화 이력: 구조 갱신이나 사용자 데이터 수정·삭제와 별개로 보존한다.
+CREATE TABLE IF NOT EXISTS group_demo_initialization (
+    seed_key VARCHAR(64) PRIMARY KEY,
+    reference_kst DATETIME(3) NULL,
+    initialized_at_utc DATETIME(3) NOT NULL,
+    origin VARCHAR(16) NOT NULL
 ) ENGINE=InnoDB DEFAULT CHARACTER SET utf8mb4;

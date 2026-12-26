@@ -16,6 +16,7 @@ import 'club_editor.dart';
 import 'club_proximity_screen.dart';
 import 'club_proximity_widgets.dart';
 import 'group_my_activity.dart';
+import 'joint_activity_section.dart';
 import 'group_widgets.dart';
 import 'group_nearby_filter.dart';
 
@@ -330,6 +331,7 @@ class _ClubDirectoryState extends State<ClubDirectory> {
                                             widget.recruitmentApi.transport,
                                             club.id,
                                           ),
+                                          clubName: club.name,
                                           compact: true,
                                           onlyRunning: false,
                                           margin: const EdgeInsets.only(top: 8),
@@ -351,6 +353,15 @@ class _ClubDirectoryState extends State<ClubDirectory> {
                       ],
                     ),
               if (widget.mine) ...[
+                if (clubs.isNotEmpty)
+                  JointActivitySection(
+                    key: ValueKey(_clubs),
+                    transport: widget.recruitmentApi.transport,
+                    recruitmentApi: widget.recruitmentApi,
+                    title: '최근 함께 운동한 회원',
+                    people: 2,
+                    sessions: 0,
+                  ),
                 const SizedBox(height: 8),
                 Wrap(
                   alignment: WrapAlignment.center,

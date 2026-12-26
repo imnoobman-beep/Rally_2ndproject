@@ -103,6 +103,11 @@ public final class ClubProximityCheck {
                 return row;
             });
         }
+        @Override public Peer peer(String actor, String peerActor) {
+            Peer peer = new Peer();
+            peer.key = peerActor;
+            return peer;
+        }
         @Override public boolean matched(long id) {
             return pairs.stream().anyMatch(p -> p.first == id || p.second == id);
         }
@@ -180,6 +185,8 @@ public final class ClubProximityCheck {
         equal(false, a.token.equals(b.token));
         equal(ClubProximityService.LEASE_MS, a.expiresAtMs - a.issuedAtMs);
         equal(true, service.checkPeer(1, A, pair(a.token, b.token)).allowed);
+        equal(B, service.checkPeer(1, A, pair(a.token, b.token)).peer.key);
+        equal(null, service.checkPeer(1, A, pair(a.token, c.token)).peer);
         service.requireActive(1, A, a.token);
         denied(HttpStatus.FORBIDDEN, () -> service.requireActive(1, B, a.token));
         equal(false, service.checkPeer(1, A, pair(a.token, c.token)).allowed);

@@ -47,6 +47,12 @@ class ProximityTracker<T extends Object> {
     _records.map((id, record) => MapEntry(id, record.state)),
   );
 
+  /// 근접이 확정된 참가자. 후보는 포함하지 않는다.
+  Map<T, ProximityRecord> get confirmed => {
+    for (final entry in _records.entries)
+      if (entry.value.state == ProximityState.confirmed) entry.key: entry.value,
+  };
+
   int get candidateCount => _records.values
       .where((record) => record.state == ProximityState.candidate)
       .length;

@@ -12,6 +12,7 @@ import com.rally.group.dao.RecruitmentDao;
 import com.rally.group.dto.ActivityLinks.*;
 import com.rally.group.dto.ClubCommunity.CheckIn;
 import com.rally.group.dto.ClubCommunity.Event;
+import com.rally.group.dto.JointActivity;
 import com.rally.group.dto.RecruitmentDto;
 import com.rally.group.dto.RecruitmentDto.Type;
 import com.rally.group.proximity.dao.ClubProximityDao;
@@ -79,6 +80,15 @@ public class ActivityLinkService {
         List<String> confirmed = List.of();
         Event event;
 
+        long startMs() {
+            return start.toEpochMilli();
+        }
+
+        /** Without a written end the activity is taken to last four hours. */
+        long endMs() {
+            return (end == null ? start.plus(4, ChronoUnit.HOURS) : end).toEpochMilli();
+        }
+
         String kind() {
             return target == Target.EVENT ? "EVENT" : "RECRUITMENT";
         }
@@ -144,6 +154,8 @@ public class ActivityLinkService {
                 people.forEach((person, row) -> row.nearby = peers.contains(person));
             }
             view.people = new ArrayList<>(people.values());
+            view.linkedVideos = links.myAnalyses(actor).stream().filter(row -> actor.equals(row.actor))
+                    .map(row -> row.videoId).collect(Collectors.toList());
         }
         if (activity.target != Target.MATCH) view.matches = linkedMatches(activity, actor);
         view.analyses = links.analyses(activity.target, activity.id).stream()
@@ -154,9 +166,8 @@ public class ActivityLinkService {
     }
 
     private Set<String> nearby(Activity activity, String actor) {
-        Instant end = activity.end == null ? activity.start.plus(4, ChronoUnit.HOURS) : activity.end;
-        return proximity.peers(actor, activity.start.minus(30, ChronoUnit.MINUTES).toEpochMilli(),
-                end.plus(30, ChronoUnit.MINUTES).toEpochMilli());
+        return proximity.peers(actor, activity.target == Target.EVENT ? activity.clubId : null,
+                activity.startMs(), activity.endMs());
     }
 
     private boolean canAddMatch(Activity activity, String actor) {
@@ -424,6 +435,17 @@ public class ActivityLinkService {
         return clubs.checkIns(activity.clubId, eventId, actor).stream().map((CheckIn row) -> row.key)
                 .filter(key -> peers.stream().anyMatch(peer -> key.equals(sha256(eventId + ":" + peer))))
                 .collect(Collectors.toList());
+    }
+
+    /** Who the viewer's phone recorded during the event, with only the time inside it. Attendance is still marked by hand. */
+    public List<JointActivity.Person> eventRecords(long eventId, String actor) {
+        Activity activity = activity(Target.EVENT, eventId, actor);
+        List<ClubProximityDao.JointRow> rows = proximity.joint(actor).stream()
+                .filter(row -> row.clubId == activity.clubId).collect(Collectors.toList());
+        Map<String, JointActivity.Person> people = JointActivityService.people(
+                JointActivityService.during(rows, activity.startMs(), activity.endMs()));
+        people.forEach((person, row) -> row.participant = activity.confirmed.contains(person));
+        return new ArrayList<>(people.values());
     }
 
     private static String sha256(String value) {

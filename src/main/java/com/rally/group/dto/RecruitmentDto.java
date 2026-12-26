@@ -15,6 +15,7 @@ public final class RecruitmentDto {
     public final int capacity, approved, fee, remaining;
     public final Long clubId, eventId;
     public VenueInfo venueInfo;
+    @com.fasterxml.jackson.annotation.JsonIgnore public String authorActor;
     public final Lifecycle lifecycle;
     public final State state;
 

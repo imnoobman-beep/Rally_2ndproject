@@ -105,12 +105,21 @@ class _ClubCheckInScreenState extends State<ClubCheckInScreen> {
                 '출석 ${roster.where((person) => person.status == ClubCheckInStatus.present).length}명 / 확정 ${roster.length}명',
               ),
             if (_manager && _nearby.isNotEmpty)
-              const Text('근접 기록은 내 휴대전화의 블루투스 기록입니다. 출석은 직접 확인해 기록해 주세요.'),
+              Text(
+                '근접 기록은 내 휴대전화의 블루투스 기록입니다. 출석은 직접 확인해 기록해 주세요.'
+                '${switch (roster.where((person) => person.status == ClubCheckInStatus.unmarked && _nearby.contains(person.key)).length) {
+                  0 => '',
+                  final count => '\n근접 기록이 있는 미기록 참가자 $count명',
+                }}',
+              ),
             const SizedBox(height: 10),
             if (roster.isEmpty) const GroupEmpty('확정 참가자가 없습니다.'),
             for (final person in roster)
               ListTile(
                 contentPadding: EdgeInsets.zero,
+                leading: _manager && _nearby.contains(person.key)
+                    ? const Icon(Icons.bluetooth_connected)
+                    : const Icon(Icons.person_outline),
                 title: Text(person.name),
                 subtitle: Text(
                   '${person.status.label}${_manager && _nearby.contains(person.key) ? ' · 근접 기록 있음' : ''}',

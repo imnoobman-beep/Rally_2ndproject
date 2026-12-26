@@ -5,6 +5,7 @@ import 'dart:math' as math;
 import 'package:material_ui/material_ui.dart';
 
 import '../services/group_client.dart';
+import '../services/proximity/ble_service.dart';
 import '../services/proximity/club_proximity_api.dart';
 import '../services/proximity/club_proximity_controller.dart';
 
@@ -24,9 +25,70 @@ String proximityPhaseLabel(ClubActivityPhase phase) => switch (phase) {
   ClubActivityPhase.idle => '활동 시작 전',
   ClubActivityPhase.starting => '활동 시작 준비 중',
   ClubActivityPhase.active => '활동 기록 중',
+  ClubActivityPhase.paused => '잠시 멈춤',
   ClubActivityPhase.stopping => '활동 종료 처리 중',
   ClubActivityPhase.cleanupRequired => '종료 확인 필요',
 };
+
+String? proximityReadinessLabel(ClubBleReadiness readiness) =>
+    switch (readiness) {
+      ClubBleReadiness.checking => '블루투스 상태 확인 중',
+      ClubBleReadiness.ready => null,
+      ClubBleReadiness.unsupported =>
+        'Android 12 이상 및 BLE 송수신 지원 기기에서 사용할 수 있어요.',
+      ClubBleReadiness.permissionRequired => '활동 시작 시 주변 기기 권한을 허용해 주세요.',
+      ClubBleReadiness.permissionBlocked => '주변 기기 권한이 차단되었어요. 앱 설정에서 허용해 주세요.',
+      ClubBleReadiness.bluetoothOff => '블루투스가 꺼져 있어요. 기기 설정에서 켜 주세요.',
+      ClubBleReadiness.locationServicesOff => '기기의 위치 서비스 설정을 확인해 주세요.',
+      ClubBleReadiness.unavailable => '블루투스 상태를 확인할 수 없어요. 다시 확인해 주세요.',
+    };
+
+const proximityConsent =
+    '켜 두면 같은 동호회에서 동의하고 켠 회원과 서로를 인식하고, 함께 운동한 시간을 기록해요. '
+    '다른 화면으로 옮겨도 이어지고 최대 2시간 뒤에 꺼져요. '
+    '앱을 벗어나거나 블루투스를 끄면 멈췄다가 돌아오면 이어져요.';
+
+/// 화면을 옮기지 않고 근접 인식을 켜고 끕니다. 켤 때마다 동의를 받습니다.
+Future<void> toggleClubProximity(
+  BuildContext context,
+  ClubProximityApi api, {
+  String? clubName,
+  required VoidCallback onOpen,
+}) async {
+  final running = ClubProximityController.ownerFor(api);
+  if (running != null) return running.stop();
+  final agreed = await showDialog<bool>(
+    context: context,
+    builder: (context) => AlertDialog(
+      title: const Text('근접 인식을 켤까요?'),
+      content: const SingleChildScrollView(child: Text(proximityConsent)),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.pop(context, false),
+          child: const Text('돌아가기'),
+        ),
+        FilledButton(
+          onPressed: () => Navigator.pop(context, true),
+          child: const Text('동의하고 켜기'),
+        ),
+      ],
+    ),
+  );
+  if (agreed != true) return;
+  final result = await ClubProximityController.enable(api, clubName: clubName);
+  if (result.enabled || !context.mounted) return;
+  final reason = result.anotherActivity
+      ? '다른 동호회에서 근접 인식을 켜 두었어요. 먼저 꺼 주세요.'
+      : result.error ??
+            proximityReadinessLabel(result.readiness) ??
+            '근접 인식을 켜지 못했어요. 자세한 상태를 확인해 주세요.';
+  ScaffoldMessenger.maybeOf(context)?.showSnackBar(
+    SnackBar(
+      content: Text(reason),
+      action: SnackBarAction(label: '상태 보기', onPressed: onOpen),
+    ),
+  );
+}
 
 /// Reactive entry point, without acquiring another controller or starting BLE.
 class ClubProximityEntry extends StatelessWidget {
@@ -35,6 +97,7 @@ class ClubProximityEntry extends StatelessWidget {
     required this.api,
     required this.onOpen,
     this.title = '함께 운동하기',
+    this.clubName,
     this.onlyRunning = false,
     this.compact = false,
     this.margin = EdgeInsets.zero,
@@ -43,6 +106,7 @@ class ClubProximityEntry extends StatelessWidget {
   final ClubProximityApi api;
   final VoidCallback onOpen;
   final String title;
+  final String? clubName;
   final bool onlyRunning, compact;
   final EdgeInsetsGeometry margin;
 
@@ -122,7 +186,7 @@ class ClubProximityEntry extends StatelessWidget {
                           const SizedBox(height: 4),
                           Text(
                             phase == ClubActivityPhase.idle
-                                ? '주변 동호회원과 활동을 기록하세요'
+                                ? '켜면 회원을 자동 인식해요'
                                 : proximityPhaseLabel(phase),
                             style: theme.textTheme.bodySmall?.copyWith(
                               color: phase == ClubActivityPhase.idle
@@ -131,6 +195,22 @@ class ClubProximityEntry extends StatelessWidget {
                             ),
                           ),
                         ],
+                      ),
+                    ),
+                    Semantics(
+                      label: '$title 근접 인식',
+                      child: Switch(
+                        value: owner != null,
+                        activeThumbColor: proximityForest,
+                        activeTrackColor: proximityLime,
+                        onChanged: owner != null && owner.busy
+                            ? null
+                            : (_) => toggleClubProximity(
+                                context,
+                                api,
+                                clubName: clubName,
+                                onOpen: onOpen,
+                              ),
                       ),
                     ),
                     Icon(Icons.chevron_right_rounded, color: foreground),

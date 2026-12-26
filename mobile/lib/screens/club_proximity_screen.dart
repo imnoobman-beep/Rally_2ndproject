@@ -6,9 +6,9 @@ import '../services/proximity/ble_service.dart';
 import '../services/proximity/club_proximity_api.dart';
 import '../services/proximity/club_proximity_controller.dart';
 import '../services/proximity/club_proximity_history.dart';
-import 'club_proximity_feedback.dart';
 import 'club_proximity_widgets.dart';
 import 'group_widgets.dart';
+import 'joint_activity_section.dart';
 
 class ClubProximityScreen extends StatefulWidget {
   final ClubProximityApi api;
@@ -49,16 +49,11 @@ class _ClubProximityScreenState extends State<ClubProximityScreen> {
     return '${d.inSeconds}초';
   }
 
-  String? _readinessLabel(ClubBleReadiness readiness) => switch (readiness) {
-    ClubBleReadiness.checking => '블루투스 상태 확인 중',
-    ClubBleReadiness.ready => null,
-    ClubBleReadiness.unsupported =>
-      'Android 12 이상 및 BLE 송수신 지원 기기에서 사용할 수 있어요.',
-    ClubBleReadiness.permissionRequired => '활동 시작 시 주변 기기 권한을 허용해 주세요.',
-    ClubBleReadiness.permissionBlocked => '주변 기기 권한이 차단되었어요. 앱 설정에서 허용해 주세요.',
-    ClubBleReadiness.bluetoothOff => '블루투스가 꺼져 있어요. 기기 설정에서 켜 주세요.',
-    ClubBleReadiness.locationServicesOff => '기기의 위치 서비스 설정을 확인해 주세요.',
-    ClubBleReadiness.unavailable => '블루투스 상태를 확인할 수 없어요. 다시 확인해 주세요.',
+  String _pauseLabel(ClubActivityEndReason? reason) => switch (reason) {
+    ClubActivityEndReason.bluetoothUnavailable =>
+      '블루투스 상태가 바뀌어 잠시 멈췄어요. 다시 켜면 이어서 인식해요.',
+    ClubActivityEndReason.scanFailed => '탐색이 끊겨 잠시 멈췄어요. 자동으로 다시 시도해요.',
+    _ => '앱을 벗어난 동안 잠시 멈췄어요. 이어서 인식할 준비를 하고 있어요.',
   };
 
   String? _endLabel(ClubActivityEndReason? reason) => switch (reason) {
@@ -108,14 +103,12 @@ class _ClubProximityScreenState extends State<ClubProximityScreen> {
             children: [
               Text('함께 운동하기 안내', style: Theme.of(context).textTheme.titleLarge),
               const SizedBox(height: 16),
-              const Text('같은 동호회의 동의한 회원이 각자 활동을 시작하면 근접 여부를 인식할 수 있어요.'),
+              const Text(proximityConsent),
+              const SizedBox(height: 12),
+              const Text('앱을 완전히 닫으면 인식도 끝나요. 한 번에 한 동호회에서만 켤 수 있어요.'),
               const SizedBox(height: 12),
               const Text(
-                '최대 2시간 동안 작동하며 앱이 화면에 표시되는 동안에만 탐색해요. 앱을 벗어나면 자동 종료됩니다.',
-              ),
-              const SizedBox(height: 12),
-              const Text(
-                '탐색 원은 블루투스 작동 표시이며 회원의 위치나 정확한 거리를 나타내지 않아요. 서로의 관측 기록이 일치한 구간만 활동 이력에 남으며 실제 경기 시간이나 출석을 의미하지 않아요.',
+                '탐색 원은 블루투스 작동 표시이며 회원의 위치나 정확한 거리를 나타내지 않아요. 서로의 기록이 일치해야 함께 운동한 기록이 되고, 출석이나 경기 결과로 자동 등록되지 않아요.',
               ),
               const SizedBox(height: 16),
               SizedBox(
@@ -133,51 +126,61 @@ class _ClubProximityScreenState extends State<ClubProximityScreen> {
   }
 
   @override
-  Widget build(BuildContext context) => ClubProximityFeedback(
-    api: widget.api,
-    child: ListenableBuilder(
-      listenable: _changes,
-      builder: (context, _) {
-        final a = _activity;
-        return Scaffold(
-          appBar: AppBar(
-            title: const Text('함께 운동하기'),
-            actions: [
-              IconButton(
-                tooltip: '이용 안내',
-                onPressed: _showGuide,
-                icon: const Icon(Icons.info_outline),
+  Widget build(BuildContext context) => ListenableBuilder(
+    listenable: _changes,
+    builder: (context, _) {
+      final a = _activity;
+      return Scaffold(
+        appBar: AppBar(
+          title: const Text('함께 운동하기'),
+          actions: [
+            IconButton(
+              tooltip: '이용 안내',
+              onPressed: _showGuide,
+              icon: const Icon(Icons.info_outline),
+            ),
+          ],
+        ),
+        body: SafeArea(
+          bottom: false,
+          child: LayoutBuilder(
+            builder: (context, constraints) => ListView(
+              padding: EdgeInsets.fromLTRB(
+                constraints.maxWidth > 600
+                    ? (constraints.maxWidth - 560) / 2
+                    : 16,
+                12,
+                constraints.maxWidth > 600
+                    ? (constraints.maxWidth - 560) / 2
+                    : 16,
+                24,
               ),
-            ],
-          ),
-          body: SafeArea(
-            bottom: false,
-            child: LayoutBuilder(
-              builder: (context, constraints) => ListView(
-                padding: EdgeInsets.fromLTRB(
-                  constraints.maxWidth > 600
-                      ? (constraints.maxWidth - 560) / 2
-                      : 16,
-                  12,
-                  constraints.maxWidth > 600
-                      ? (constraints.maxWidth - 560) / 2
-                      : 16,
-                  24,
-                ),
-                children: [
-                  _hero(context, a),
-                  _status(context, a),
-                  _syncStatus(context, a),
-                  const SizedBox(height: 24),
-                  _history(context, a),
-                ],
-              ),
+              children: [
+                _hero(context, a),
+                _recognized(context, a),
+                _status(context, a),
+                _syncStatus(context, a),
+                const SizedBox(height: 24),
+                _history(context, a),
+                const SizedBox(height: 24),
+                if (!a.accessDenied)
+                  JointActivitySection(
+                    // 새 공동 기록이 확인되면 다시 읽습니다.
+                    key: ValueKey(a.matchedObservations),
+                    transport: widget.api.transport,
+                    clubId: widget.api.clubId,
+                    title: '지금까지 함께 운동한 기록',
+                    people: 0,
+                    sessions: 0,
+                    stats: true,
+                  ),
+              ],
             ),
           ),
-          bottomNavigationBar: _actionBar(context, a),
-        );
-      },
-    ),
+        ),
+        bottomNavigationBar: _actionBar(context, a),
+      );
+    },
   );
 
   Widget _hero(BuildContext context, ClubProximityController a) {
@@ -225,6 +228,11 @@ class _ClubProximityScreenState extends State<ClubProximityScreen> {
               ),
             ],
           ),
+          if (a.mock)
+            const Text(
+              '모의 인식 사용 중 · 실제 블루투스가 아니며 기록이 저장되지 않아요.',
+              style: TextStyle(color: Color(0xffffca84)),
+            ),
           const SizedBox(height: 12),
           ClubProximityRadar(
             active: active,
@@ -239,6 +247,8 @@ class _ClubProximityScreenState extends State<ClubProximityScreen> {
                       : a.verifyingPeer || a.candidateCount > 0
                       ? '주변 회원 확인 중'
                       : '주변 동호회원 탐색 중')
+                : a.enabled
+                ? '돌아오면 이어서 인식해요'
                 : '주변 동호회원과 함께 활동해 보세요',
             textAlign: TextAlign.center,
             style: Theme.of(context).textTheme.titleMedium?.copyWith(
@@ -288,11 +298,64 @@ class _ClubProximityScreenState extends State<ClubProximityScreen> {
             ),
           ] else
             const Text(
-              '동의한 같은 동호회 회원과 근접 활동을 기록해요. 최대 2시간, 앱을 벗어나면 자동 종료돼요.',
+              '같은 동호회 회원과 서로 동의하고 켜면 다른 화면에서도 인식해요. 최대 2시간 이어져요.',
               textAlign: TextAlign.center,
               style: TextStyle(color: muted, height: 1.5),
             ),
         ],
+      ),
+    );
+  }
+
+  /// 켠 뒤로 확인된 회원. 확인 중인 신호는 이름 없이 수만 보여 줍니다.
+  Widget _recognized(BuildContext context, ClubProximityController a) {
+    final members = a.recognized;
+    if (!a.enabled && members.isEmpty) return const SizedBox.shrink();
+    final theme = Theme.of(context);
+    return Padding(
+      padding: const EdgeInsets.only(top: 12),
+      child: Card(
+        margin: EdgeInsets.zero,
+        child: Padding(
+          padding: const EdgeInsets.all(16),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Text(
+                members.isEmpty
+                    ? '이번에 인식한 회원'
+                    : '이번에 인식한 회원 ${members.length}명',
+                style: theme.textTheme.titleMedium,
+              ),
+              if (members.isEmpty)
+                const Padding(
+                  padding: EdgeInsets.only(top: 8),
+                  child: Text('아직 없어요. 상대도 같은 동호회에서 근접 인식을 켜야 해요.'),
+                ),
+              for (final member in members)
+                ListTile(
+                  contentPadding: EdgeInsets.zero,
+                  leading: CircleAvatar(
+                    backgroundColor: member.near ? proximityLime : null,
+                    foregroundColor: member.near ? proximityForest : null,
+                    child: const Icon(Icons.person_outline),
+                  ),
+                  title: Text(
+                    [member.peer.name, ?member.peer.level].join(' · '),
+                  ),
+                  subtitle: Text(
+                    '${member.near ? '지금 근접' : '신호 없음 · ${groupTime(member.lastAt)}까지'} · ${_duration(member.total.inMilliseconds)}\n'
+                    '${member.peer.days == 0 ? '처음 함께 운동해요' : '이전에 함께 운동한 날 ${member.peer.days}일'}',
+                  ),
+                ),
+              if (members.isNotEmpty)
+                Text(
+                  '내 휴대전화가 인식한 시간이에요. 상대의 기록과 일치하면 함께 운동한 기록이 돼요.',
+                  style: theme.textTheme.bodySmall,
+                ),
+            ],
+          ),
+        ),
       ),
     );
   }
@@ -334,8 +397,8 @@ class _ClubProximityScreenState extends State<ClubProximityScreen> {
   Widget _status(BuildContext context, ClubProximityController a) {
     final messages = <String>[
       if (!a.active) ...[
-        ?_endLabel(a.endReason),
-        ?_readinessLabel(a.readiness),
+        if (a.enabled) _pauseLabel(a.endReason) else ?_endLabel(a.endReason),
+        ?proximityReadinessLabel(a.readiness),
       ],
       if (a.anotherActivity) '다른 동호회 활동 또는 종료 처리가 진행 중이에요. 먼저 해당 활동을 종료해 주세요.',
       if (a.accessDenied) '현재 회원 권한을 확인해 주세요.',
@@ -380,6 +443,11 @@ class _ClubProximityScreenState extends State<ClubProximityScreen> {
                   padding: const EdgeInsets.only(top: 8),
                   child: Text(message),
                 ),
+              if (a.enabled && !a.active && _needsSettings(a))
+                TextButton(
+                  onPressed: a.openSettings,
+                  child: const Text('기기 설정 열기'),
+                ),
               if (!a.active &&
                   !a.busy &&
                   !a.accessDenied &&
@@ -406,9 +474,9 @@ class _ClubProximityScreenState extends State<ClubProximityScreen> {
   Widget _actionBar(BuildContext context, ClubProximityController a) {
     final String label;
     final VoidCallback? action;
-    if (a.active || a.cleanupPending) {
+    if (a.active || a.cleanupPending || a.enabled) {
       label = a.busy
-          ? '활동 종료 처리 중'
+          ? (a.enabled ? '다시 연결하는 중' : '활동 종료 처리 중')
           : a.cleanupPending
           ? '블루투스 종료 재시도'
           : '활동 종료';
@@ -471,7 +539,9 @@ class _ClubProximityScreenState extends State<ClubProximityScreen> {
                     backgroundColor: a.active
                         ? Theme.of(context).colorScheme.error
                         : proximityForest,
-                    foregroundColor: Colors.white,
+                    foregroundColor: a.active
+                        ? Theme.of(context).colorScheme.onError
+                        : Colors.white,
                   ),
                   child: Text(label, textAlign: TextAlign.center),
                 ),
@@ -583,7 +653,7 @@ class _ClubProximityScreenState extends State<ClubProximityScreen> {
           children: [
             Expanded(
               child: Text(
-                '함께 활동한 회원',
+                '날짜별 함께 운동한 회원',
                 style: theme.textTheme.titleLarge?.copyWith(
                   fontFamily: AppText.family,
                   fontSize: AppText.subtitleSize,
@@ -675,11 +745,11 @@ class _ClubProximityScreenState extends State<ClubProximityScreen> {
               fontWeight: AppText.subtitleWeight,
             ),
           ),
-          const SizedBox(height: 6),
-          Text(
-            '제출한 관측: 일치 ${a.matchedObservations}개 · 미확정 ${a.unmatchedObservations}개',
-            style: theme.textTheme.bodySmall,
-          ),
+          if (a.unmatchedObservations! > 0)
+            Text(
+              '상대의 기록을 기다리는 인식 ${a.unmatchedObservations}건',
+              style: theme.textTheme.bodySmall,
+            ),
           const SizedBox(height: 8),
         ],
         if (summaries.isEmpty && !a.loadingHistory && a.historyError == null)
@@ -712,39 +782,12 @@ class _ClubProximityScreenState extends State<ClubProximityScreen> {
             ),
           ),
         for (final person in summaries)
-          Padding(
-            padding: const EdgeInsets.only(bottom: 8),
-            child: Card(
-              margin: EdgeInsets.zero,
-              child: Padding(
-                padding: const EdgeInsets.all(14),
-                child: Row(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    const CircleAvatar(child: Icon(Icons.person_outline)),
-                    const SizedBox(width: 12),
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(
-                            person.peer,
-                            style: theme.textTheme.titleMedium?.copyWith(
-                              fontFamily: AppText.family,
-                              fontSize: AppText.itemSize,
-                              fontWeight: AppText.itemWeight,
-                            ),
-                          ),
-                          const SizedBox(height: 4),
-                          Text(
-                            '공통 근접 구간 ${person.intervals}회 · ${_duration(person.durationMs)}',
-                          ),
-                        ],
-                      ),
-                    ),
-                  ],
-                ),
-              ),
+          ListTile(
+            contentPadding: EdgeInsets.zero,
+            leading: const CircleAvatar(child: Icon(Icons.person_outline)),
+            title: Text(person.peer),
+            subtitle: Text(
+              '${_duration(person.durationMs)}${person.intervals > 1 ? ' · ${person.intervals}번에 나누어' : ''}',
             ),
           ),
         if (records.isNotEmpty)
