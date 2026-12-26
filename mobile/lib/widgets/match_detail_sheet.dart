@@ -88,7 +88,7 @@ class _MatchDetailSheetState extends State<MatchDetailSheet> {
       context: context,
       builder: (context) => AlertDialog(
         title: const Text('등록한 경기를 삭제할까요?'),
-        content: const Text('점수와 함께 모든 참여자가 쓴 활동 기록과 리뷰도 삭제돼요.'),
+        content: const Text('다른 참가자와 함께한 점수나 기록이 있으면 삭제되지 않아요.'),
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(context),
@@ -107,8 +107,8 @@ class _MatchDetailSheetState extends State<MatchDetailSheet> {
     final onChanged = widget.onChanged;
     setState(() => _deleting = true);
     try {
-      if (!await MatchApi.deleteMatch(id)) {
-        if (mounted) _notice('경기를 삭제하지 못했어요. 다시 시도해 주세요.');
+      if (await MatchApi.deleteMatch(id) case final error?) {
+        if (mounted) _notice(error);
         return;
       }
       try {

@@ -321,7 +321,7 @@ class _MatchTabState extends State<MatchTab> {
       if (!mounted) return;
       ScaffoldMessenger.of(context)
           .showSnackBar(SnackBar(content: Text(message)));
-      if (ok) await loadMatches();
+      await loadMatches();
     } finally {
       if (mounted) setState(() => _changingParticipation.remove(id));
     }
@@ -371,14 +371,16 @@ class _MatchTabState extends State<MatchTab> {
                 ),
                 _badge(venueType),
                 _badge((match['matchType'] ?? '복식').toString()),
-                const Spacer(),
-                Text(
-                  '참여 ${match['participantCount'] ?? 1}명',
-                  style: TextStyle(
-                    fontFamily: AppText.family,
-                    fontSize: AppText.detailSize,
-                    fontWeight: AppText.detailWeight,
-                    color: RallyDesign.green,
+                Expanded(
+                  child: Text(
+                    matchPeopleLabel(match),
+                    textAlign: TextAlign.end,
+                    style: TextStyle(
+                      fontFamily: AppText.family,
+                      fontSize: AppText.detailSize,
+                      fontWeight: AppText.detailWeight,
+                      color: RallyDesign.green,
+                    ),
                   ),
                 ),
               ],
@@ -459,15 +461,22 @@ class _MatchTabState extends State<MatchTab> {
                 ),
                 onPressed:
                     _changingParticipation.contains(
-                      (match['id'] as num).toInt(),
-                    )
+                          (match['id'] as num).toInt(),
+                        ) ||
+                        (joined ? isMatchScored(match) : isMatchFull(match))
                     ? null
                     : () => _changeParticipation(
                         Map<String, dynamic>.from(match as Map),
                         joined,
                       ),
                 child: Text(
-                  joined ? '✓ 참가확정 (취소하기)' : '참가 신청하기',
+                  joined
+                      ? isMatchScored(match)
+                            ? '✓ 참가확정 · 점수 기록됨'
+                            : '✓ 참가확정 (취소하기)'
+                      : isMatchFull(match)
+                      ? '모집 인원이 찼어요'
+                      : '참가 신청하기',
                   style: const TextStyle(
                     fontFamily: AppText.family,
                     fontSize: AppText.itemSize,

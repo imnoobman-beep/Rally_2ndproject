@@ -27,6 +27,7 @@ public class VenueReviewDao {
                         + "r.rating, r.content, UNIX_TIMESTAMP(r.created_at) * 1000 AS created_ms, NULL AS venue_info, "
                         + "r.location_name AS name, r.location_address AS address, e.latitude, e.longitude "
                         + "FROM venue_review r JOIN match_entry e ON e.id = r.match_id "
+                        + "WHERE r.id NOT IN (" + ActivityLinkDao.REPEATED_REVIEWS + ") "
                         + "UNION ALL SELECT r.id, 'EVENT', r.actor, r.rating, r.content, "
                         + "TIMESTAMPDIFF(MICROSECOND, '1970-01-01', r.created_at) DIV 1000, e.venue_info, e.venue, NULL, NULL, NULL "
                         + "FROM group_venue_review r JOIN group_club_event e ON e.id = r.event_id) v"

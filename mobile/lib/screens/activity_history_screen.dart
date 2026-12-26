@@ -45,7 +45,10 @@ class _ActivityHistoryScreenState extends State<ActivityHistoryScreen> {
           .where(
             (match) =>
                 isMatchParticipant(match, widget.memberId) &&
-                isMatchOver(match),
+                isMatchOver(match) &&
+                // 상대가 모이지 않은 채 지나간 경기는 하지 않은 경기입니다.
+                (isMatchScored(match) ||
+                    ((match['participantCount'] as num?)?.toInt() ?? 1) > 1),
           )
           .toList(),
     );
@@ -87,8 +90,19 @@ class _ActivityHistoryScreenState extends State<ActivityHistoryScreen> {
 
   Widget _content(_History data) {
     final groups = data.groups;
-    var wins = 0, losses = 0, unknown = 0;
+    final now = DateTime.now();
+    final held = groups.recruitments
+        .where((post) => !post.startsAt.isAfter(now))
+        .length;
+    final present = groups.events
+        .where((event) => event.checkIn == ClubCheckInStatus.present)
+        .length;
+    var wins = 0, losses = 0, unknown = 0, unscored = 0;
     for (final match in data.matches) {
+      if (MatchScore.fromMatch(match).isEmpty) {
+        unscored++;
+        continue;
+      }
       switch (_outcome(match)) {
         case '승':
           wins++;
@@ -119,7 +133,7 @@ class _ActivityHistoryScreenState extends State<ActivityHistoryScreen> {
               ),
             ),
         ]),
-        ..._section('모임 참가·출석 (${groups.events.length}회)', [
+        ..._section('모임 참가 확정 ${groups.events.length}회 · 출석 $present회', [
           for (final event in groups.events)
             _tile(
               event.title,
@@ -141,11 +155,11 @@ class _ActivityHistoryScreenState extends State<ActivityHistoryScreen> {
                     ),
             ),
         ]),
-        ..._section('모집·파트너 매칭 (${groups.recruitments.length}회)', [
+        ..._section('모집·파트너 매칭 ($held회)', [
           for (final post in groups.recruitments)
             _tile(
               post.title,
-              '${post.type.label} · ${groupDate(context, post.startsAt)} · ${post.owner ? '내가 모집' : '참가 확정'}'
+              '${post.startsAt.isAfter(now) ? '예정 · ' : ''}${post.type.label} · ${groupDate(context, post.startsAt)} · ${post.owner ? '내가 모집' : '참가 확정'}'
               '${post.partners.isEmpty ? '' : '\n함께한 사람 ${post.partners.join(', ')}'}',
               () => _open(
                 RecruitmentActivityScreen(api: widget.api, id: post.id),
@@ -178,7 +192,8 @@ class _ActivityHistoryScreenState extends State<ActivityHistoryScreen> {
           ],
           note: data.matches.isEmpty
               ? null
-              : '승 $wins · 패 $losses${unknown == 0 ? '' : ' · 승패 미확인 $unknown'}',
+              : '승 $wins · 패 $losses${unknown == 0 ? '' : ' · 승패 미확인 $unknown'}'
+                    '${unscored == 0 ? '' : ' · 점수 미등록 $unscored'}',
         ),
         ..._section('연결된 영상 분석 (${groups.analyses.length}개)', [
           for (final item in groups.analyses)

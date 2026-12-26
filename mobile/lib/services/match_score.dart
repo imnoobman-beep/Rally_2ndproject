@@ -83,6 +83,32 @@ bool isMatchOver(dynamic match) {
   return DateTime.now().isAfter(parsed);
 }
 
+/// 점수가 저장된 경기. 함께한 참가자의 기록이므로 참가를 취소하거나 삭제할 수 없습니다.
+bool isMatchScored(dynamic match) =>
+    ((match['scoreVersion'] as num?)?.toInt() ?? 0) > 0;
+
+/// 단식 2명, 복식 4명. 다른 종류는 정원을 알 수 없어 null.
+int? _matchCapacity(dynamic match) => switch (match['matchType']) {
+  '단식' => 2,
+  '복식' => 4,
+  _ => null,
+};
+
+bool isMatchFull(dynamic match) {
+  final capacity = _matchCapacity(match);
+  return capacity != null && _matchPeople(match) >= capacity;
+}
+
+int _matchPeople(dynamic match) =>
+    (match['participantCount'] as num?)?.toInt() ?? 1;
+
+/// 필요한 인원이 모였는지 함께 보여 줍니다.
+String matchPeopleLabel(dynamic match) {
+  final people = _matchPeople(match), capacity = _matchCapacity(match);
+  if (capacity == null || isMatchOver(match)) return '참여 $people명';
+  return '${people < capacity ? '인원 대기' : '인원 확정'} $people/$capacity명';
+}
+
 bool isMatchParticipant(dynamic match, String userId) =>
     match['joined'] == true || match['hostId'] == userId;
 

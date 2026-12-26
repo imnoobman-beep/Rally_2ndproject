@@ -235,24 +235,32 @@ public class ActivityLinkService {
         }
     }
 
-    /** The viewer's own unlinked matches on the day of the activity. */
+    /** The viewer's own unlinked matches on the day of the activity, played only by its participants. */
     public List<MatchDto> linkable(Target target, long id, String actor) {
         Activity activity = activity(target, id, actor);
         if (!canAddMatch(activity, actor)) return List.of();
         Set<Long> linked = links.hiddenMatches(null);
         return matches.getMatches(loginId(actor)).stream()
                 .filter(match -> actor.equals("user:" + match.getHostId()) && !linked.contains(match.getId())
-                        && onActivityDay(activity, match.getMatchDate()))
+                        && onActivityDay(activity, match.getMatchDate()) && playedByParticipants(activity, match.getId()))
                 .collect(Collectors.toList());
+    }
+
+    /** An outsider's name and result must not reach the club, and nobody can join once the match is linked. */
+    private boolean playedByParticipants(Activity activity, long matchId) {
+        List<String> players = links.confirmed(Target.MATCH, matchId);
+        return players.size() > 1 && activity.confirmed.containsAll(players);
     }
 
     public View linkMatch(Target target, long id, String actor, Long matchId) {
         if (matchId == null) throw invalid("연결할 경기를 선택해 주세요.");
         if (linkable(target, id, actor).stream().noneMatch(match -> match.getId().equals(matchId))) {
-            throw conflict("모임 날짜에 내가 등록한 경기만 한 번 연결할 수 있습니다.");
+            throw conflict("모임 날짜에 내가 등록하고 모임의 확정 참가자끼리 하는 경기만 한 번 연결할 수 있습니다.");
         }
         return change(target, id, actor, activity -> {
             if (!canAddMatch(activity, actor)) throw conflict("현재 경기를 연결할 수 없는 모임입니다.");
+            links.lockMatch(matchId);
+            if (!playedByParticipants(activity, matchId)) throw conflict("경기나 모임의 참가자가 바뀌었습니다. 다시 확인해 주세요.");
             try {
                 links.link(matchId, activity.target, activity.id, actor, false);
             } catch (DuplicateKeyException error) {
@@ -269,12 +277,14 @@ public class ActivityLinkService {
         links.unlink(matchId);
     }
 
-    /** People are added by someone else, so they can always take themselves out. */
+    /** People are added by someone else, so they can take themselves out until there is a record of the match. */
     public void leaveMatch(long matchId, String actor) {
         MatchRow link = links.match(matchId).orElseThrow(() -> missing("연결된 경기를 찾을 수 없습니다."));
         if (actor.equals(link.host)) throw conflict("등록자는 경기를 삭제할 수 있습니다.");
         if (!links.confirmed(Target.MATCH, matchId).contains(actor)) throw missing("참가한 경기가 아닙니다.");
-        links.removePlayer(matchId, loginId(actor));
+        if (matches.hasRecords(matchId) || !links.removePlayer(matchId, loginId(actor))) {
+            throw conflict("점수나 기록이 남은 경기에서는 빠질 수 없습니다.");
+        }
     }
 
     public List<MatchLink> myMatches(String actor) {

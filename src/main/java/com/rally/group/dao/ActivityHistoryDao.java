@@ -18,7 +18,7 @@ public class ActivityHistoryDao {
             + "LEFT JOIN group_club_event_rules r ON r.event_id = e.id "
             + "LEFT JOIN group_event_checkin k ON k.event_id = p.event_id AND k.actor = p.actor "
             + "JOIN group_club c ON c.id = e.club_id "
-            + "WHERE p.actor = ? AND COALESCE(r.cancelled, FALSE) = FALSE AND e.starts_at_utc <= UTC_TIMESTAMP(3) ";
+            + "WHERE p.actor = ? AND COALESCE(r.cancelled, FALSE) = FALSE AND COALESCE(e.ends_at_utc, e.starts_at_utc) <= UTC_TIMESTAMP(3) ";
     private final JdbcTemplate jdbc;
 
     public ActivityHistoryDao(JdbcTemplate jdbc) {

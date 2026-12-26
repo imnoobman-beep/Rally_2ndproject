@@ -4,6 +4,8 @@ import '../services/activity_link_api.dart';
 import '../services/club_api.dart';
 import '../services/club_community_api.dart';
 import '../services/group_client.dart';
+import '../services/match_api.dart';
+import '../services/match_score.dart';
 import '../services/rally_calendar.dart';
 import '../services/recruitment_api.dart';
 import '../widgets/glass_popup.dart';
@@ -84,6 +86,7 @@ typedef _Confirmed = ({
   List<RecruitmentActivity> posts,
   List<MatchLink> matches,
   List<Club> clubs,
+  Set<String> cancelled,
 });
 
 /// 홈 달력에 참가가 확정된 모임을 함께 보여 줍니다.
@@ -127,11 +130,12 @@ class _GroupCalendarPanelState extends State<GroupCalendarPanel> {
     final clubApi = ClubApi(widget.api.transport);
     _Confirmed? next;
     try {
-      final (events, posts, matches, clubs) = await (
+      final (events, posts, matches, clubs, cancelled) = await (
         clubApi.myEvents(),
         widget.api.mine(),
         ActivityLinkApi(widget.api.transport).myMatches(),
         clubApi.mine(),
+        _cancelledMatches(),
       ).wait;
       next = (
         events: [
@@ -151,6 +155,7 @@ class _GroupCalendarPanelState extends State<GroupCalendarPanel> {
         ],
         matches: matches,
         clubs: clubs,
+        cancelled: cancelled,
       );
     } on ParallelWaitError {
       next = null;
@@ -162,6 +167,33 @@ class _GroupCalendarPanelState extends State<GroupCalendarPanel> {
       // 다시 읽지 못하면 취소된 일정이 남지 않도록 이전 내용도 지웁니다.
       _confirmed = next;
       _failed = next == null;
+    });
+  }
+
+  /// 달력에 저장했지만 취소되었거나 참가하지 않게 된 앞으로의 경기. 지난 기록과 메모는 그대로 둡니다.
+  Future<Set<String>> _cancelledMatches() async {
+    final calendar = widget.calendar;
+    try {
+      await calendar.load();
+    } catch (_) {
+      return const {}; // 저장된 일정은 달력이 직접 다시 읽습니다.
+    }
+    final today = calendarDayKey(DateTime.now());
+    final saved = {
+      for (final entry in calendar.entries)
+        if (entry.id.startsWith('match:') &&
+            entry.note.isEmpty &&
+            calendarDayKey(entry.day).compareTo(today) >= 0)
+          entry.id,
+    };
+    if (saved.isEmpty) return const {};
+    final memberId = calendar.practiceMemberId;
+    final matches = await MatchApi.fetchMatches(memberId: memberId)
+        .timeout(const Duration(seconds: 15), onTimeout: () => null);
+    if (matches == null) return const {};
+    return saved.difference({
+      for (final match in matches)
+        if (isMatchParticipant(match, memberId)) 'match:${match['id']}',
     });
   }
 
@@ -194,6 +226,7 @@ class _GroupCalendarPanelState extends State<GroupCalendarPanel> {
           },
           // 모임이 달력에 있으면 그 모임의 경기를 따로 표시하지 않습니다.
           hiddenEntryIds: {
+            ...?data?.cancelled,
             for (final link in data?.matches ?? const <MatchLink>[])
               if (schedule.containsKey('club-event:${link.eventId}') ||
                   schedule.containsKey('recruitment:${link.recruitmentId}'))

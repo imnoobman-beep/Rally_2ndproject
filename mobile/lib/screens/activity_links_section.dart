@@ -201,7 +201,7 @@ class _ActivityLinksSectionState extends State<ActivityLinksSection> {
       final matches = await _api.linkableMatches(links.target, links.id);
       if (!mounted) return;
       if (matches.isEmpty) {
-        _notice('모임 날짜에 내가 등록한 경기가 없습니다.');
+        _notice('연결할 경기가 없습니다. 모임 날짜에 내가 등록하고 모임의 확정 참가자끼리 하는 경기만 연결할 수 있습니다.');
         return;
       }
       picked = await _sheet<int>(
@@ -402,7 +402,8 @@ class _ActivityLinksSectionState extends State<ActivityLinksSection> {
           title: Text('${item.match['title'] ?? ''}'),
           subtitle: Text(
             [
-              '${item.match['matchType'] ?? ''} · ${_result(item.match)}',
+              '${item.match['matchType'] ?? ''} · ${_result(item.match)}'
+                  '${isMatchOver(item.match) ? '' : ' · ${matchPeopleLabel(item.match)}'}',
               item.players.join(', '),
               if (item.otherDay) '모임 날짜가 바뀌었습니다. 경기 날짜를 확인해 주세요.',
             ].join('\n'),
@@ -447,7 +448,7 @@ class _ActivityLinksSectionState extends State<ActivityLinksSection> {
                     detail: '경기는 삭제되지 않고 다시 공개 경기 목록에 표시됩니다.',
                   ),
                 )
-        : item.player
+        : item.player && !isMatchScored(item.match)
         ? (
             '이 경기에서 빠지기',
             () => _confirm(

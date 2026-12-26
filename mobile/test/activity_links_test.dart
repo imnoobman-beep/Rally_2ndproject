@@ -11,6 +11,7 @@ import 'package:rally_mobile/screens/club_event_detail.dart';
 import 'package:rally_mobile/screens/group_partner_screen.dart';
 import 'package:rally_mobile/screens/group_schedule.dart';
 import 'package:rally_mobile/screens/group_venue_screen.dart';
+import 'package:rally_mobile/screens/match_tab.dart';
 import 'package:rally_mobile/services/activity_link_api.dart';
 import 'package:rally_mobile/services/auth_service.dart';
 import 'package:rally_mobile/services/club_community_api.dart';
@@ -51,7 +52,7 @@ Map<String, Object?> _match(
   'myScore': mine,
   'opponentScore': other,
   'setScores': '',
-  'scoreVersion': 1,
+  'scoreVersion': mine + other > 0 ? 1 : 0,
 };
 
 Map<String, Object?> _analysis({
@@ -377,6 +378,9 @@ void main() {
       _event(3, now, cancelled: true),
     ];
     var failing = false;
+    MatchApi.testClient = MockClient(
+      (_) async => _json([_match(31, host: 'me', date: '2999-01-01')]),
+    );
     final api = _api((request) async {
       if (failing) return _json({}, 500);
       final path = request.url.path.split('/groups/').last;
@@ -409,6 +413,12 @@ void main() {
             title: '저장 경기 $id',
           ),
         CalendarEntry(
+          id: 'match:32',
+          kind: CalendarKind.joined,
+          day: now.subtract(const Duration(days: 1)),
+          title: '지난 경기 32',
+        ),
+        CalendarEntry(
           id: 'memo:1',
           kind: CalendarKind.memo,
           day: now,
@@ -433,7 +443,7 @@ void main() {
     expect(find.text('저장 경기 30'), findsNothing);
     expect(find.text('저장 경기 31'), findsOneWidget);
     expect(find.text('내 메모'), findsOneWidget);
-    expect(calendar.saved, hasLength(3));
+    expect(calendar.saved, hasLength(4));
 
     await t.tap(find.text('일정 1'));
     await t.pumpAndSettle();
@@ -442,7 +452,10 @@ void main() {
     await t.pageBack();
     await t.pumpAndSettle();
     expect(find.text('일정 1'), findsNothing);
-    expect(find.text('저장 경기 30'), findsOneWidget);
+    // 모임과 함께 취소된 경기는 다시 나타나지 않습니다.
+    expect(find.text('저장 경기 30'), findsNothing);
+    expect(find.text('저장 경기 31'), findsOneWidget);
+    expect(calendar.saved, hasLength(4));
 
     failing = true;
     t.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
@@ -486,6 +499,8 @@ void main() {
         _match(4, host: 'x', joined: false),
         _match(5, host: 'me', date: '2999-01-01 19:00 ~ 21:00')
           ..['status'] = 'SCHEDULED',
+        _match(6, host: 'me'),
+        _match(7, host: 'me')..['participantCount'] = 1,
       ]),
     );
     final api = _api(
@@ -503,7 +518,19 @@ void main() {
             'checkIn': 'UNMARKED',
           },
         ],
-        'recruitments': [],
+        'recruitments': [
+          for (final (id, start) in [
+            (1, '2026-01-02T10:00:00Z'),
+            (2, '2999-01-02T10:00:00Z'),
+          ])
+            {
+              'id': id,
+              'title': '모집 $id',
+              'startsAt': start,
+              'type': 'PARTNER',
+              'partners': ['지영'],
+            },
+        ],
         'companions': [
           {'name': '지영', 'days': 2, 'lastAtMs': 1767348000000},
         ],
@@ -516,8 +543,11 @@ void main() {
     await _pump(t, ActivityHistoryScreen(memberId: 'me', api: api));
     expect(find.text('운영진 · 참가 3회 · 출석 확인 2회'), findsOneWidget);
     expect(find.textContaining('참가 확정 · 출석 미기록'), findsOneWidget);
-    expect(find.text('경기 (3회)'), findsOneWidget);
-    expect(find.text('승 1 · 패 1 · 승패 미확인 1'), findsOneWidget);
+    expect(find.text('모임 참가 확정 1회 · 출석 0회'), findsOneWidget);
+    expect(find.text('모집·파트너 매칭 (1회)'), findsOneWidget);
+    expect(find.textContaining('예정 · 파트너'), findsOneWidget);
+    expect(find.text('경기 (4회)'), findsOneWidget);
+    expect(find.text('승 1 · 패 1 · 승패 미확인 1 · 점수 미등록 1'), findsOneWidget);
     expect(find.textContaining('· 모임 경기'), findsOneWidget);
     expect(find.textContaining('함께 활동한 날 2일'), findsOneWidget);
   });
@@ -588,5 +618,46 @@ void main() {
       }),
       isTrue,
     );
+  });
+
+  testWidgets('경기 탭은 인원과 점수에 따라 참가 신청과 취소를 막는다', (t) async {
+    final requests = <String>[];
+    Map<String, Object?> upcoming(int id, int people, {bool joined = false}) =>
+        _match(id, host: 'x', joined: joined, date: '2999-01-01 19:00 ~ 21:00')
+          ..['status'] = 'SCHEDULED'
+          ..['participantCount'] = people;
+    MatchApi.testClient = MockClient((request) async {
+      requests.add('${request.method} ${request.url.path.split('/api/').last}');
+      return _json([
+        upcoming(1, 4),
+        upcoming(2, 2),
+        upcoming(3, 4, joined: true)..['scoreVersion'] = 1,
+      ]);
+    });
+    await _pump(
+      t,
+      const Scaffold(
+        body: SingleChildScrollView(child: MatchTab(currentUserId: 'me')),
+      ),
+    );
+    await t.tap(find.text('경기 참가'));
+    await t.pumpAndSettle();
+    expect(find.text('인원 확정 4/4명'), findsNWidgets(2));
+    expect(find.text('인원 대기 2/4명'), findsOneWidget);
+    bool enabled(String label) => t
+        .widget<FilledButton>(find.widgetWithText(FilledButton, label))
+        .enabled;
+    expect(enabled('모집 인원이 찼어요'), isFalse);
+    expect(enabled('✓ 참가확정 · 점수 기록됨'), isFalse);
+    await t.tap(find.text('참가 신청하기'));
+    await t.pumpAndSettle();
+    expect(requests, contains('POST matches/2/join'));
+  });
+
+  test('경기 삭제가 거절되면 이유를 알려 준다', () async {
+    MatchApi.testClient = MockClient((_) async => http.Response('', 409));
+    expect(await MatchApi.deleteMatch(1), contains('기록이 남은 경기'));
+    MatchApi.testClient = MockClient((_) async => _json({'ok': true}));
+    expect(await MatchApi.deleteMatch(1), isNull);
   });
 }

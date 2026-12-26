@@ -15,7 +15,7 @@ class MatchApi {
   @visibleForTesting
   static http.Client? testClient;
 
-  /// 모임에 연결된 경기는 로그인한 참여자만 볼 수 있어 로그인 쿠키를 함께 보냅니다.
+  /// 서버가 로그인한 회원을 확인하도록 로그인 쿠키를 함께 보냅니다.
   static http.Client get _session => testClient ?? sessionClient;
 
   /// 읽지 못하면 null.
@@ -46,7 +46,7 @@ class MatchApi {
     final hostId = body['hostId']?.toString() ?? 'test';
     final before = resolveCalendarId ? await _readMatches(hostId) : null;
     try {
-      final res = await http.post(
+      final res = await _session.post(
         Uri.parse(baseUrl),
         headers: <String, String>{
           'Content-Type': 'application/json; charset=UTF-8',
@@ -187,14 +187,22 @@ class MatchApi {
     return status == 200 ? null : _saveError(status);
   }
 
-  static async.Future<bool> deleteMatch(int id) async {
+  /// 성공하면 null, 실패하면 보여 줄 안내 문구.
+  static async.Future<String?> deleteMatch(int id) async {
+    var status = 0;
     try {
       final res = await _session.delete(Uri.parse('$baseUrl/$id'));
-      return res.statusCode == 200;
+      status = res.statusCode;
     } catch (e) {
       debugPrint('경기 삭제 실패: $e');
-      return false;
     }
+    return switch (status) {
+      200 => null,
+      401 => _saveError(401),
+      403 => '경기를 등록한 사람만 삭제할 수 있어요.',
+      409 => '함께한 참가자의 점수나 기록이 남은 경기는 삭제할 수 없어요.',
+      _ => '경기를 삭제하지 못했어요. 다시 시도해 주세요.',
+    };
   }
 
   static async.Future<bool> joinMatch(
@@ -202,7 +210,7 @@ class MatchApi {
     String memberId = 'test',
   }) async {
     try {
-      final res = await http.post(
+      final res = await _session.post(
         Uri.parse(
           '$baseUrl/$id/join?memberId=${Uri.encodeComponent(memberId)}',
         ),

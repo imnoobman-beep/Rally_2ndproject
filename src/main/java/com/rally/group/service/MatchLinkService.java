@@ -4,6 +4,7 @@ import com.rally.group.dao.ActivityLinkDao;
 import com.rally.group.dao.ActivityLinkDao.MatchRow;
 import com.rally.group.dao.GroupAlertDao;
 import com.rally.group.dto.ActivityLinks.Target;
+import com.rally.match.dto.VenueReviewDto;
 import java.sql.SQLException;
 import java.time.LocalDateTime;
 import java.time.ZoneId;
@@ -12,6 +13,7 @@ import java.time.format.DateTimeParseException;
 import java.util.List;
 import java.util.Optional;
 import java.util.Set;
+import java.util.function.Supplier;
 import org.springframework.jdbc.BadSqlGrammarException;
 import org.springframework.stereotype.Service;
 
@@ -31,27 +33,40 @@ public class MatchLinkService {
 
     /** Matches to leave out of the public list for this login, or for a signed-out visitor when null. */
     public Set<Long> hiddenFrom(String loginId) {
-        try {
-            return links.hiddenMatches(loginId);
-        } catch (BadSqlGrammarException error) {
-            if (notInstalled(error)) return Set.of();
-            throw error;
-        }
+        return read(() -> links.hiddenMatches(loginId), Set.of());
     }
 
     public boolean isLinked(long matchId) {
-        try {
-            return links.match(matchId).isPresent();
-        } catch (BadSqlGrammarException error) {
-            if (notInstalled(error)) return false;
-            throw error;
-        }
+        return read(() -> links.match(matchId).isPresent(), false);
+    }
+
+    public boolean hasAnalysis(long matchId) {
+        return read(() -> links.hasAnalysis(matchId), false);
+    }
+
+    /** Linked matches that take no venue review, because this member already reviewed the same gathering. */
+    public Set<Long> reviewedElsewhere(String loginId) {
+        return read(() -> links.reviewedElsewhere(loginId), Set.of());
+    }
+
+    /** Match reviews that repeat the review of the same gathering. */
+    public Set<Long> repeatedReviews() {
+        return read(links::repeatedReviews, Set.of());
+    }
+
+    public List<VenueReviewDto> eventReviews() {
+        return read(links::eventReviews, List.of());
     }
 
     /** Without the link tables no match can be linked yet, so the match tab keeps working before migration 008. */
-    private static boolean notInstalled(BadSqlGrammarException error) {
-        SQLException cause = error.getSQLException();
-        return cause != null && cause.getErrorCode() == MISSING_TABLE;
+    private static <T> T read(Supplier<T> query, T none) {
+        try {
+            return query.get();
+        } catch (BadSqlGrammarException error) {
+            SQLException cause = error.getSQLException();
+            if (cause != null && cause.getErrorCode() == MISSING_TABLE) return none;
+            throw error;
+        }
     }
 
     /** Call inside the club transaction after events, participants or club recruitments change. */
@@ -69,18 +84,17 @@ public class MatchLinkService {
             if (startsAt(match.matchDate).filter(now::isBefore).isEmpty()) continue;
             Target target = match.eventId != null ? Target.EVENT : Target.RECRUITMENT;
             List<String> confirmed = links.confirmed(target, match.eventId != null ? match.eventId : match.recruitmentId);
-            if (!confirmed.contains(match.host)) {
-                if (!match.createdHere) {
-                    links.unlink(match.matchId);
-                    continue;
-                }
-                List<String> players = links.confirmed(Target.MATCH, match.matchId);
-                links.deleteMatch(match.matchId);
+            List<String> players = links.confirmed(Target.MATCH, match.matchId);
+            if (!match.createdHere) {
+                // It was public before, so it goes back there with the people who joined it.
+                if (!confirmed.containsAll(players)) links.unlink(match.matchId);
+            } else if (!confirmed.contains(match.host)) {
+                if (!links.deleteMatch(match.matchId)) continue;
                 // A cancelled activity has already told everyone.
                 if (!confirmed.isEmpty()) alerts.notifyOthers(players, match.host, kind(match),
                         "등록자의 참가 취소로 경기 취소 · " + match.title, match.clubId, match.recruitmentId);
-            } else if (match.createdHere) {
-                for (String player : links.confirmed(Target.MATCH, match.matchId)) {
+            } else {
+                for (String player : players) {
                     if (!confirmed.contains(player)) links.removePlayer(match.matchId, loginId(player));
                 }
             }

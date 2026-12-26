@@ -1,10 +1,14 @@
 package com.rally.group.dao;
 
 import com.rally.group.dto.ActivityLinks.*;
+import com.rally.group.dto.VenueInfo;
+import com.rally.match.dto.VenueReviewDto;
 import java.sql.PreparedStatement;
 import java.sql.Statement;
 import java.time.LocalDateTime;
+import java.time.ZoneId;
 import java.time.ZoneOffset;
+import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.HashSet;
@@ -82,6 +86,12 @@ public class ActivityLinkDao {
             + "LEFT JOIN match_entry m ON m.id = l.match_id LEFT JOIN group_club_event e ON e.id = l.event_id "
             + "LEFT JOIN group_recruitment r ON r.id = l.recruitment_id"
             + MemberNames.join("um", "l.actor") + MemberNames.join("sm", "l.subject");
+
+    /** One gathering keeps one review per member, so a match review repeating it stays out of the lists. */
+    static final String REPEATED_REVIEWS = "SELECT p.id FROM venue_review p JOIN group_match_link l ON l.match_id = p.match_id "
+            + "WHERE EXISTS (SELECT 1 FROM group_venue_review g WHERE g.event_id = l.event_id AND g.actor = " + PLAYER + ") "
+            + "OR EXISTS (SELECT 1 FROM venue_review o JOIN group_match_link ol ON ol.match_id = o.match_id WHERE o.id < p.id "
+            + "AND o.member_id = p.member_id AND (ol.event_id = l.event_id OR ol.recruitment_id = l.recruitment_id))";
 
     private final JdbcTemplate jdbc;
 
@@ -177,12 +187,20 @@ public class ActivityLinkDao {
         jdbc.update("INSERT INTO match_participant (match_id, member_id, status) VALUES (?, ?, 'JOINED')", matchId, loginId);
     }
 
-    public void removePlayer(long matchId, String loginId) {
-        jdbc.update("DELETE FROM match_participant WHERE match_id = ? AND member_id = ?", matchId, loginId);
+    /** Holds off public joins until the link is saved. */
+    public void lockMatch(long matchId) {
+        jdbc.query("SELECT id FROM match_entry WHERE id = ? FOR UPDATE", (row, index) -> row.getLong(1), matchId);
     }
 
-    public void deleteMatch(long matchId) {
-        jdbc.update("DELETE FROM match_entry WHERE id = ?", matchId);
+    /** False once a score has been saved, because the record belongs to everyone who played. */
+    public boolean removePlayer(long matchId, String loginId) {
+        return jdbc.update("DELETE p FROM match_participant p JOIN match_entry m ON m.id = p.match_id "
+                + "WHERE p.match_id = ? AND p.member_id = ? AND m.score_version = 0", matchId, loginId) == 1;
+    }
+
+    /** False once a score has been saved. */
+    public boolean deleteMatch(long matchId) {
+        return jdbc.update("DELETE FROM match_entry WHERE id = ? AND score_version = 0", matchId) == 1;
     }
 
     public void link(long matchId, Target target, long id, String actor, boolean createdHere) {
@@ -221,6 +239,44 @@ public class ActivityLinkDao {
 
     public void unlinkAnalysis(long linkId) {
         jdbc.update("DELETE FROM group_analysis_link WHERE id = ?", linkId);
+    }
+
+    public boolean hasAnalysis(long matchId) {
+        return exists("SELECT 1 FROM group_analysis_link WHERE match_id = ?", matchId);
+    }
+
+    /** Linked matches whose gathering this member has reviewed through the event or another match. */
+    public Set<Long> reviewedElsewhere(String loginId) {
+        return new HashSet<>(jdbc.query("SELECT l.match_id FROM group_match_link l WHERE EXISTS "
+                + "(SELECT 1 FROM group_venue_review g WHERE g.event_id = l.event_id AND g.actor = ?) "
+                + "OR EXISTS (SELECT 1 FROM venue_review o JOIN group_match_link ol ON ol.match_id = o.match_id "
+                + "WHERE o.member_id = ? AND ol.match_id <> l.match_id "
+                + "AND (ol.event_id = l.event_id OR ol.recruitment_id = l.recruitment_id))",
+                (row, index) -> row.getLong(1), "user:" + loginId, loginId));
+    }
+
+    public Set<Long> repeatedReviews() {
+        return new HashSet<>(jdbc.query(REPEATED_REVIEWS, (row, index) -> row.getLong(1)));
+    }
+
+    /** Club event reviews in the format of the match tab. */
+    public List<VenueReviewDto> eventReviews() {
+        return jdbc.query("SELECT g.rating, g.content, g.created_at, e.venue_info, " + MemberNames.name("m") + " AS author_name "
+                        + "FROM group_venue_review g JOIN group_club_event e ON e.id = g.event_id"
+                        + MemberNames.join("m", "g.actor") + "WHERE e.venue_info IS NOT NULL",
+                (row, index) -> {
+                    VenueInfo place = VenueInfoStorage.read(row.getString("venue_info"));
+                    VenueReviewDto review = new VenueReviewDto();
+                    review.setAuthorName(row.getString("author_name"));
+                    review.setLocationName(place.name);
+                    review.setLocationAddress(place.address);
+                    review.setVenueType(place.venueType == null || place.venueType.isBlank() ? "체육관" : place.venueType);
+                    review.setRating(row.getInt("rating"));
+                    review.setContent(row.getString("content"));
+                    review.setCreatedAt(row.getObject("created_at", LocalDateTime.class).atZone(ZoneOffset.UTC)
+                            .withZoneSameInstant(ZoneId.systemDefault()).format(DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm")));
+                    return review;
+                });
     }
 
     public Optional<VenueReview> myReview(long eventId, String actor) {
