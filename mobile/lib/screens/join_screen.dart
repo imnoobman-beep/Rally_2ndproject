@@ -1,3 +1,7 @@
+import '../theme/app_text.dart';
+
+import '../design/rally_theme.dart';
+
 import 'package:material_ui/material_ui.dart';
 
 import '../services/auth_service.dart';
@@ -10,10 +14,9 @@ class JoinScreen extends StatefulWidget {
 }
 
 class _JoinScreenState extends State<JoinScreen> {
-  static const Color forest = Color(0xff123e2c);
   static const Color lime = Color(0xffd5f347);
-  static const Color cream = Color(0xfffff9ec);
-  static const Color sand = Color(0xfff1ead7);
+  static const Color cream = RallyDesign.background;
+  static const Color sand = RallyDesign.surface;
 
   // 필수 입력 컨트롤러
   final TextEditingController _idCtrl = TextEditingController();
@@ -30,7 +33,14 @@ class _JoinScreenState extends State<JoinScreen> {
   final TextEditingController _detailAddressCtrl = TextEditingController();
   final TextEditingController _introCtrl = TextEditingController();
 
-  final List<String> _interestOptions = ['단식', '남자복식', '여자복식', '혼합복식', '초심탈출', '대회준비'];
+  final List<String> _interestOptions = [
+    '단식',
+    '남자복식',
+    '여자복식',
+    '혼합복식',
+    '초심탈출',
+    '대회준비',
+  ];
   final Set<String> _selectedInterests = {};
 
   bool _loading = false;
@@ -65,13 +75,13 @@ class _JoinScreenState extends State<JoinScreen> {
     }
 
     if (pw != pwCheck) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('비밀번호가 일치하지 않습니다.')),
-      );
+      ScaffoldMessenger.of(context)
+          .showSnackBar(const SnackBar(content: Text('비밀번호가 일치하지 않습니다.')));
       return;
     }
 
-    if (!RegExp(r'^[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}$').hasMatch(email)) {
+    if (!RegExp(r'^[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}$')
+        .hasMatch(email)) {
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(content: Text('올바른 이메일 형식(예: id@domain.com)을 입력해주세요.')),
       );
@@ -96,9 +106,9 @@ class _JoinScreenState extends State<JoinScreen> {
     setState(() => _loading = false);
 
     if (res['success'] == true) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('회원가입이 완료되었습니다. 로그인해주세요.')),
-      );
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(const SnackBar(content: Text('회원가입이 완료되었습니다. 로그인해주세요.')));
       Navigator.pop(context);
     } else {
       ScaffoldMessenger.of(context).showSnackBar(
@@ -107,16 +117,18 @@ class _JoinScreenState extends State<JoinScreen> {
     }
   }
 
-  InputDecoration _inputStyle(String label, {String? hint, Widget? suffixIcon}) {
+  InputDecoration _inputStyle(
+    String label, {
+    String? hint,
+    Widget? suffixIcon,
+  }) {
     return InputDecoration(
       labelText: label,
       hintText: hint,
       filled: true,
-      fillColor: Colors.white,
+      fillColor: RallyDesign.surface,
       suffixIcon: suffixIcon,
-      border: OutlineInputBorder(
-        borderRadius: BorderRadius.circular(12),
-      ),
+      border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
     );
   }
 
@@ -148,10 +160,14 @@ class _JoinScreenState extends State<JoinScreen> {
         backgroundColor: cream,
         appBar: AppBar(
           backgroundColor: cream,
-          foregroundColor: forest,
+          foregroundColor: RallyDesign.text,
           title: const Text(
             '회원가입',
-            style: TextStyle(fontWeight: FontWeight.w800),
+            style: TextStyle(
+              fontFamily: AppText.family,
+              fontSize: AppText.titleSize,
+              fontWeight: AppText.titleWeight,
+            ),
           ),
         ),
         body: Center(
@@ -165,9 +181,10 @@ class _JoinScreenState extends State<JoinScreen> {
                   const Text(
                     '기본 정보 (필수)',
                     style: TextStyle(
-                      color: forest,
-                      fontSize: 16,
-                      fontWeight: FontWeight.w800,
+                      fontFamily: AppText.family,
+                      fontSize: AppText.subtitleSize,
+                      fontWeight: AppText.subtitleWeight,
+                      color: RallyDesign.green,
                     ),
                   ),
                   const SizedBox(height: 12),
@@ -205,9 +222,10 @@ class _JoinScreenState extends State<JoinScreen> {
                   const Text(
                     '추가 상세 정보 (선택 — 비워두셔도 가입됩니다)',
                     style: TextStyle(
-                      color: forest,
-                      fontSize: 16,
-                      fontWeight: FontWeight.w800,
+                      fontFamily: AppText.family,
+                      fontSize: AppText.subtitleSize,
+                      fontWeight: AppText.subtitleWeight,
+                      color: RallyDesign.green,
                     ),
                   ),
                   const SizedBox(height: 12),
@@ -226,9 +244,13 @@ class _JoinScreenState extends State<JoinScreen> {
                       suffixIcon: _birthDateCtrl.text.isNotEmpty
                           ? IconButton(
                               icon: const Icon(Icons.clear),
-                              onPressed: () => setState(() => _birthDateCtrl.clear()),
+                              onPressed: () =>
+                                  setState(() => _birthDateCtrl.clear()),
                             )
-                          : const Icon(Icons.calendar_today, color: forest),
+                          : const Icon(
+                              Icons.calendar_today,
+                              color: RallyDesign.green,
+                            ),
                     ),
                   ),
                   const SizedBox(height: 12),
@@ -260,9 +282,10 @@ class _JoinScreenState extends State<JoinScreen> {
                   const Text(
                     '관심분야',
                     style: TextStyle(
-                      color: forest,
-                      fontSize: 14,
-                      fontWeight: FontWeight.w700,
+                      fontFamily: AppText.family,
+                      fontSize: AppText.subtitleSize,
+                      fontWeight: AppText.subtitleWeight,
+                      color: RallyDesign.green,
                     ),
                   ),
                   const SizedBox(height: 8),
@@ -275,8 +298,12 @@ class _JoinScreenState extends State<JoinScreen> {
                         label: Text(
                           item,
                           style: TextStyle(
-                            color: forest,
-                            fontWeight: selected ? FontWeight.w800 : FontWeight.w500,
+                            fontFamily: AppText.family,
+                            fontSize: AppText.itemSize,
+                            fontWeight: AppText.itemWeight,
+                            color: selected
+                                ? RallyDesign.ink
+                                : RallyDesign.text,
                           ),
                         ),
                         selected: selected,
@@ -305,8 +332,8 @@ class _JoinScreenState extends State<JoinScreen> {
                     height: 50,
                     child: ElevatedButton(
                       style: ElevatedButton.styleFrom(
-                        backgroundColor: forest,
-                        foregroundColor: Colors.white,
+                        backgroundColor: RallyDesign.lime,
+                        foregroundColor: RallyDesign.ink,
                         shape: RoundedRectangleBorder(
                           borderRadius: BorderRadius.circular(12),
                         ),
@@ -317,8 +344,9 @@ class _JoinScreenState extends State<JoinScreen> {
                           : const Text(
                               '가입 완료',
                               style: TextStyle(
-                                fontSize: 16,
-                                fontWeight: FontWeight.bold,
+                                fontFamily: AppText.family,
+                                fontSize: AppText.itemSize,
+                                fontWeight: AppText.itemWeight,
                               ),
                             ),
                     ),

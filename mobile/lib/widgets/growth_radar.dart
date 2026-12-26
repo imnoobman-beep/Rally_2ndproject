@@ -1,11 +1,10 @@
+import '../theme/app_text.dart';
+
 import 'dart:math' as math;
 
 import 'package:material_ui/material_ui.dart';
 
 import '../services/match_growth.dart';
-
-const _mint = Color(0xff67efd0);
-const _apricot = Color(0xffffb76c);
 
 class GrowthRadar extends StatelessWidget {
   final MatchGrowth? current;
@@ -41,13 +40,12 @@ class GrowthRadar extends StatelessWidget {
        previous = null,
        history = const [];
 
-  static List<String> axes(bool doubles) => [
+  static List<String> axes() => [
     '공격 시도 횟수',
     '활동 일관성',
     '최고 이동 속도',
     '코트 사용 범위',
     '중앙 복귀',
-    if (doubles) '파트너 간격',
   ];
 
   static double? fraction(double? value, double limit) {
@@ -57,28 +55,25 @@ class GrowthRadar extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final names = _serverNames ?? axes(current?.doubles ?? false);
+    final names = _serverNames ?? axes();
     final server = _serverNames != null;
     String display(String name) {
       if (!server) return current?.display(name) ?? '—';
       final value = _serverMetrics?[name];
       if (value == null) return '—';
-      final unit = name.endsWith('비중')
-          ? '%'
-          : name == '평균 속도'
-          ? ' km/h'
-          : ' m';
-      return '${value.toStringAsFixed(1)}$unit';
+      if (name == '코트 사용 범위') return '${value.toInt()}/9칸';
+      if (name == '공격 시도 횟수') return '${value.toInt()}회';
+      return '${value.toStringAsFixed(1)} ${MatchGrowth.unit(name)}';
     }
 
     final limits = [
       for (final name in names)
-        if (server)
-          name.endsWith('비중') ? 100.0 : _serverLimits[name] ?? 0.0
-        else if (name == '활동 일관성')
+        if (name == '활동 일관성')
           100.0
         else if (name == '코트 사용 범위')
           9.0
+        else if (server)
+          _serverLimits[name] ?? 0.0
         else
           history
               .where((g) => g.doubles == (current?.doubles ?? false))
@@ -99,21 +94,18 @@ class GrowthRadar extends StatelessWidget {
         : values(match);
     final old = previous == null ? null : values(previous!);
     final focus = names.indexOf(selected);
-    const small = TextStyle(
-      fontSize: 12,
-      color: Color(0xffc5dad4),
+    final colors = Theme.of(context).colorScheme;
+    final currentColor = colors.primary;
+    final previousColor = colors.tertiary;
+    final small = AppText.detail.copyWith(
+      color: colors.onSurfaceVariant,
       height: 1.45,
     );
-    const bright = TextStyle(
-      fontSize: 15,
-      fontWeight: FontWeight.w700,
-      color: Colors.white,
-    );
+    final bright = AppText.item.copyWith(color: colors.onSurface);
     final note = server
-        ? '선택한 영상의 선수 추적 결과예요. 구역 비중은 100%를 기준으로 표시해요.'
+        ? '웹 서버 분석에서 계산된 지표만 표시해요.'
         : switch (selected) {
             '중앙 복귀' => '바깥일수록 중앙에 돌아오는 데 더 오래 걸렸어요.',
-            '파트너 간격' => '바깥일수록 파트너와의 평균 간격이 넓었어요.',
             '공격 시도 횟수' => '관절과 셔틀 궤적이 함께 잡힌 공격 후보 수예요. 영상 길이에 영향을 받아요.',
             '활동 일관성' => '100%에 가까울수록 처음과 마지막 ⅓의 활동 시간 비율이 비슷해요.',
             '최고 이동 속도' => '가장 빠르게 움직인 0.5초 구간의 평균 속도예요.',
@@ -123,28 +115,29 @@ class GrowthRadar extends StatelessWidget {
       margin: const EdgeInsets.symmetric(vertical: 14),
       padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 16),
       decoration: BoxDecoration(
-        color: const Color(0xff103a33),
-        borderRadius: BorderRadius.circular(20),
+        color: colors.surfaceContainerLow,
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(color: colors.outlineVariant),
       ),
       child: Column(
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          const Text('움직임 비교', style: bright),
+          Text('움직임 비교', style: bright),
           const SizedBox(height: 8),
           Wrap(
             spacing: 16,
             runSpacing: 4,
             children: [
               if (current != null || _serverMetrics != null)
-                const Text(
+                Text(
                   '●  선택 영상',
-                  style: TextStyle(color: _mint, fontSize: 13),
+                  style: AppText.detail.copyWith(color: currentColor),
                 ),
               if (previous != null)
-                const Text(
+                Text(
                   '◇  이전 영상',
-                  style: TextStyle(color: _apricot, fontSize: 13),
+                  style: AppText.detail.copyWith(color: previousColor),
                 ),
             ],
           ),
@@ -160,7 +153,14 @@ class GrowthRadar extends StatelessWidget {
                       children: [
                         Positioned.fill(
                           child: CustomPaint(
-                            painter: _RadarPainter(now, old, focus),
+                            painter: _RadarPainter(
+                              now,
+                              old,
+                              focus,
+                              currentColor,
+                              previousColor,
+                              colors.outlineVariant,
+                            ),
                           ),
                         ),
                         for (final (i, name) in names.indexed)
@@ -187,11 +187,12 @@ class GrowthRadar extends StatelessWidget {
                                           Text(
                                             name,
                                             style: TextStyle(
+                                              fontFamily: AppText.family,
+                                              fontSize: AppText.detailSize,
+                                              fontWeight: AppText.detailWeight,
                                               color: i == focus
-                                                  ? _mint
-                                                  : Colors.white,
-                                              fontSize: 13,
-                                              fontWeight: FontWeight.w600,
+                                                  ? currentColor
+                                                  : colors.onSurface,
                                             ),
                                           ),
                                           Text(display(name), style: small),
@@ -210,7 +211,7 @@ class GrowthRadar extends StatelessWidget {
               ),
             ),
           ),
-          const Divider(color: Color(0x33ffffff)),
+          const Divider(),
           const SizedBox(height: 6),
           Text(selected, style: bright),
           const SizedBox(height: 4),
@@ -221,11 +222,11 @@ class GrowthRadar extends StatelessWidget {
               if (previous != null)
                 Text(
                   '이전  ${previous!.display(selected)}',
-                  style: small.copyWith(color: _apricot),
+                  style: small.copyWith(color: previousColor),
                 ),
               Text(
                 '선택  ${display(selected)}',
-                style: small.copyWith(color: _mint),
+                style: small.copyWith(color: currentColor),
               ),
             ],
           ),
@@ -233,9 +234,9 @@ class GrowthRadar extends StatelessWidget {
           Text(note, style: small),
           const SizedBox(height: 6),
           if (server)
-            const Text('이동 거리와 평균 속도는 같은 영상 내 선수 최댓값을 기준으로 표시해요.', style: small)
+            Text('서버 결과에 없는 지표는 —로 표시해요.', style: small)
           else
-            const Text(
+            Text(
               '축 이름을 눌러 비교하세요. 활동 일관성은 100%, 코트 사용 범위는 9칸이 바깥선이에요. 다른 축은 같은 경기 유형의 기록 최댓값을 기준으로 표시해요. 자료가 부족하면 점을 표시하지 않아요.',
               style: small,
             ),
@@ -252,7 +253,18 @@ class _RadarPainter extends CustomPainter {
   final List<double?> now;
   final List<double?>? old;
   final int focus;
-  _RadarPainter(this.now, this.old, this.focus);
+  final Color currentColor;
+  final Color previousColor;
+  final Color gridColor;
+
+  _RadarPainter(
+    this.now,
+    this.old,
+    this.focus,
+    this.currentColor,
+    this.previousColor,
+    this.gridColor,
+  );
 
   @override
   void paint(Canvas canvas, Size size) {
@@ -262,7 +274,7 @@ class _RadarPainter extends CustomPainter {
     Offset point(int i, double v) => center + _axis(i, n) * (radius * v);
     final grid = Paint()
       ..style = PaintingStyle.stroke
-      ..color = const Color(0x38ffffff);
+      ..color = gridColor;
     for (int k = 1; k <= 4; k++) {
       canvas.drawPath(
         Path()..addPolygon([for (int i = 0; i < n; i++) point(i, k / 4)], true),
@@ -275,7 +287,7 @@ class _RadarPainter extends CustomPainter {
         point(i, 1),
         i == focus
             ? (Paint()
-                ..color = _mint.withAlpha(150)
+                ..color = currentColor.withAlpha(150)
                 ..strokeWidth = 2)
             : grid,
       );
@@ -326,11 +338,36 @@ class _RadarPainter extends CustomPainter {
       }
     }
 
-    series(now, _mint, false);
-    if (old != null) series(old!, _apricot, true);
+    series(now, currentColor, false);
+    if (old != null) series(old!, previousColor, true);
   }
 
   @override
   bool shouldRepaint(_RadarPainter other) =>
-      other.now != now || other.old != old || other.focus != focus;
+      other.now != now ||
+      other.old != old ||
+      other.focus != focus ||
+      other.currentColor != currentColor ||
+      other.previousColor != previousColor ||
+      other.gridColor != gridColor;
+}
+
+class GrowthModeButtons extends StatelessWidget {
+  const GrowthModeButtons({super.key, required this.doubles, this.onChanged});
+
+  final bool doubles;
+  final ValueChanged<bool>? onChanged;
+
+  @override
+  Widget build(BuildContext context) => Wrap(
+    spacing: 8,
+    children: [
+      for (final mode in [false, true])
+        ChoiceChip(
+          label: Text(mode ? '복식' : '단식'),
+          selected: mode == doubles,
+          onSelected: onChanged == null ? null : (_) => onChanged!(mode),
+        ),
+    ],
+  );
 }

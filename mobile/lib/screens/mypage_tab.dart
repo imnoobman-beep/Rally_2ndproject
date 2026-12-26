@@ -1,3 +1,5 @@
+import '../theme/app_text.dart';
+
 import 'dart:async';
 import 'dart:io' as io;
 import 'dart:math' as math;
@@ -12,6 +14,7 @@ import 'package:path_provider/path_provider.dart';
 import 'package:video_player/video_player.dart';
 
 import '../services/auth_service.dart';
+import '../design/rally_theme.dart';
 import '../services/guest_group_api.dart';
 import '../services/recruitment_api.dart';
 import 'club_directory.dart';
@@ -32,7 +35,6 @@ import 'match_self_review_screen.dart';
 const _forest = Color(0xff123e2c);
 const _lime = Color(0xffd5f347);
 const _cream = Color(0xfffff9ec);
-const _sand = Color(0xfff1ead7);
 const _grades = ['왕초심', '초심', 'D', 'C', 'B', 'A', '준자강', '자강'];
 
 // 프로필의 지역/전국 선택 항목은 여기서 각각 바꿉니다. 대회 출전 급수는 _grades를 사용합니다.
@@ -51,10 +53,7 @@ void main() {
   runApp(
     MaterialApp(
       debugShowCheckedModeBanner: false,
-      theme: ThemeData(
-        colorScheme: ColorScheme.fromSeed(seedColor: _forest, primary: _forest),
-        scaffoldBackgroundColor: _cream,
-      ),
+      theme: RallyDesign.theme(),
       home: Scaffold(
         appBar: AppBar(title: const Text('마이페이지')),
         body: Center(
@@ -264,7 +263,7 @@ class _MyPageTabState extends State<MyPageTab> with WidgetsBindingObserver {
         Align(
           alignment: Alignment.centerLeft,
           child: TextButton(
-            style: TextButton.styleFrom(foregroundColor: _forest),
+            style: TextButton.styleFrom(foregroundColor: RallyDesign.green),
             onPressed: () => _show(
               _ProfilePage(
                 box: box,
@@ -278,7 +277,7 @@ class _MyPageTabState extends State<MyPageTab> with WidgetsBindingObserver {
           ),
         ),
         Card(
-          color: _sand,
+          color: RallyDesign.surface,
           child: Padding(
             padding: const EdgeInsets.symmetric(vertical: 15),
             child: Row(
@@ -290,34 +289,13 @@ class _MyPageTabState extends State<MyPageTab> with WidgetsBindingObserver {
             ),
           ),
         ),
-        if (kIsWeb)
-          WebGrowthCard(
-            key: ValueKey(AuthService.currentId),
-            signedIn: AuthService.isLoggedIn,
-          ),
-        if (!kIsWeb && io.Platform.isAndroid)
-          Card(
-            child: ExpansionTile(
-              leading: const Icon(Icons.sports_tennis, color: _forest),
-              initiallyExpanded: true,
-              title: const Text('내 영상 기록'),
-              subtitle: const Text('영상별 성장 분석 · 본인 지정 기록'),
-              childrenPadding: const EdgeInsets.fromLTRB(12, 0, 12, 16),
-              children: [
-                GuestHistory(
-                  key: ValueKey(AuthService.currentId),
-                  mineOnly: true,
-                ),
-              ],
-            ),
-          ),
         if (due.isNotEmpty)
           Card(
-            color: const Color(0xffeaf5bb),
+            color: RallyDesign.raised,
             child: ListTile(
               leading: const Icon(
                 Icons.notifications_active_outlined,
-                color: _forest,
+                color: RallyDesign.green,
               ),
               title: Text('3일 이내 일정 ${due.length}건'),
               subtitle: Text(
@@ -335,12 +313,41 @@ class _MyPageTabState extends State<MyPageTab> with WidgetsBindingObserver {
         const SizedBox(height: 12),
         _MyPageMenuGrid(
           tiles: [
+            if (kIsWeb || io.Platform.isAndroid)
+              _MyPageMenuTile(
+                icon: Icons.sports_tennis,
+                title: '내 영상 기록',
+                subtitle: '영상별 성장 분석',
+                onTap: () => _show(
+                  Builder(
+                    builder: (context) => glassPopupPage(
+                      context,
+                      appBar: AppBar(title: const Text('내 영상 기록')),
+                      body: ListView(
+                        shrinkWrap: true,
+                        padding: const EdgeInsets.all(16),
+                        children: [
+                          if (kIsWeb)
+                            WebGrowthCard(
+                              key: ValueKey(AuthService.currentId),
+                              signedIn: AuthService.isLoggedIn,
+                            )
+                          else
+                            GuestHistory(
+                              key: ValueKey(AuthService.currentId),
+                              mineOnly: true,
+                            ),
+                        ],
+                      ),
+                    ),
+                  ),
+                ),
+              ),
             _MyPageMenuTile(
               icon: Icons.groups_outlined,
               title: '모임',
               subtitle: '내 모임 활동과 일정',
-              tone: const Color(0xffd0e8df),
-              accent: const Color(0xff226452),
+
               onTap: () => _show(
                 GroupMyActivity(
                   api: widget.guest
@@ -354,8 +361,7 @@ class _MyPageTabState extends State<MyPageTab> with WidgetsBindingObserver {
               icon: Icons.person_outline,
               title: '동호회',
               subtitle: '내가 개설하거나 가입한 동호회',
-              tone: const Color(0xffd4e6f5),
-              accent: const Color(0xff235f88),
+
               onTap: () => _show(
                 Builder(
                   builder: (context) => glassPopupPage(
@@ -382,16 +388,7 @@ class _MyPageTabState extends State<MyPageTab> with WidgetsBindingObserver {
               _MyPageMenuTile(
                 icon: kind.icon,
                 title: kind.title,
-                tone: switch (kind) {
-                  _RecordKind.event => const Color(0xffe5dcf4),
-                  _RecordKind.practice => const Color(0xfff3dfd2),
-                  _RecordKind.plan => const Color(0xffd6e8f1),
-                },
-                accent: switch (kind) {
-                  _RecordKind.event => const Color(0xff655092),
-                  _RecordKind.practice => const Color(0xff904923),
-                  _RecordKind.plan => const Color(0xff246582),
-                },
+
                 onTap: () => _show(
                   _RecordsPage(box: box, kind: kind, calendar: widget.calendar),
                 ),
@@ -400,16 +397,14 @@ class _MyPageTabState extends State<MyPageTab> with WidgetsBindingObserver {
               icon: Icons.rate_review_outlined,
               title: '경기 후 자기 리뷰',
               subtitle: '끝난 단식·복식 경기마다 나만의 리뷰',
-              tone: const Color(0xffe3ead2),
-              accent: const Color(0xff425f2f),
+
               onTap: () =>
                   _show(MatchSelfReviewScreen(memberId: AuthService.currentId)),
             ),
             _MyPageMenuTile(
               icon: Icons.photo_library_outlined,
               title: '내 사진과 영상',
-              tone: const Color(0xffeadff2),
-              accent: const Color(0xff72498b),
+
               onTap: () => _show(_GalleryPage(box: box)),
             ),
           ],
@@ -423,7 +418,11 @@ class _MyPageTabState extends State<MyPageTab> with WidgetsBindingObserver {
       children: [
         Text(
           value,
-          style: const TextStyle(fontSize: 20, fontWeight: FontWeight.bold),
+          style: const TextStyle(
+            fontFamily: AppText.family,
+            fontSize: AppText.subtitleSize,
+            fontWeight: AppText.subtitleWeight,
+          ),
         ),
         Text(label),
       ],
@@ -476,8 +475,6 @@ class _MyPageMenuTile extends StatelessWidget {
   const _MyPageMenuTile({
     required this.icon,
     required this.title,
-    required this.tone,
-    required this.accent,
     required this.onTap,
     this.subtitle,
   });
@@ -485,7 +482,6 @@ class _MyPageMenuTile extends StatelessWidget {
   final IconData icon;
   final String title;
   final String? subtitle;
-  final Color tone, accent;
   final VoidCallback onTap;
 
   @override
@@ -495,18 +491,14 @@ class _MyPageMenuTile extends StatelessWidget {
     return Material(
       elevation: 3,
       shadowColor: const Color(0x47213c2e),
-      color: tone,
+      color: RallyDesign.surface,
       borderRadius: radius,
       clipBehavior: Clip.antiAlias,
       child: Ink(
         decoration: BoxDecoration(
           borderRadius: radius,
-          border: Border.all(color: const Color(0xc9ffffff)),
-          gradient: LinearGradient(
-            begin: Alignment.topLeft,
-            end: Alignment.bottomRight,
-            colors: [Color.alphaBlend(const Color(0xccffffff), tone), tone],
-          ),
+          border: Border.all(color: RallyDesign.stroke),
+          gradient: RallyDesign.glassGradient,
         ),
         child: InkWell(
           onTap: onTap,
@@ -520,29 +512,29 @@ class _MyPageMenuTile extends StatelessWidget {
                 children: [
                   DecoratedBox(
                     decoration: BoxDecoration(
-                      color: const Color(0x85ffffff),
+                      color: RallyDesign.raised,
                       borderRadius: BorderRadius.circular(9),
                     ),
                     child: Padding(
                       padding: const EdgeInsets.all(5),
-                      child: Icon(icon, size: 21, color: accent),
+                      child: Icon(icon, size: 21, color: RallyDesign.green),
                     ),
                   ),
                   const SizedBox(height: 7),
                   Text(
                     title,
                     style: type.titleSmall?.copyWith(
-                      color: _forest,
-                      fontWeight: FontWeight.w800,
+                      fontFamily: AppText.family,
+                      fontSize: AppText.itemSize,
+                      fontWeight: AppText.itemWeight,
+                      color: RallyDesign.text,
                     ),
                   ),
                   if (subtitle case final label?) ...[
                     const SizedBox(height: 3),
                     Text(
                       label,
-                      style: type.bodySmall?.copyWith(
-                        color: const Color(0xff40574d),
-                      ),
+                      style: type.bodySmall?.copyWith(color: RallyDesign.muted),
                     ),
                   ],
                 ],
@@ -1009,7 +1001,7 @@ class _RecordsPageState extends State<_RecordsPage> {
         children: [
           if (kind == _RecordKind.event) ...[
             Card(
-              color: const Color(0xffeaf5bb),
+              color: RallyDesign.raised,
               child: ListTile(
                 title: Text('경기 승률 ${_rate(wins, wins + losses)}'),
                 subtitle: Text('$wins승 $losses패 · 대회 ${visible.length}회'),
@@ -1022,6 +1014,13 @@ class _RecordsPageState extends State<_RecordsPage> {
                   ChoiceChip(
                     label: Text(label),
                     selected: _filter == label,
+                    showCheckmark: false,
+                    selectedColor: RallyDesign.lime,
+                    labelStyle: TextStyle(
+                      color: _filter == label
+                          ? RallyDesign.ink
+                          : RallyDesign.text,
+                    ),
                     onSelected: (_) => setState(() => _filter = label),
                   ),
               ],
@@ -1069,25 +1068,23 @@ class _RecordsPageState extends State<_RecordsPage> {
               padding: const EdgeInsets.fromLTRB(8, 16, 8, 4),
               child: Text(
                 kind == _RecordKind.event ? '경기 탭에서 추가한 일정' : '홈 달력 출석·메모',
-                style: const TextStyle(fontWeight: FontWeight.bold),
+                style: const TextStyle(
+                  fontFamily: AppText.family,
+                  fontSize: AppText.subtitleSize,
+                  fontWeight: AppText.subtitleWeight,
+                ),
               ),
             ),
             for (final day in linkedDays)
               Card(
-                color: _sand,
+                color: RallyDesign.surface,
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
                     ListTile(
                       title: Text(day),
                       trailing: attendance.contains(day)
-                          ? const Chip(
-                              avatar: Icon(
-                                Icons.check_circle_outline,
-                                color: _forest,
-                              ),
-                              label: Text('출석 완료'),
-                            )
+                          ? const Text('출석 완료')
                           : null,
                     ),
                     for (final entry
@@ -1142,7 +1139,7 @@ class _RecordsPageState extends State<_RecordsPage> {
       trailing: editable ? const Icon(Icons.edit_outlined) : null,
       leading: Icon(
         showKind ? Icons.sports_tennis : Icons.sticky_note_2_outlined,
-        color: _forest,
+        color: RallyDesign.green,
       ),
       title: Text(entry.title),
       subtitle: detail.isEmpty ? null : Text(detail),
@@ -1200,7 +1197,7 @@ class _RecordsPageState extends State<_RecordsPage> {
         summary = '$date · ${_text(row, 'planType')} · $status';
     }
     return Card(
-      color: _sand,
+      color: RallyDesign.surface,
       child: ListTile(
         title: Text(title),
         subtitle: Text(memo.isEmpty ? summary : '$summary\n$memo'),
@@ -1370,7 +1367,14 @@ class _EntryFormState extends State<_EntryForm> {
             for (final emoji in emojis)
               OutlinedButton(
                 onPressed: () => Navigator.of(dialogContext).pop(emoji),
-                child: Text(emoji, style: const TextStyle(fontSize: 22)),
+                child: Text(
+                  emoji,
+                  style: const TextStyle(
+                    fontFamily: AppText.family,
+                    fontSize: AppText.titleSize,
+                    fontWeight: AppText.titleWeight,
+                  ),
+                ),
               ),
           ],
         ),
@@ -1535,7 +1539,7 @@ class _EntryFormState extends State<_EntryForm> {
       ),
     ),
     bottomNavigationBar: ColoredBox(
-      color: const Color(0x70f3f5ef),
+      color: RallyDesign.surface,
       child: Padding(
         padding: const EdgeInsets.fromLTRB(16, 10, 16, 14),
         child: Row(
@@ -1799,6 +1803,13 @@ class _GalleryPageState extends State<_GalleryPage> {
                 ChoiceChip(
                   label: Text(filter),
                   selected: filter == _filter,
+                  showCheckmark: false,
+                  selectedColor: RallyDesign.lime,
+                  labelStyle: TextStyle(
+                    color: filter == _filter
+                        ? RallyDesign.ink
+                        : RallyDesign.text,
+                  ),
                   onSelected: (_) => setState(() => _filter = filter),
                 ),
             ],
@@ -1825,7 +1836,7 @@ class _GalleryPageState extends State<_GalleryPage> {
                 itemBuilder: (_, index) {
                   final item = items[index];
                   return Card(
-                    color: _sand,
+                    color: RallyDesign.surface,
                     clipBehavior: Clip.antiAlias,
                     child: Stack(
                       fit: StackFit.expand,
@@ -1836,7 +1847,7 @@ class _GalleryPageState extends State<_GalleryPage> {
                               ? const Icon(
                                   Icons.play_circle_outline,
                                   size: 46,
-                                  color: _forest,
+                                  color: RallyDesign.green,
                                 )
                               : Image.memory(
                                   item['bytes'] as Uint8List,
@@ -2185,9 +2196,10 @@ class _ProfileFlipCardState extends State<_ProfileFlipCard> {
                   Text(
                     nickname.isEmpty ? '랠리 플레이어' : nickname,
                     style: const TextStyle(
+                      fontFamily: AppText.family,
+                      fontSize: AppText.subtitleSize,
+                      fontWeight: AppText.subtitleWeight,
                       color: Colors.white,
-                      fontSize: 22,
-                      fontWeight: FontWeight.w800,
                     ),
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
@@ -2195,8 +2207,10 @@ class _ProfileFlipCardState extends State<_ProfileFlipCard> {
                   Text(
                     '$label · ${grade.isEmpty ? _unsetGrade : grade}',
                     style: TextStyle(
+                      fontFamily: AppText.family,
+                      fontSize: AppText.itemSize,
+                      fontWeight: AppText.itemWeight,
                       color: accent,
-                      fontWeight: FontWeight.w700,
                     ),
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
@@ -2237,7 +2251,14 @@ class _ProfileAvatar extends StatelessWidget {
             foregroundColor: _forest,
             child: emoji.isEmpty
                 ? const Icon(Icons.sports_tennis)
-                : Text(emoji, style: TextStyle(fontSize: size * .45)),
+                : Text(
+                    emoji,
+                    style: TextStyle(
+                      fontFamily: AppText.family,
+                      fontSize: AppText.titleSize,
+                      fontWeight: AppText.titleWeight,
+                    ),
+                  ),
           ),
           if (bytes is Uint8List)
             ClipOval(
@@ -2254,7 +2275,14 @@ class _ProfileAvatar extends StatelessWidget {
               child: CircleAvatar(
                 radius: size * .22,
                 backgroundColor: _cream,
-                child: Text(emoji, style: TextStyle(fontSize: size * .25)),
+                child: Text(
+                  emoji,
+                  style: TextStyle(
+                    fontFamily: AppText.family,
+                    fontSize: AppText.titleSize,
+                    fontWeight: AppText.titleWeight,
+                  ),
+                ),
               ),
             ),
         ],

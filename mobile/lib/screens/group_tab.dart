@@ -1,6 +1,9 @@
+import '../theme/app_text.dart';
+
 import 'package:material_ui/material_ui.dart';
 
 import '../services/club_api.dart';
+import '../design/rally_theme.dart';
 import '../services/rally_calendar.dart';
 import '../services/group_personal_api.dart';
 import '../services/recruitment_api.dart';
@@ -99,11 +102,13 @@ class _GroupTabState extends State<GroupTab> {
                     vertical: 8,
                   ),
                   selected: _tab == index,
-                  selectedColor: widget.forest,
+                  selectedColor: RallyDesign.lime,
                   backgroundColor: widget.sand,
                   labelStyle: TextStyle(
-                    color: _tab == index ? Colors.white : widget.forest,
-                    fontWeight: FontWeight.w700,
+                    fontFamily: AppText.family,
+                    fontSize: AppText.itemSize,
+                    fontWeight: AppText.itemWeight,
+                    color: _tab == index ? RallyDesign.ink : RallyDesign.text,
                   ),
                   onSelected: (_) => _select(index),
                 ),

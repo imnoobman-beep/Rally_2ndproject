@@ -1,3 +1,7 @@
+import '../theme/app_text.dart';
+
+import '../design/rally_theme.dart';
+
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_map/flutter_map.dart';
 import 'package:geolocator/geolocator.dart';
@@ -233,9 +237,10 @@ class _MapSearchDialogState extends State<MapSearchDialog> {
                     child: Text(
                       '전국 배드민턴장 지도 검색',
                       style: TextStyle(
-                        fontSize: 18,
-                        fontWeight: FontWeight.w800,
-                        color: forest,
+                        fontFamily: AppText.family,
+                        fontSize: AppText.titleSize,
+                        fontWeight: AppText.titleWeight,
+                        color: RallyDesign.green,
                       ),
                     ),
                   ),
@@ -278,6 +283,12 @@ class _MapSearchDialogState extends State<MapSearchDialog> {
                           label: Text(type),
                           selected: _venueType == type,
                           selectedColor: lime,
+                          checkmarkColor: RallyDesign.ink,
+                          labelStyle: TextStyle(
+                            color: _venueType == type
+                                ? RallyDesign.ink
+                                : Theme.of(context).colorScheme.onSurface,
+                          ),
                           onSelected: (_) {
                             if (_venueType == type) return;
                             setState(() => _venueType = type);
@@ -294,6 +305,12 @@ class _MapSearchDialogState extends State<MapSearchDialog> {
                     label: const Text('배드민턴장'),
                     selected: _badmintonOnly,
                     selectedColor: lime,
+                    checkmarkColor: RallyDesign.ink,
+                    labelStyle: TextStyle(
+                      color: _badmintonOnly
+                          ? RallyDesign.ink
+                          : Theme.of(context).colorScheme.onSurface,
+                    ),
                     onSelected: (val) {
                       setState(() => _badmintonOnly = val);
                       _runSearch(moveMap: false);
@@ -302,7 +319,12 @@ class _MapSearchDialogState extends State<MapSearchDialog> {
                   const SizedBox(width: 8),
                   Text(
                     '검색 결과 ${_results.length}곳',
-                    style: const TextStyle(fontSize: 12, color: Colors.black54),
+                    style: const TextStyle(
+                      fontFamily: AppText.family,
+                      fontSize: AppText.detailSize,
+                      fontWeight: AppText.detailWeight,
+                      color: RallyDesign.muted,
+                    ),
                   ),
                 ],
               ),
@@ -384,7 +406,12 @@ class _MapSearchDialogState extends State<MapSearchDialog> {
                           color: Colors.white70,
                           child: Text(
                             '© OpenStreetMap contributors',
-                            style: TextStyle(fontSize: 10),
+                            style: TextStyle(
+                              fontFamily: AppText.family,
+                              fontSize: AppText.detailSize,
+                              fontWeight: AppText.detailWeight,
+                              color: RallyDesign.ink,
+                            ),
                           ),
                         ),
                       ),
@@ -452,7 +479,11 @@ class _MapSearchDialogState extends State<MapSearchDialog> {
                     leading: Icon(Icons.place, color: forest),
                     title: Text(
                       _picked!['name'],
-                      style: const TextStyle(fontWeight: FontWeight.w700),
+                      style: const TextStyle(
+                        fontFamily: AppText.family,
+                        fontSize: AppText.itemSize,
+                        fontWeight: AppText.itemWeight,
+                      ),
                     ),
                     subtitle: Text(_picked!['address']),
                   ),

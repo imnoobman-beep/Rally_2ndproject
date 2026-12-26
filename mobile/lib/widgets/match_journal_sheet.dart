@@ -1,9 +1,13 @@
+import '../theme/app_text.dart';
+
+import '../design/rally_theme.dart';
+
 import 'package:material_ui/material_ui.dart';
 
 import '../services/match_api.dart';
 
-const _forest = Color(0xff123e2c);
-const _sand = Color(0xfff1ead7);
+const _forest = RallyDesign.green;
+const _sand = RallyDesign.surface;
 
 /// [selfReview]가 true면 본인만 보는 자기 리뷰, 아니면 참여자끼리 보는 활동 기록을 엽니다.
 /// 저장했으면 true를 돌려줍니다.
@@ -16,7 +20,7 @@ Future<bool> showMatchJournal(
       context: context,
       isScrollControlled: true,
       showDragHandle: true,
-      backgroundColor: const Color(0xfff7f6f0),
+      backgroundColor: RallyDesign.background,
       builder: (_) => MatchJournalSheet(match: match, selfReview: selfReview),
     ) ??
     false;
@@ -123,16 +127,22 @@ class _MatchJournalSheetState extends State<MatchJournalSheet> {
             Text(
               self ? '경기 후 자기 리뷰' : '경기 활동 기록',
               style: const TextStyle(
+                fontFamily: AppText.family,
+                fontSize: AppText.subtitleSize,
+                fontWeight: AppText.subtitleWeight,
                 color: _forest,
-                fontSize: 21,
-                fontWeight: FontWeight.w800,
               ),
             ),
             const SizedBox(height: 4),
             Text(
               '${widget.match['title'] ?? ''} · ${widget.match['matchDate'] ?? ''}\n'
               '${self ? '나만 볼 수 있어요. 마이페이지에 모여요.' : '이 경기 참여자끼리 함께 봐요.'}',
-              style: const TextStyle(fontSize: 13, color: Colors.black54),
+              style: const TextStyle(
+                fontFamily: AppText.family,
+                fontSize: AppText.detailSize,
+                fontWeight: AppText.detailWeight,
+                color: RallyDesign.muted,
+              ),
             ),
             const SizedBox(height: 12),
             if (_failed) ...[

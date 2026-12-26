@@ -1,8 +1,14 @@
+import '../theme/app_text.dart';
+
 import 'analysis_result_screen.dart';
 import '../widgets/guest_history.dart';
 import '../widgets/background_status.dart';
+
 import 'package:flutter/foundation.dart';
 import 'package:material_ui/material_ui.dart';
+
+import '../design/rally_theme.dart';
+
 import 'package:image_picker/image_picker.dart';
 
 import '../widgets/analysis_video_player.dart';
@@ -40,7 +46,10 @@ class _AnalysisTabState extends State<AnalysisTab> {
   bool get _useLocal => widget.guest || (_supportsLocal && _preferLocal);
 
   void _selectAnalysisMode(bool local) {
-    if (widget.guest || !_supportsLocal || isUploading || local == _preferLocal) {
+    if (widget.guest ||
+        !_supportsLocal ||
+        isUploading ||
+        local == _preferLocal) {
       return;
     }
     setState(() => _preferLocal = local);
@@ -286,12 +295,16 @@ class _AnalysisTabState extends State<AnalysisTab> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Icon(Icons.video_library_outlined, size: 46, color: forest),
+          const RallyArtwork(asset: RallyDesign.analysis, height: 166),
           const SizedBox(height: 12),
           const Text(
             '경기 영상 분석',
             textAlign: TextAlign.center,
-            style: TextStyle(fontSize: 22, fontWeight: FontWeight.w800),
+            style: TextStyle(
+              fontFamily: AppText.family,
+              fontSize: AppText.titleSize,
+              fontWeight: AppText.titleWeight,
+            ),
           ),
           const SizedBox(height: 16),
           if (!widget.guest && _supportsLocal) ...[
@@ -302,12 +315,16 @@ class _AnalysisTabState extends State<AnalysisTab> {
                 ChoiceChip(
                   label: const Text('휴대폰 분석'),
                   selected: _useLocal,
-                  onSelected: isUploading ? null : (_) => _selectAnalysisMode(true),
+                  onSelected: isUploading
+                      ? null
+                      : (_) => _selectAnalysisMode(true),
                 ),
                 ChoiceChip(
                   label: const Text('서버 분석'),
                   selected: !_useLocal,
-                  onSelected: isUploading ? null : (_) => _selectAnalysisMode(false),
+                  onSelected: isUploading
+                      ? null
+                      : (_) => _selectAnalysisMode(false),
                 ),
               ],
             ),
@@ -315,7 +332,9 @@ class _AnalysisTabState extends State<AnalysisTab> {
           ],
           // 영상 선택 전
           if (_useLocal && _supportsLocal)
-            const Text('서버에 업로드하지 않고 휴대폰에서 분석해요. 기록은 이 기기의 회원과 게스트가 함께 볼 수 있어요.'),
+            const Text(
+              '서버에 업로드하지 않고 휴대폰에서 분석해요. 기록은 이 기기의 회원과 게스트가 함께 볼 수 있어요.',
+            ),
           if (widget.guest && !_supportsLocal)
             const Text('게스트는 업로드 없이 이 기기에서 영상을 재생할 수 있어요.'),
           if (!_useLocal && _supportsLocal)
@@ -331,7 +350,11 @@ class _AnalysisTabState extends State<AnalysisTab> {
             // 선택한 영상 이름
             Text(
               selectedVideo!.name,
-              style: const TextStyle(fontSize: 14, fontWeight: FontWeight.bold),
+              style: const TextStyle(
+                fontFamily: AppText.family,
+                fontSize: AppText.detailSize,
+                fontWeight: AppText.detailWeight,
+              ),
             ),
 
             const SizedBox(height: 16),
@@ -345,29 +368,33 @@ class _AnalysisTabState extends State<AnalysisTab> {
                 lime: lime,
               )
             else
-            FilledButton.icon(
-              onPressed: isUploading ? null : startAnalysis,
-              style: FilledButton.styleFrom(
-                backgroundColor: lime,
-                foregroundColor: forest,
-              ),
-              icon: isUploading
-                  ? const SizedBox(
-                      width: 18,
-                      height: 18,
-                      child: CircularProgressIndicator(strokeWidth: 2),
-                    )
-                  : const Icon(Icons.play_arrow_rounded),
+              FilledButton.icon(
+                onPressed: isUploading ? null : startAnalysis,
+                style: FilledButton.styleFrom(
+                  backgroundColor: lime,
+                  foregroundColor: forest,
+                ),
+                icon: isUploading
+                    ? const SizedBox(
+                        width: 18,
+                        height: 18,
+                        child: CircularProgressIndicator(strokeWidth: 2),
+                      )
+                    : const Icon(Icons.play_arrow_rounded),
 
-              label: Text(
-                isUploading
-                    ? (uploadPercent == 100
-                          ? '서버 응답 대기 중'
-                          : '업로드 중 $uploadPercent%')
-                    : '분석 시작',
-                style: const TextStyle(fontWeight: FontWeight.bold),
+                label: Text(
+                  isUploading
+                      ? (uploadPercent == 100
+                            ? '서버 응답 대기 중'
+                            : '업로드 중 $uploadPercent%')
+                      : '분석 시작',
+                  style: const TextStyle(
+                    fontFamily: AppText.family,
+                    fontSize: AppText.itemSize,
+                    fontWeight: AppText.itemWeight,
+                  ),
+                ),
               ),
-            ),
 
             // 영상 다시 선택
             TextButton(
@@ -394,7 +421,12 @@ class _AnalysisTabState extends State<AnalysisTab> {
 
           title: Text(
             '분석 기록 삭제',
-            style: TextStyle(color: forest, fontWeight: FontWeight.bold),
+            style: TextStyle(
+              fontFamily: AppText.family,
+              fontSize: AppText.titleSize,
+              fontWeight: AppText.titleWeight,
+              color: RallyDesign.green,
+            ),
           ),
 
           content: Text(
@@ -473,7 +505,7 @@ class _AnalysisTabState extends State<AnalysisTab> {
 
       child: ExpansionTile(
         // 영상 아이콘
-        leading: Icon(Icons.ondemand_video_rounded, color: forest),
+        leading: Icon(Icons.ondemand_video_rounded, color: RallyDesign.green),
 
         // 영상 제목
         title: Row(
@@ -483,7 +515,11 @@ class _AnalysisTabState extends State<AnalysisTab> {
                 analysis.title,
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
-                style: const TextStyle(fontWeight: FontWeight.bold),
+                style: const TextStyle(
+                  fontFamily: AppText.family,
+                  fontSize: AppText.itemSize,
+                  fontWeight: AppText.itemWeight,
+                ),
               ),
             ),
 
@@ -499,9 +535,10 @@ class _AnalysisTabState extends State<AnalysisTab> {
                 child: Text(
                   'NEW',
                   style: TextStyle(
-                    color: forest,
-                    fontSize: 11,
-                    fontWeight: FontWeight.w900,
+                    fontFamily: AppText.family,
+                    fontSize: AppText.detailSize,
+                    fontWeight: AppText.detailWeight,
+                    color: RallyDesign.green,
                   ),
                 ),
               ),
@@ -520,13 +557,23 @@ class _AnalysisTabState extends State<AnalysisTab> {
                 Expanded(
                   child: Text(
                     analysis.stage,
-                    style: TextStyle(color: forest, fontSize: 13),
+                    style: TextStyle(
+                      fontFamily: AppText.family,
+                      fontSize: AppText.detailSize,
+                      fontWeight: AppText.detailWeight,
+                      color: RallyDesign.green,
+                    ),
                   ),
                 ),
 
                 Text(
                   '${analysis.progress}%',
-                  style: TextStyle(color: forest, fontWeight: FontWeight.bold),
+                  style: TextStyle(
+                    fontFamily: AppText.family,
+                    fontSize: AppText.subtitleSize,
+                    fontWeight: AppText.subtitleWeight,
+                    color: RallyDesign.green,
+                  ),
                 ),
               ],
             ),
@@ -540,7 +587,7 @@ class _AnalysisTabState extends State<AnalysisTab> {
               child: LinearProgressIndicator(
                 value: analysis.progress / 100,
                 minHeight: 7,
-                backgroundColor: Colors.black12,
+                backgroundColor: RallyDesign.stroke,
                 color: analysis.status == 'FAILED' ? Colors.red : lime,
               ),
             ),
@@ -657,9 +704,10 @@ class _AnalysisTabState extends State<AnalysisTab> {
         Text(
           _useLocal ? '이 기기의 분석 기록' : '최근 분석',
           style: TextStyle(
-            fontSize: 20,
-            fontWeight: FontWeight.bold,
-            color: forest,
+            fontFamily: AppText.family,
+            fontSize: AppText.subtitleSize,
+            fontWeight: AppText.subtitleWeight,
+            color: RallyDesign.green,
           ),
         ),
 
@@ -669,11 +717,12 @@ class _AnalysisTabState extends State<AnalysisTab> {
         if (_useLocal) ...[
           const BackgroundStatus(),
           const GuestHistory(),
-        ]
-        else if (isLoading)
+        ] else if (isLoading)
           Padding(
             padding: const EdgeInsets.all(32),
-            child: Center(child: CircularProgressIndicator(color: forest)),
+            child: Center(
+              child: CircularProgressIndicator(color: RallyDesign.green),
+            ),
           )
         // 분석 목록 조회 실패
         else if (hasLoadError)
@@ -694,7 +743,7 @@ class _AnalysisTabState extends State<AnalysisTab> {
             child: Center(
               child: Text(
                 '아직 분석한 영상이 없습니다.',
-                style: TextStyle(color: Colors.grey),
+                style: TextStyle(color: RallyDesign.muted),
               ),
             ),
           )

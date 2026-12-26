@@ -1,3 +1,5 @@
+import '../theme/app_text.dart';
+
 import 'dart:math' as math;
 
 import 'package:material_ui/material_ui.dart';
@@ -66,8 +68,10 @@ class MyClubCard extends StatelessWidget {
                             maxLines: 1,
                             overflow: TextOverflow.ellipsis,
                             style: TextStyle(
+                              fontFamily: AppText.family,
+                              fontSize: AppText.itemSize,
+                              fontWeight: AppText.itemWeight,
                               color: colors.onPrimary,
-                              fontWeight: FontWeight.w600,
                             ),
                           ),
                         ),
@@ -80,8 +84,10 @@ class MyClubCard extends StatelessWidget {
                       overflow: TextOverflow.ellipsis,
                       style: Theme.of(context).textTheme.headlineSmall
                           ?.copyWith(
+                            fontFamily: AppText.family,
+                            fontSize: AppText.itemSize,
+                            fontWeight: AppText.itemWeight,
                             color: colors.onPrimary,
-                            fontWeight: FontWeight.w800,
                           ),
                     ),
                     const SizedBox(height: 6),
@@ -123,7 +129,11 @@ class MyClubCard extends StatelessWidget {
                                   ? '예정된 일정 없음'
                                   : groupDate(context, next),
                               style: Theme.of(context).textTheme.titleMedium
-                                  ?.copyWith(fontWeight: FontWeight.w700),
+                                  ?.copyWith(
+                                    fontFamily: AppText.family,
+                                    fontSize: AppText.detailSize,
+                                    fontWeight: AppText.detailWeight,
+                                  ),
                             ),
                             const SizedBox(height: 4),
                             Text(
@@ -146,8 +156,10 @@ class MyClubCard extends StatelessWidget {
                         child: Text(
                           '동호회 입장',
                           style: TextStyle(
+                            fontFamily: AppText.family,
+                            fontSize: AppText.itemSize,
+                            fontWeight: AppText.itemWeight,
                             color: colors.primary,
-                            fontWeight: FontWeight.w700,
                           ),
                         ),
                       ),
@@ -237,7 +249,9 @@ class DiscoveryClubCard extends StatelessWidget {
                             maxLines: 1,
                             overflow: TextOverflow.ellipsis,
                             style: theme.textTheme.titleMedium?.copyWith(
-                              fontWeight: FontWeight.w700,
+                              fontFamily: AppText.family,
+                              fontSize: AppText.itemSize,
+                              fontWeight: AppText.itemWeight,
                             ),
                           ),
                           const SizedBox(height: 3),
@@ -309,10 +323,12 @@ class DiscoveryClubCard extends StatelessWidget {
                         overflow: TextOverflow.ellipsis,
                         textAlign: TextAlign.end,
                         style: theme.textTheme.labelMedium?.copyWith(
+                          fontFamily: AppText.family,
+                          fontSize: AppText.itemSize,
+                          fontWeight: AppText.itemWeight,
                           color: club.recruiting
                               ? colors.primary
                               : colors.onSurfaceVariant,
-                          fontWeight: FontWeight.w700,
                         ),
                       ),
                     ),

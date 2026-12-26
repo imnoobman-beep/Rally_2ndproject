@@ -1,3 +1,7 @@
+import '../theme/app_text.dart';
+
+import '../design/rally_theme.dart';
+
 import 'package:material_ui/material_ui.dart';
 
 import '../services/match_api.dart';
@@ -14,7 +18,7 @@ class MatchSelfReviewScreen extends StatefulWidget {
 }
 
 class _MatchSelfReviewScreenState extends State<MatchSelfReviewScreen> {
-  static const forest = Color(0xff123e2c);
+  static const forest = RallyDesign.green;
   List<dynamic>? _matches;
   Map<dynamic, dynamic> _reviews = const {};
   bool _failed = false;
@@ -52,12 +56,16 @@ class _MatchSelfReviewScreenState extends State<MatchSelfReviewScreen> {
     final stars = (review?['rating'] as num?)?.toInt() ?? 0;
     final score = MatchScore.fromMatch(match);
     return Card(
-      color: const Color(0xfff1ead7),
+      color: RallyDesign.surface,
       elevation: 0,
       child: ListTile(
         title: Text(
           '${match['title'] ?? ''}  (${score.summary})',
-          style: const TextStyle(fontWeight: FontWeight.w700),
+          style: const TextStyle(
+            fontFamily: AppText.family,
+            fontSize: AppText.itemSize,
+            fontWeight: AppText.itemWeight,
+          ),
         ),
         subtitle: Text(
           [
@@ -68,7 +76,12 @@ class _MatchSelfReviewScreenState extends State<MatchSelfReviewScreen> {
         ),
         trailing: Text(
           review == null ? '쓰기' : '수정',
-          style: const TextStyle(color: forest, fontWeight: FontWeight.w800),
+          style: const TextStyle(
+            fontFamily: AppText.family,
+            fontSize: AppText.subtitleSize,
+            fontWeight: AppText.subtitleWeight,
+            color: forest,
+          ),
         ),
         onTap: () async {
           if (await showMatchJournal(context, match, selfReview: true) &&

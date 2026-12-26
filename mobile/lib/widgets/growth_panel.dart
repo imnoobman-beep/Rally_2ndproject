@@ -1,3 +1,5 @@
+import '../theme/app_text.dart';
+
 import 'growth_radar.dart';
 
 import 'package:material_ui/material_ui.dart';
@@ -64,7 +66,6 @@ class _GrowthPanelState extends State<GrowthPanel> {
               '최고 이동 속도',
               '코트 사용 범위',
               '중앙 복귀',
-              if (games.first.doubles) '파트너 간격',
             ])
               DropdownMenuItem(
                 value: m,
@@ -126,9 +127,9 @@ class _GrowthPanelState extends State<GrowthPanel> {
                         Text(
                           '#${games.length - i}',
                           style: TextStyle(
-                            fontWeight: i == index
-                                ? FontWeight.bold
-                                : FontWeight.normal,
+                            fontFamily: AppText.family,
+                            fontSize: AppText.subtitleSize,
+                            fontWeight: AppText.subtitleWeight,
                           ),
                         ),
                       ],
@@ -170,28 +171,17 @@ class _GrowthPanelState extends State<GrowthPanel> {
               '추적이 불안정하거나 유효한 기록이 부족한 영상 $omitted개는 비교에서 제외했어요.',
               style: theme.bodySmall,
             ),
-          if (all.isNotEmpty)
-            Wrap(
-              spacing: 8,
-              children: [
-                for (final d in [false, true])
-                  if (all.any((g) => g.doubles == d))
-                    ChoiceChip(
-                      label: Text(
-                        '${d ? "복식" : "단식"} ${all.where((g) => g.doubles == d).length}개',
-                      ),
-                      selected: d == mode,
-                      onSelected: sending
-                          ? null
-                          : (_) => setState(() {
-                              doubles = d;
-                              index = 0;
-                              reply = null;
-                              metric = '공격 시도 횟수';
-                            }),
-                    ),
-              ],
-            ),
+          GrowthModeButtons(
+            doubles: mode,
+            onChanged: sending
+                ? null
+                : (value) => setState(() {
+                    doubles = value;
+                    index = 0;
+                    reply = null;
+                    metric = '공격 시도 횟수';
+                  }),
+          ),
           if (now == null) ...[
             GrowthRadar(
               current: null,
@@ -200,7 +190,7 @@ class _GrowthPanelState extends State<GrowthPanel> {
               selected: metric,
               onSelect: (name) => setState(() => metric = name),
             ),
-            const Text('영상을 분석하고 본인 기록을 저장하면 여기에 수치가 표시돼요.'),
+            Text(mode ? '저장된 복식 영상이 없어요.' : '저장된 단식 영상이 없어요.'),
           ],
           if (now != null) ...[
             if (games.length > 1) trend(games),
@@ -293,7 +283,6 @@ class _GrowthPanelState extends State<GrowthPanel> {
                     '중위 비중',
                     '후위 비중',
                     '중앙 복귀',
-                    if (mode) '파트너 간격',
                   ])
                     [m, if (prev != null) prev.display(m), now.display(m)],
                 ])

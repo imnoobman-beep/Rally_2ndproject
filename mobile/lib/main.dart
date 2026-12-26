@@ -1,4 +1,7 @@
+import 'theme/app_text.dart';
+
 import 'services/guest_group_api.dart';
+import 'design/rally_theme.dart';
 
 import 'dart:math' as math;
 
@@ -20,8 +23,8 @@ import 'services/social_login.dart'
 
 const forest = Color(0xff123e2c);
 const lime = Color(0xffd5f347);
-const cream = Color(0xfffff9ec);
-const sand = Color(0xfff1ead7);
+const cream = RallyDesign.background;
+const sand = RallyDesign.surface;
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -38,10 +41,7 @@ class MyApp extends StatelessWidget {
   Widget build(BuildContext context) => MaterialApp(
     title: 'RALLY',
     debugShowCheckedModeBanner: false,
-    theme: ThemeData(
-      colorScheme: ColorScheme.fromSeed(seedColor: forest, primary: forest),
-      scaffoldBackgroundColor: cream,
-    ),
+    theme: RallyDesign.theme(),
     builder: (context, child) => Localizations(
       locale: const Locale('en', 'US'),
       delegates: const [
@@ -300,9 +300,10 @@ class _RallyScreenState extends State<RallyScreen>
       Text(
         labels[pageIndex],
         style: const TextStyle(
-          color: forest,
-          fontSize: 30,
-          fontWeight: FontWeight.w900,
+          fontFamily: AppText.family,
+          fontSize: AppText.titleSize,
+          fontWeight: AppText.titleWeight,
+          color: RallyDesign.text,
         ),
       ),
       if (pageIndex == 1)
@@ -310,8 +311,8 @@ class _RallyScreenState extends State<RallyScreen>
           tooltip: '경기 달력 열기',
           onPressed: _openCalendar,
           style: IconButton.styleFrom(
-            backgroundColor: sand,
-            foregroundColor: forest,
+            backgroundColor: RallyDesign.raised,
+            foregroundColor: lime,
           ),
           icon: const Icon(Icons.calendar_month_outlined),
         ),
@@ -337,7 +338,7 @@ class _RallyScreenState extends State<RallyScreen>
         return [
           AnalysisTab(
             guest: widget.guest,
-            forest: forest,
+            forest: RallyDesign.green,
             lime: lime,
             sand: sand,
           ),
@@ -347,11 +348,15 @@ class _RallyScreenState extends State<RallyScreen>
           widget.guest
               ? GroupTab(
                   api: const GuestGroupApi(),
-                  forest: forest,
+                  forest: RallyDesign.green,
                   sand: sand,
                   calendar: _calendar,
                 )
-              : GroupTab(forest: forest, sand: sand, calendar: _calendar),
+              : GroupTab(
+                  forest: RallyDesign.green,
+                  sand: sand,
+                  calendar: _calendar,
+                ),
         ];
       case 4:
         return [MyPageTab(calendar: _calendar, guest: widget.guest)];
@@ -365,14 +370,15 @@ class _RallyScreenState extends State<RallyScreen>
     return Scaffold(
       extendBody: true,
       appBar: AppBar(
-        backgroundColor: cream,
-        foregroundColor: forest,
+        backgroundColor: RallyDesign.bar,
+        foregroundColor: RallyDesign.text,
         title: const Text(
           'RALLY',
           style: TextStyle(
-            fontWeight: FontWeight.w900,
+            fontFamily: AppText.family,
+            fontSize: AppText.titleSize,
+            fontWeight: AppText.titleWeight,
             fontStyle: FontStyle.italic,
-            fontSize: 30,
           ),
         ),
         actions: [
@@ -468,7 +474,7 @@ class _RallyScreenState extends State<RallyScreen>
               children: [
                 Material(
                   key: const ValueKey('rally-floating-nav'),
-                  color: forest,
+                  color: RallyDesign.bar,
                   elevation: 12,
                   shadowColor: const Color(0x660d3022),
                   borderRadius: BorderRadius.circular(30),
@@ -537,15 +543,14 @@ class _RallyScreenState extends State<RallyScreen>
                                       child: Text(
                                         labels[index],
                                         style: TextStyle(
-                                          fontSize: 11,
+                                          fontFamily: AppText.family,
+                                          fontSize: AppText.itemSize,
+                                          fontWeight: AppText.itemWeight,
                                           color: Color.lerp(
                                             Colors.white70,
                                             lime,
                                             _menuWeight(index),
                                           ),
-                                          fontWeight: _menuWeight(index) >= 0.5
-                                              ? FontWeight.w800
-                                              : FontWeight.w500,
                                         ),
                                       ),
                                     ),
