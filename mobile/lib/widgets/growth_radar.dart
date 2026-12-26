@@ -41,13 +41,12 @@ class GrowthRadar extends StatelessWidget {
        previous = null,
        history = const [];
 
-  static List<String> axes(bool doubles) => [
+  static List<String> axes() => [
     '공격 시도 횟수',
     '활동 일관성',
     '최고 이동 속도',
     '코트 사용 범위',
     '중앙 복귀',
-    if (doubles) '파트너 간격',
   ];
 
   static double? fraction(double? value, double limit) {
@@ -57,28 +56,25 @@ class GrowthRadar extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final names = _serverNames ?? axes(current?.doubles ?? false);
+    final names = _serverNames ?? axes();
     final server = _serverNames != null;
     String display(String name) {
       if (!server) return current?.display(name) ?? '—';
       final value = _serverMetrics?[name];
       if (value == null) return '—';
-      final unit = name.endsWith('비중')
-          ? '%'
-          : name == '평균 속도'
-          ? ' km/h'
-          : ' m';
-      return '${value.toStringAsFixed(1)}$unit';
+      if (name == '코트 사용 범위') return '${value.toInt()}/9칸';
+      if (name == '공격 시도 횟수') return '${value.toInt()}회';
+      return '${value.toStringAsFixed(1)} ${MatchGrowth.unit(name)}';
     }
 
     final limits = [
       for (final name in names)
-        if (server)
-          name.endsWith('비중') ? 100.0 : _serverLimits[name] ?? 0.0
-        else if (name == '활동 일관성')
+        if (name == '활동 일관성')
           100.0
         else if (name == '코트 사용 범위')
           9.0
+        else if (server)
+          _serverLimits[name] ?? 0.0
         else
           history
               .where((g) => g.doubles == (current?.doubles ?? false))
@@ -110,10 +106,9 @@ class GrowthRadar extends StatelessWidget {
       color: Colors.white,
     );
     final note = server
-        ? '선택한 영상의 선수 추적 결과예요. 구역 비중은 100%를 기준으로 표시해요.'
+        ? '웹 서버 분석에서 계산된 지표만 표시해요.'
         : switch (selected) {
             '중앙 복귀' => '바깥일수록 중앙에 돌아오는 데 더 오래 걸렸어요.',
-            '파트너 간격' => '바깥일수록 파트너와의 평균 간격이 넓었어요.',
             '공격 시도 횟수' => '관절과 셔틀 궤적이 함께 잡힌 공격 후보 수예요. 영상 길이에 영향을 받아요.',
             '활동 일관성' => '100%에 가까울수록 처음과 마지막 ⅓의 활동 시간 비율이 비슷해요.',
             '최고 이동 속도' => '가장 빠르게 움직인 0.5초 구간의 평균 속도예요.',
@@ -233,7 +228,7 @@ class GrowthRadar extends StatelessWidget {
           Text(note, style: small),
           const SizedBox(height: 6),
           if (server)
-            const Text('이동 거리와 평균 속도는 같은 영상 내 선수 최댓값을 기준으로 표시해요.', style: small)
+            const Text('서버 결과에 없는 지표는 —로 표시해요.', style: small)
           else
             const Text(
               '축 이름을 눌러 비교하세요. 활동 일관성은 100%, 코트 사용 범위는 9칸이 바깥선이에요. 다른 축은 같은 경기 유형의 기록 최댓값을 기준으로 표시해요. 자료가 부족하면 점을 표시하지 않아요.',
@@ -333,4 +328,24 @@ class _RadarPainter extends CustomPainter {
   @override
   bool shouldRepaint(_RadarPainter other) =>
       other.now != now || other.old != old || other.focus != focus;
+}
+
+class GrowthModeButtons extends StatelessWidget {
+  const GrowthModeButtons({super.key, required this.doubles, this.onChanged});
+
+  final bool doubles;
+  final ValueChanged<bool>? onChanged;
+
+  @override
+  Widget build(BuildContext context) => Wrap(
+    spacing: 8,
+    children: [
+      for (final mode in [false, true])
+        ChoiceChip(
+          label: Text(mode ? '복식' : '단식'),
+          selected: mode == doubles,
+          onSelected: onChanged == null ? null : (_) => onChanged!(mode),
+        ),
+    ],
+  );
 }
