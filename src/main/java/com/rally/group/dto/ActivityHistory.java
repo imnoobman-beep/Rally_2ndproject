@@ -38,16 +38,16 @@ public final class ActivityHistory {
         public List<String> partners;
     }
 
-    /** Someone Bluetooth recorded nearby in both directions. */
+    /** Someone Bluetooth recorded nearby in both directions. The key never reveals the login ID. */
     public static class Companion {
-        public final String name;
-        public final int days;
-        public final long lastAtMs;
-
-        public Companion(String name, int days, long lastAtMs) {
-            this.name = name;
-            this.days = days;
-            this.lastAtMs = lastAtMs;
-        }
+        public String key, name, level;
+        /** Korean calendar days, and the time nearby with overlapping records counted once. */
+        public int days;
+        public long totalMs, lastAtMs;
+        public List<String> clubs = new ArrayList<>();
+        /** Finished matches both played. The winner is known only for singles, because doubles teams are not stored. */
+        public int matches, wins, losses;
+        /** An open partner recruitment by this person that the viewer can apply to. */
+        public Long recruitmentId;
     }
 }

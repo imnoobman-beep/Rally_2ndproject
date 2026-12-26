@@ -14,6 +14,7 @@ import 'screens/match_tab.dart';
 import 'screens/login_screen.dart';
 import 'screens/splash_screen.dart';
 import 'screens/admin_member_screen.dart';
+import 'screens/club_proximity_celebration.dart';
 import 'screens/mypage_tab.dart' show MyPageTab, openTournamentRecords;
 import 'services/auth_service.dart';
 import 'services/rally_calendar.dart';
@@ -48,7 +49,7 @@ class MyApp extends StatelessWidget {
         DefaultMaterialLocalizations.delegate,
         DefaultWidgetsLocalizations.delegate,
       ],
-      child: child ?? const SizedBox.shrink(),
+      child: ProximityCelebrationLayer(child: child ?? const SizedBox.shrink()),
     ),
     // [앱 첫 실행] 2초 스플래시 화면 → 로그인 화면 → 기존 메인 화면.
     // 로그아웃 시에는 기존처럼 로그인 화면으로 바로 돌아갑니다.

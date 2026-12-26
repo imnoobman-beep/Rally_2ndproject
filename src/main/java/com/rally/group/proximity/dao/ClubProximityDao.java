@@ -1,10 +1,17 @@
 package com.rally.group.proximity.dao;
 
+import com.rally.group.dao.MemberNames;
 import com.rally.group.dto.ActivityHistory.Companion;
 import com.rally.group.proximity.dto.ClubProximity.Activity;
 import com.rally.group.proximity.dto.ClubProximity.ObservationCounts;
+import com.rally.group.proximity.dto.ClubProximity.Peer;
+import java.util.ArrayList;
+import java.util.Comparator;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
+import java.util.stream.Collectors;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.core.RowMapper;
 import org.springframework.stereotype.Repository;
@@ -38,6 +45,31 @@ public class ClubProximityDao {
             this.id = id;
             this.startedAtMs = startedAtMs;
             this.endedAtMs = endedAtMs;
+        }
+    }
+
+    /** One interval two members recorded in both directions. */
+    public static final class JointRow {
+        public long clubId, startedAtMs, endedAtMs;
+        public String clubName, actor, key, name, level;
+
+        /** The Korean calendar day on which it started. */
+        public long day() {
+            return Math.floorDiv(startedAtMs + 32_400_000L, 86_400_000L);
+        }
+
+        /** The same record cut to a period it overlaps. */
+        public JointRow within(long fromMs, long toMs) {
+            JointRow part = new JointRow();
+            part.clubId = clubId;
+            part.clubName = clubName;
+            part.actor = actor;
+            part.key = key;
+            part.name = name;
+            part.level = level;
+            part.startedAtMs = Math.max(startedAtMs, fromMs);
+            part.endedAtMs = Math.min(endedAtMs, toMs);
+            return part;
         }
     }
 
@@ -155,7 +187,7 @@ public class ClubProximityDao {
                 clubId, actor, toMs, fromMs);
     }
 
-    private static final String PEERS = "SELECT a.club_id, a.started_at_ms, a.ended_at_ms, "
+    private static final String PEERS = "SELECT a.club_id, c.name AS club_name, a.started_at_ms, a.ended_at_ms, "
                 + "CASE WHEN own.actor = ? THEN peer.actor ELSE own.actor END AS peer_actor "
                 + "FROM group_proximity_activity a "
                 + "JOIN group_proximity_observation o ON o.id = a.observation_a "
@@ -165,25 +197,95 @@ public class ClubProximityDao {
                 + "WHERE (own.actor = ? OR peer.actor = ?) AND (c.owner = ? OR EXISTS (SELECT 1 FROM group_club_member m "
                 + "WHERE m.club_id = c.id AND m.actor = ? AND m.status = 'MEMBER'))";
 
-    /** Everyone recorded near this member in both directions while the activity ran. */
-    public java.util.Set<String> peers(String actor, long fromMs, long toMs) {
+    /** Everyone recorded near this member in both directions while the activity ran, in one club if it has one. */
+    public java.util.Set<String> peers(String actor, Long clubId, long fromMs, long toMs) {
         return new java.util.HashSet<>(jdbc.query("SELECT DISTINCT h.peer_actor FROM (" + PEERS + ") h "
-                + "WHERE h.started_at_ms < ? AND h.ended_at_ms > ?", (row, index) -> row.getString(1),
-                actor, actor, actor, actor, actor, toMs, fromMs));
+                + "WHERE h.started_at_ms < ? AND h.ended_at_ms > ? AND (? IS NULL OR h.club_id = ?)",
+                (row, index) -> row.getString(1),
+                actor, actor, actor, actor, actor, toMs, fromMs, clubId, clubId));
     }
 
-    /** Korean calendar days spent near each peer, in clubs this member still belongs to. */
-    public java.util.Map<String, Companion> companions(String actor) {
-        java.util.Map<String, Companion> companions = new java.util.LinkedHashMap<>();
-        jdbc.query("SELECT h.peer_actor, COUNT(DISTINCT FLOOR((h.started_at_ms + 32400000) / 86400000)) AS days, "
-                + "MAX(h.ended_at_ms) AS last_at, MAX(COALESCE(NULLIF(TRIM(m.nickname), ''), NULLIF(TRIM(m.name), ''), '이전 회원')) AS peer_name "
-                + "FROM (" + PEERS + ") h LEFT JOIN member m ON h.peer_actor LIKE 'user:%' "
-                + "AND CONVERT(m.id USING utf8mb4) COLLATE utf8mb4_bin = SUBSTRING(h.peer_actor, 6) COLLATE utf8mb4_bin "
-                + "GROUP BY h.peer_actor ORDER BY days DESC, last_at DESC",
-                row -> {
-                    companions.put(row.getString("peer_actor"), new Companion(row.getString("peer_name"),
-                            row.getInt("days"), row.getLong("last_at")));
-                }, actor, actor, actor, actor, actor);
+    /** Everything recorded with this member, oldest first, in clubs they still belong to. */
+    public List<JointRow> joint(String actor) {
+        return joint(actor, null);
+    }
+
+    private List<JointRow> joint(String actor, String peer) {
+        List<Object> values = new ArrayList<>(java.util.Collections.nCopies(5, actor));
+        if (peer != null) values.add(peer);
+        return jdbc.query("SELECT h.*, SHA2(h.peer_actor, 256) AS peer_key, " + MemberNames.name("m") + " AS peer_name, "
+                + MemberNames.levelColumns("m") + " FROM (" + PEERS + ") h" + MemberNames.join("m", "h.peer_actor")
+                + (peer == null ? "" : "WHERE h.peer_actor = ? ") + "ORDER BY h.started_at_ms, h.ended_at_ms",
+                (row, index) -> {
+                    JointRow joint = new JointRow();
+                    joint.clubId = row.getLong("club_id");
+                    joint.clubName = row.getString("club_name");
+                    joint.actor = row.getString("peer_actor");
+                    joint.key = row.getString("peer_key");
+                    joint.name = row.getString("peer_name");
+                    joint.level = MemberNames.level(row);
+                    joint.startedAtMs = row.getLong("started_at_ms");
+                    joint.endedAtMs = row.getLong("ended_at_ms");
+                    return joint;
+                }, values.toArray());
+    }
+
+    /** Time covered by the rows, which are ordered by their start. Overlaps are counted once. */
+    public static long covered(List<JointRow> rows) {
+        long total = 0, end = Long.MIN_VALUE;
+        for (JointRow row : rows) {
+            total += Math.max(0, row.endedAtMs - Math.max(row.startedAtMs, end));
+            end = Math.max(end, row.endedAtMs);
+        }
+        return total;
+    }
+
+    /** Companions by actor, the most frequent and recent first. */
+    public Map<String, Companion> companions(String actor) {
+        return companions(joint(actor));
+    }
+
+    public static Map<String, Companion> companions(List<JointRow> rows) {
+        Map<String, List<JointRow>> grouped = rows.stream()
+                .collect(Collectors.groupingBy(row -> row.actor, LinkedHashMap::new, Collectors.toList()));
+        Map<String, Companion> companions = new LinkedHashMap<>();
+        grouped.entrySet().stream().map(entry -> Map.entry(entry.getKey(), companion(entry.getValue())))
+                .sorted(Comparator.<Map.Entry<String, Companion>>comparingInt(entry -> -entry.getValue().days)
+                        .thenComparingLong(entry -> -entry.getValue().lastAtMs))
+                .forEach(entry -> companions.put(entry.getKey(), entry.getValue()));
         return companions;
+    }
+
+    private static Companion companion(List<JointRow> rows) {
+        JointRow last = rows.get(rows.size() - 1);
+        Companion companion = new Companion();
+        companion.key = last.key;
+        companion.name = last.name;
+        companion.level = last.level;
+        companion.days = (int) rows.stream().mapToLong(JointRow::day).distinct().count();
+        companion.totalMs = covered(rows);
+        companion.lastAtMs = rows.stream().mapToLong(row -> row.endedAtMs).max().orElse(0);
+        companion.clubs = rows.stream().map(row -> row.clubName).distinct().collect(Collectors.toList());
+        return companion;
+    }
+
+    /** Who a recognised member is, for someone who has just been checked to share the club. */
+    public Peer peer(String actor, String peerActor) {
+        Peer peer = jdbc.queryForObject("SELECT SHA2(a.actor, 256) AS peer_key, " + MemberNames.name("m") + " AS peer_name, "
+                + MemberNames.levelColumns("m") + " FROM (SELECT CONVERT(? USING utf8mb4) COLLATE utf8mb4_bin AS actor) a"
+                + MemberNames.join("m", "a.actor"), (row, index) -> {
+                    Peer found = new Peer();
+                    found.key = row.getString("peer_key");
+                    found.name = row.getString("peer_name");
+                    found.level = MemberNames.level(row);
+                    return found;
+                }, peerActor);
+        Companion companion = companions(joint(actor, peerActor)).get(peerActor);
+        if (companion != null) {
+            peer.days = companion.days;
+            peer.totalMs = companion.totalMs;
+            peer.lastAtMs = companion.lastAtMs;
+        }
+        return peer;
     }
 }

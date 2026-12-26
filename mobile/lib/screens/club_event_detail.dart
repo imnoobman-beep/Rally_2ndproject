@@ -18,6 +18,7 @@ import 'club_finance_screen.dart';
 import 'club_proximity_screen.dart';
 import 'group_venue_field.dart';
 import 'group_widgets.dart';
+import 'joint_activity_section.dart';
 import 'recruitment_activity.dart';
 import 'recruitment_form.dart';
 
@@ -211,6 +212,31 @@ class _ClubEventDetailScreenState extends State<ClubEventDetailScreen> {
                   _error!,
                   style: TextStyle(color: Theme.of(context).colorScheme.error),
                 ),
+              if (status == ClubEventStatus.inProgress &&
+                  android &&
+                  (owner || event.attending))
+                FilledButton.icon(
+                  icon: const Icon(Icons.bluetooth_searching),
+                  onPressed: () => _open(
+                    ClubProximityScreen(
+                      api: proximity,
+                      clubName: widget.clubName ?? widget.club?.name,
+                    ),
+                  ),
+                  label: const Text('함께 운동하기'),
+                ),
+              if (commenced && (manager || event.attending))
+                OutlinedButton(
+                  onPressed: () => _open(
+                    ClubCheckInScreen(
+                      api: widget.api,
+                      eventId: event.id,
+                      title: event.title,
+                      manager: manager,
+                    ),
+                  ),
+                  child: Text(manager ? '출석 관리' : '내 출석'),
+                ),
               if (event.canChangeAttendance(now))
                 FilledButton(
                   onPressed: _busy
@@ -277,15 +303,40 @@ class _ClubEventDetailScreenState extends State<ClubEventDetailScreen> {
                   child: Text(postId == null ? '게스트 모집' : '게스트 모집 관리'),
                 ),
               const SizedBox(height: 16),
-              Text('참가자', style: Theme.of(context).textTheme.titleMedium),
+              Text(
+                '참가자 ${event.participants.length}명',
+                style: Theme.of(context).textTheme.titleMedium,
+              ),
               if (event.participants.isEmpty) const Text('확정된 참가자가 없습니다.'),
-              for (final person in event.participants)
-                ListTile(
-                  contentPadding: EdgeInsets.zero,
-                  leading: const CircleAvatar(
-                    child: Icon(Icons.person_outline),
+              if (event.participants.isNotEmpty)
+                Padding(
+                  padding: const EdgeInsets.only(top: 8),
+                  child: Wrap(
+                    spacing: 6,
+                    runSpacing: 6,
+                    children: [
+                      for (final person in event.participants) GroupTag(person),
+                    ],
                   ),
-                  title: Text(person),
+                ),
+              if (commenced)
+                EventJointRecords(
+                  key: ValueKey(data),
+                  transport: widget.api.transport,
+                  eventId: event.id,
+                ),
+              if (commenced)
+                Align(
+                  alignment: Alignment.centerRight,
+                  child: TextButton(
+                    onPressed: () => _open(
+                      ClubActivityDayScreen(
+                        api: proximity,
+                        initialDay: event.startsAt,
+                      ),
+                    ),
+                    child: const Text('이날의 근접 기록 전체 보기'),
+                  ),
                 ),
               ActivityLinksSection(
                 key: ValueKey((data, event.id)),
@@ -301,18 +352,6 @@ class _ClubEventDetailScreenState extends State<ClubEventDetailScreen> {
                 ),
               ),
               const SizedBox(height: 16),
-              if (commenced && (manager || event.attending))
-                OutlinedButton(
-                  onPressed: () => _open(
-                    ClubCheckInScreen(
-                      api: widget.api,
-                      eventId: event.id,
-                      title: event.title,
-                      manager: manager,
-                    ),
-                  ),
-                  child: Text(manager ? '출석 관리' : '내 출석'),
-                ),
               if (commenced && owner)
                 OutlinedButton(
                   onPressed: () => _open(
@@ -323,34 +362,6 @@ class _ClubEventDetailScreenState extends State<ClubEventDetailScreen> {
                     ),
                   ),
                   child: const Text('비용 분담'),
-                ),
-              if (status == ClubEventStatus.inProgress &&
-                  android &&
-                  (owner || event.attending))
-                FilledButton.icon(
-                  icon: const Icon(Icons.bluetooth_searching),
-                  onPressed: () => _open(
-                    ClubProximityScreen(
-                      api: proximity,
-                      clubName: widget.clubName ?? widget.club?.name,
-                    ),
-                  ),
-                  label: const Text('함께 운동하기'),
-                ),
-              if (commenced)
-                OutlinedButton.icon(
-                  icon: const Icon(Icons.history),
-                  onPressed: () => _open(
-                    ClubActivityDayScreen(
-                      api: proximity,
-                      initialDay: event.startsAt,
-                    ),
-                  ),
-                  label: const Text('이 날짜의 공동 활동 기록'),
-                ),
-              if (commenced)
-                const Text(
-                  '공동 활동 이력은 동호회·날짜 단위입니다. 특정 일정의 출석이나 경기 시간으로 자동 기록되지 않습니다.',
                 ),
             ],
           );
@@ -464,9 +475,10 @@ class _ClubActivityDayScreenState extends State<ClubActivityDayScreen> {
                     '공동 기록 확인 ${summary.length}명',
                     style: Theme.of(context).textTheme.titleMedium,
                   ),
-                  Text(
-                    '관측 일치 ${history.matchedObservations}개 · 미확정 ${history.unmatchedObservations}개',
-                  ),
+                  if (history.unmatchedObservations > 0)
+                    Text(
+                      '상대 기록과 맞지 않아 제외한 인식 ${history.unmatchedObservations}건',
+                    ),
                   if (summary.isEmpty) const GroupEmpty('공동 활동 기록이 없습니다.'),
                   for (final member in summary)
                     Card(

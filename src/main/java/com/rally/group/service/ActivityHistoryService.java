@@ -17,11 +17,14 @@ public class ActivityHistoryService {
     private final ActivityHistoryDao history;
     private final ActivityLinkService links;
     private final ClubProximityDao proximity;
+    private final JointActivityService joint;
 
-    public ActivityHistoryService(ActivityHistoryDao history, ActivityLinkService links, ClubProximityDao proximity) {
+    public ActivityHistoryService(ActivityHistoryDao history, ActivityLinkService links, ClubProximityDao proximity,
+            JointActivityService joint) {
         this.history = history;
         this.links = links;
         this.proximity = proximity;
+        this.joint = joint;
     }
 
     public ActivityHistory view(String actor) {
@@ -29,7 +32,11 @@ public class ActivityHistoryService {
         view.clubs = read(view, "clubs", () -> history.clubs(actor));
         view.events = read(view, "events", () -> history.events(actor));
         view.recruitments = read(view, "recruitments", () -> history.recruitments(actor));
-        view.companions = read(view, "companions", () -> new ArrayList<>(proximity.companions(actor).values()));
+        view.companions = read(view, "companions", () -> {
+            var companions = proximity.companions(actor);
+            joint.addResults(actor, companions);
+            return new ArrayList<>(companions.values());
+        });
         view.matches = read(view, "matches", () -> links.myMatches(actor));
         view.analyses = read(view, "analyses", () -> links.myAnalyses(actor));
         return view;

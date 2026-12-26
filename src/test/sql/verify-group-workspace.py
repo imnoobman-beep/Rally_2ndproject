@@ -164,6 +164,61 @@ try:
     assert int(sql("USE rally; SELECT (SELECT COUNT(*) FROM group_match_link) + (SELECT COUNT(*) FROM group_club);")) == 0
     assert int(sql("USE rally; SELECT COUNT(*) FROM match_entry;")) > 0
     print("PASS reset clears group data only", flush=True)
+
+    # Demo data must be repeatable and removable without touching anyone else's rows.
+    demo = (resources / "group-demo-seed.sql").read_text(encoding="utf-8")
+    cleanup = (resources / "group-demo-cleanup.sql").read_text(encoding="utf-8")
+    sql("USE rally; INSERT INTO member(id,pw,name,email) VALUES('teammate','x','teammate','t@example.com');"
+        "INSERT INTO group_club(name,region,venue,schedule_label,owner) VALUES('[TEST] mine','r','v','s','user:teammate');"
+        "INSERT INTO group_club_event(club_id,title,starts_at_utc,venue) SELECT id,'mine',UTC_TIMESTAMP(3),'v' FROM group_club;"
+        "INSERT INTO group_recruitment(title,recruitment_type,starts_at_utc,location_name,capacity)"
+        " VALUES('[TEST] mine','PARTNER','2030-01-01','v',1);"
+        "INSERT INTO group_recruitment_owner SELECT id,'user:teammate' FROM group_recruitment;"
+        "INSERT INTO match_entry(title,match_date,match_type,location_name,host_id) VALUES('[TEST] mine','2030-01-01','S','v','teammate');"
+        "INSERT INTO analysis_job(member_id,title) VALUES('teammate','[TEST] mine');")
+    names = sql("SELECT table_name FROM information_schema.tables WHERE table_schema='rally'"
+        " AND table_type='BASE TABLE' ORDER BY table_name;").splitlines()
+
+    def snapshot():
+        return sql("USE rally; CHECKSUM TABLE " + ",".join(names) + ";")
+
+    before = snapshot()
+    sql(demo)
+    seeded = snapshot()
+    assert seeded != before
+    sql(demo)
+    sql(schema)
+    assert snapshot() == seeded, "the seed or the schema changed existing demo data"
+    assert sql("USE rally; SELECT COUNT(*) FROM group_club WHERE name LIKE '[TEST]%' AND owner LIKE 'user:demo%';") == "5"
+    assert sql("USE rally; SELECT COUNT(*) FROM member WHERE email LIKE '%@rally.test';") == "28"
+    sql(cleanup)
+    assert snapshot() == before, "cleanup must restore exactly the other data"
+    sql(cleanup)
+    assert snapshot() == before
+    # A teammate may join a demo club, and a demo account may join a teammate's club.
+    sql(demo)
+    sql("USE rally; INSERT INTO group_club_member(club_id,actor,status)"
+        " SELECT id,'user:teammate','MEMBER' FROM group_club WHERE owner='user:demo_owner';"
+        "INSERT INTO group_club_member(club_id,actor,status)"
+        " SELECT id,'user:demo_new','MEMBER' FROM group_club WHERE owner='user:teammate';")
+    sql(cleanup)
+    assert sql("USE rally; SELECT CONCAT(c.name,':',m.actor) FROM group_club_member m JOIN group_club c ON c.id=m.club_id;"
+        "SELECT id FROM member WHERE id LIKE 'demo%';").splitlines() == ["[TEST] mine:user:demo_new", "demo_new"]
+    assert sql("USE rally; SELECT COUNT(*) FROM member WHERE id='teammate';") == "1"
+    sql(demo)
+    sql("USE rally; UPDATE member SET email='real@example.com' WHERE id='demo_new';")
+    try:
+        sql(demo)
+    except RuntimeError as error:
+        assert "real account" in str(error), error
+    else:
+        raise AssertionError("the seed must not adopt a real account")
+    sql("USE rally; UPDATE member SET email='demo_new@rally.test' WHERE id='demo_new';")
+    subprocess.run(["java", "-Djava.awt.headless=true", "-cp", cp,
+        "com.rally.group.service.DemoDataCheck",
+        f"jdbc:mysql://127.0.0.1:{port}/rally?serverTimezone=Asia/Seoul&characterEncoding=UTF-8&allowPublicKeyRetrieval=true&useSSL=false",
+        str(data)], check=True, timeout=60)
+    print("PASS demo seed repeat, cleanup and other data preservation", flush=True)
     for klass in ["com.rally.group.service.ClubPermissionsCheck", "com.rally.group.service.GroupVenueCheck",
         "com.rally.group.proximity.ClubProximityCheck", "com.rally.proximity.practice.ProximityPracticeCheck"]:
         subprocess.run(["java", "-ea", "-cp", cp, klass], check=True, timeout=30)

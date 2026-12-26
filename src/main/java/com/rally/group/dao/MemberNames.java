@@ -8,27 +8,27 @@ import java.util.ArrayList;
 import java.util.List;
 
 /** SQL fragments that turn a stored actor ("user:{id}") into the name shown to other people. Login IDs stay private. */
-final class MemberNames {
+public final class MemberNames {
     private MemberNames() {
     }
 
-    static String join(String member, String actorColumn) {
+    public static String join(String member, String actorColumn) {
         return " LEFT JOIN member " + member + " ON " + actorColumn + " LIKE 'user:%' "
                 + "AND CONVERT(" + member + ".id USING utf8mb4) COLLATE utf8mb4_bin = SUBSTRING(" + actorColumn + ", 6) COLLATE utf8mb4_bin ";
     }
 
     /** Tells people with the same name apart without revealing the whole login ID. */
-    static String withHint(String name, String actor) {
+    public static String withHint(String name, String actor) {
         String id = actor.substring(actor.indexOf(':') + 1);
         return name + " (" + id.substring(0, Math.min(2, id.length())) + "***" + id.substring(Math.max(0, id.length() - 1)) + ")";
     }
 
-    static String levelColumns(String member) {
+    public static String levelColumns(String member) {
         return member + ".local_grade, " + member + ".national_grade, " + member + ".playing_since";
     }
 
     /** "지역 C · 전국 D · 구력 3년", or null when the member has not entered anything. */
-    static String level(ResultSet row) throws SQLException {
+    public static String level(ResultSet row) throws SQLException {
         List<String> parts = new ArrayList<>();
         String local = row.getString("local_grade"), national = row.getString("national_grade");
         Integer since = row.getObject("playing_since", Integer.class);
@@ -41,7 +41,7 @@ final class MemberNames {
         return parts.isEmpty() ? null : String.join(" · ", parts);
     }
 
-    static String name(String member) {
+    public static String name(String member) {
         return "COALESCE(NULLIF(TRIM(" + member + ".nickname), ''), NULLIF(TRIM(" + member + ".name), ''), '이전 회원')";
     }
 }

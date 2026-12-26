@@ -16,6 +16,7 @@ import 'package:rally_mobile/screens/group_partner_screen.dart';
 import 'package:rally_mobile/screens/group_schedule.dart';
 import 'package:rally_mobile/screens/group_tab.dart';
 import 'package:rally_mobile/screens/group_venue_screen.dart';
+import 'package:rally_mobile/screens/joint_activity_section.dart';
 import 'package:rally_mobile/screens/login_screen.dart';
 import 'package:rally_mobile/screens/match_tab.dart';
 import 'package:rally_mobile/services/activity_link_api.dart';
@@ -556,7 +557,8 @@ void main() {
     expect(find.text('경기 (4회)'), findsOneWidget);
     expect(find.text('승 1 · 패 1 · 승패 미확인 1 · 점수 미등록 1'), findsOneWidget);
     expect(find.textContaining('· 모임 경기'), findsOneWidget);
-    expect(find.textContaining('함께 활동한 날 2일'), findsOneWidget);
+    expect(find.textContaining('10 : 21 · 패'), findsOneWidget);
+    expect(find.textContaining('함께 운동한 날 2일'), findsOneWidget);
   });
 
   testWidgets('이전 파트너와 다시 매칭할 새 모집을 연다', (t) async {
@@ -576,10 +578,168 @@ void main() {
     await _pump(t, GroupPartnerScreen(api: api));
     await t.tap(find.text('매칭 확정'));
     await t.pumpAndSettle();
-    expect(find.text('매칭 상대 · 지영 · 함께 활동한 날 3일'), findsOneWidget);
+    expect(find.text('매칭 상대 · 지영 · 함께 운동한 날 3일'), findsOneWidget);
     await t.tap(find.text('다시 매칭'));
     await t.pumpAndSettle();
     expect(find.text('파트너'), findsWidgets);
+  });
+
+  final companion = {
+    'key': 'peer-key',
+    'name': '태오',
+    'level': 'C조',
+    'days': 8,
+    'totalMs': 3600000,
+    'lastAtMs': DateTime(2026, 1, 2).millisecondsSinceEpoch,
+    'clubs': ['클럽'],
+    'matches': 5,
+    'wins': 2,
+    'losses': 1,
+    'recruitmentId': 31,
+  };
+
+  testWidgets('함께 운동한 회원을 급수, 경기 기록과 함께 파트너로 추천한다', (t) async {
+    final api = _api(
+      (request) async => _json({
+        'preference': {'location': '', 'format': '', 'period': ''},
+        'suggestions': [],
+        'matches': [],
+        'companions': [companion],
+      }),
+    );
+    await _pump(t, GroupPartnerScreen(api: api));
+    await t.tap(find.text('함께한 회원'));
+    await t.pumpAndSettle();
+    expect(find.text('태오 · C조'), findsOneWidget);
+    expect(find.textContaining('함께 운동한 날 8일'), findsOneWidget);
+    expect(find.textContaining('경기 5회 (단식 2승 1패)'), findsOneWidget);
+    expect(find.text('모집 중인 글 보기'), findsOneWidget);
+    await t.tap(find.byTooltip('파트너 제안'));
+    await t.pumpAndSettle();
+    expect(find.text('파트너'), findsWidgets);
+  });
+
+  testWidgets('추천 영상은 경기와 분석 대상을 직접 골라야 연결된다', (t) async {
+    final start = DateTime(2026, 1, 2, 19).millisecondsSinceEpoch;
+    final requests = <String>[];
+    Object? sent;
+    Map<String, Object?> match(int id, bool linked) => {
+      'id': id,
+      'title': '경기 $id',
+      'matchDate': '2026-01-02 19:10 ~ 19:40',
+      'matchType': '단식',
+      'linked': linked,
+      'finished': true,
+      'nearbyPlayers': ['태오'],
+    };
+    final api = _api((request) async {
+      final path = request.url.path.split('/groups/').last;
+      requests.add('${request.method} $path');
+      if (path.startsWith('activities/MATCH/2')) {
+        if (request.method == 'POST') sent = jsonDecode(request.body);
+        return _json(_links()..addAll({'target': 'MATCH', 'id': 2}));
+      }
+      return _json({
+        'days': 130,
+        'count': 131,
+        'totalMs': 130 * 3600000,
+        'matches': 7,
+        'companions': [companion],
+        'sessions': [
+          {
+            'clubId': 1,
+            'clubName': '클럽',
+            'startedAtMs': start,
+            'endedAtMs': start + 3600000,
+            'totalMs': 3600000,
+            'people': [
+              {
+                'key': 'peer-key',
+                'name': '태오',
+                'totalMs': 3600000,
+                'startedAtMs': start,
+                'endedAtMs': start + 3600000,
+                'first': true,
+              },
+            ],
+            'events': [],
+            'matches': [match(1, true), match(2, false)],
+            'analyses': [],
+            'videos': [
+              {
+                'videoId': 'video-1',
+                'title': '내 영상',
+                'status': 'COMPLETED',
+                'uploadedAt': '2026-01-03T01:00:00Z',
+              },
+            ],
+          },
+        ],
+        'unavailable': ['videos'],
+      });
+    });
+    await _pump(t, JointActivityScreen(transport: api.transport));
+    expect(find.textContaining('연결된 경기'), findsOneWidget);
+    expect(find.textContaining('같은 시간의 내 경기'), findsOneWidget);
+    expect(find.textContaining('이날 영상일 수 있어요'), findsOneWidget);
+    // 가까이 있던 회원을 분석 대상 후보로 내세우지 않습니다.
+    expect(find.textContaining('후보'), findsNothing);
+    // 목록에 없는 이전 기록도 합계에는 들어 있습니다.
+    for (final total in ['130일', '131회', '130시간 0분', '7회']) {
+      expect(find.text(total), findsOneWidget);
+    }
+    expect(find.textContaining('최근 1회까지 보여 줍니다'), findsOneWidget);
+    expect(find.textContaining('영상 속 인물을 확정하지 않습니다'), findsOneWidget);
+    expect(find.text('일부 기록을 불러오지 못했습니다. 다시 시도'), findsOneWidget);
+    expect(requests, ['GET mine/joint-activity']);
+
+    // 첫 경기로 바로 가지 않고 어느 경기인지 묻습니다. 닫으면 아무것도 연결하지 않습니다.
+    await t.ensureVisible(find.text('내 영상'));
+    await t.tap(find.text('내 영상'));
+    await t.pumpAndSettle();
+    expect(find.text('어느 경기의 영상인가요?'), findsOneWidget);
+    await t.tapAt(const Offset(5, 5));
+    await t.pumpAndSettle();
+    expect(requests, hasLength(1));
+
+    await t.tap(find.text('내 영상'));
+    await t.pumpAndSettle();
+    await t.tap(find.text('경기 2').last);
+    await t.pumpAndSettle();
+    expect(find.text('누구를 분석한 영상인가요?'), findsOneWidget);
+    expect(sent, isNull);
+    await t.tap(find.text('지영'));
+    await t.pumpAndSettle();
+    expect(sent, {'videoId': 'video-1', 'subject': 'k-1'});
+    expect(requests, [
+      'GET mine/joint-activity',
+      'GET activities/MATCH/2',
+      'POST activities/MATCH/2/analyses',
+      'GET mine/joint-activity',
+    ]);
+  });
+
+  testWidgets('공동 운동 기록이 없거나 실패하면 이유를 알려 준다', (t) async {
+    var fail = false;
+    final api = _api(
+      (request) async => fail
+          ? _json({'message': '기록 조회 실패'}, 500)
+          : _json({
+              'days': 0,
+              'count': 0,
+              'totalMs': 0,
+              'matches': 0,
+              'companions': [],
+              'sessions': [],
+              'unavailable': [],
+            }),
+    );
+    await _pump(t, JointActivityScreen(transport: api.transport));
+    expect(find.textContaining('아직 함께 운동한 기록이 없습니다'), findsOneWidget);
+    fail = true;
+    await _pump(t, const SizedBox());
+    await _pump(t, JointActivityScreen(transport: api.transport));
+    expect(find.text('다시 시도'), findsOneWidget);
   });
 
   testWidgets('근접 기록은 출석부에 참고로만 보인다', (t) async {

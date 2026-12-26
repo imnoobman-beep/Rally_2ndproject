@@ -6,7 +6,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
-import 'package:rally_mobile/screens/club_proximity_feedback.dart';
+import 'package:rally_mobile/screens/club_proximity_celebration.dart';
 import 'package:rally_mobile/screens/club_proximity_screen.dart';
 import 'package:rally_mobile/screens/club_proximity_widgets.dart';
 import 'package:rally_mobile/services/auth_service.dart';
@@ -17,6 +17,7 @@ import 'package:rally_mobile/services/proximity/ble_service.dart';
 import 'package:rally_mobile/services/proximity/club_ble_token.dart';
 import 'package:rally_mobile/services/proximity/club_proximity_api.dart';
 import 'package:rally_mobile/services/proximity/club_proximity_controller.dart';
+import 'package:rally_mobile/services/proximity/club_proximity_mock.dart';
 import 'package:rally_mobile/services/proximity/club_proximity_outbox.dart';
 import 'package:rally_mobile/services/proximity/proximity_session.dart';
 
@@ -70,6 +71,9 @@ class TestApi extends ClubProximityApi {
     : super(const GroupClient(baseUrl: 'http://test.invalid/api'), club);
   int starts = 0, stops = 0;
   bool denyHistory = false, failPeer = false;
+
+  /// Who the server says a participation token belongs to.
+  final members = <String, ClubPeer>{};
   ClubProximityDayHistory result = const ClubProximityDayHistory([], 0, 0);
   @override
   Future<ClubProximityLease> start() async {
@@ -95,6 +99,7 @@ class TestApi extends ClubProximityApi {
     return ClubPeerEligibility(
       true,
       DateTime.now().millisecondsSinceEpoch + 20000,
+      members[peerToken],
     );
   }
 
@@ -236,10 +241,8 @@ void main() {
     );
     await tester.pumpWidget(
       MaterialApp(
-        home: ClubProximityFeedback(
-          api: api,
-          child: const Scaffold(body: Text('activity')),
-        ),
+        builder: (_, child) => ProximityCelebrationLayer(child: child!),
+        home: const Scaffold(body: Text('activity')),
       ),
     );
     await tester.pump();
@@ -251,26 +254,25 @@ void main() {
     await tester.pump();
     ble.signals.add(peer);
     await tester.pump();
-    expect(find.text('근접 인식 성공!'), findsNothing);
+    expect(find.text('동호회원을 만났어요'), findsNothing);
     now = now.add(const Duration(seconds: 5));
     ble.signals.add(peer);
     await tester.pump();
-    expect(find.text('근접 인식 성공!'), findsNothing);
+    expect(find.text('동호회원을 만났어요'), findsNothing);
     now = now.add(const Duration(seconds: 5));
     ble.signals.add(peer);
     await tester.pump();
     expect(controller.confirmedCount, 1);
     await tester.pump();
-    expect(find.text('근접 인식 성공!'), findsOneWidget);
-    expect(find.text('동호회원 1명과 근접 확인'), findsOneWidget);
-    await tester.pump(const Duration(milliseconds: 2500));
-    expect(find.text('근접 인식 성공!'), findsNothing);
+    expect(find.text('동호회원을 만났어요'), findsOneWidget);
+    await tester.pump(const Duration(milliseconds: 3300));
+    expect(find.text('동호회원을 만났어요'), findsNothing);
 
     // Repeated packets from the same confirmed peer do not replay feedback.
     now = now.add(const Duration(seconds: 1));
     ble.signals.add(peer);
     await tester.pump();
-    expect(find.text('근접 인식 성공!'), findsNothing);
+    expect(find.text('동호회원을 만났어요'), findsNothing);
 
     // A lost signal can become confirmed again, but the same participation
     // token must not trigger another full-screen success during this activity.
@@ -357,8 +359,6 @@ void main() {
       expect(find.text('활동 경과'), findsNWidgets(2));
       await tester.tap(find.text('RALLY 동호회'));
       expect(opened, same(controller));
-      expect(controller.claimCelebration(), isTrue);
-      expect(controller.claimCelebration(), isFalse);
       AuthService.currentUser = {'id': 'different-account'};
       expect(ClubProximityController.ownerForTransport(api.transport), isNull);
       AuthService.currentUser = {'id': 'resume-entry-test'};
@@ -506,12 +506,25 @@ void main() {
       await b.start();
       expect(otherApi.starts, 0);
       tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.paused);
-      await waitForTransition(tester, () => a.phase == ClubActivityPhase.idle);
+      await waitForTransition(
+        tester,
+        () => a.phase == ClubActivityPhase.paused,
+      );
       expect(a.active, isFalse);
       expect(a.endReason, ClubActivityEndReason.background);
       expect(ble.stops, 1);
       expect(api.stops, 1);
+      // Still turned on, so the other club cannot take the radio meanwhile.
+      expect(ClubProximityController.isParticipating(api), isTrue);
+      expect(b.canStart, isFalse);
+      final until = a.expiresAt;
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+      await waitForTransition(tester, () => a.active);
+      expect(api.starts, 2);
+      expect(a.expiresAt, until, reason: 'resuming must not extend consent');
+      await tester.runAsync(a.stop);
       expect(ClubProximityController.isParticipating(api), isFalse);
+      expect(a.phase, ClubActivityPhase.idle);
       reopened.releaseView();
       b.releaseView();
       await tester.pump();
@@ -554,9 +567,21 @@ void main() {
       expect(a.active, isTrue);
       ble.readiness = ClubBleReadiness.bluetoothOff;
       ble.statuses.add(ble.readiness);
-      await waitForTransition(tester, () => a.phase == ClubActivityPhase.idle);
+      await waitForTransition(
+        tester,
+        () => a.phase == ClubActivityPhase.paused,
+      );
       expect(a.active, isFalse);
       expect(a.endReason, ClubActivityEndReason.bluetoothUnavailable);
+      // Turned off while waiting: Bluetooth coming back must not restart it.
+      await a.stop();
+      expect(a.phase, ClubActivityPhase.idle);
+      expect(a.endReason, ClubActivityEndReason.manual);
+      final starts = api.starts;
+      ble.readiness = ClubBleReadiness.ready;
+      ble.statuses.add(ble.readiness);
+      await tester.pump(const Duration(seconds: 2));
+      expect(api.starts, starts);
       a.releaseView();
       await tester.pump();
       await ble.signals.close();
@@ -653,6 +678,275 @@ void main() {
       AuthService.currentUser = null;
     },
   );
+
+  Future<ClubProximityController> enable(
+    WidgetTester tester,
+    ClubProximityApi api, {
+    required TestBle ble,
+    required Future<ClubOutboxStore> Function() openStore,
+    required DateTime Function() trackerNow,
+  }) async {
+    final starting = ClubProximityController.enable(
+      api,
+      ble: ble,
+      openStore: openStore,
+      trackerNow: trackerNow,
+    );
+    await tester.pump();
+    return starting;
+  }
+
+  Future<void> confirm(
+    WidgetTester tester,
+    TestBle ble,
+    List<String> tokens,
+    void Function(Duration) advance,
+  ) async {
+    for (var i = 0; i < 4; i++) {
+      for (final token in tokens) {
+        ble.signals.add(ClubBleObservation(token, -55));
+      }
+      await tester.pump();
+      if (i > 0) advance(const Duration(seconds: 5));
+    }
+  }
+
+  testWidgets(
+    'a member is announced once across a new token, a reconnection and a pause',
+    (tester) async {
+      AuthService.currentUser = {'id': 'member-dedupe-test'};
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+      final api = TestApi(31)
+        ..members['2222222222222222'] = const ClubPeer('m1', '하린', days: 3)
+        ..members['3333333333333333'] = const ClubPeer('m1', '하린', days: 3)
+        ..members['4444444444444444'] = const ClubPeer('m2', '유나');
+      final ble = TestBle();
+      var now = DateTime(2026, 1, 1);
+      final seen = <String?>[];
+      void listen() =>
+          seen.add(ClubProximityController.confirmations.value?.peer?.name);
+      ClubProximityController.confirmations.addListener(listen);
+      // Turned on without any proximity screen being open.
+      final a = await enable(
+        tester,
+        api,
+        ble: ble,
+        openStore: () async => MemoryStore(),
+        trackerNow: () => now,
+      );
+      expect(a.active, isTrue);
+      void advance(Duration by) => now = now.add(by);
+      await confirm(tester, ble, ['2222222222222222'], advance);
+      expect(seen, ['하린']);
+      expect(a.recognized.single.near, isTrue);
+      expect(a.recognized.single.peer.days, 3);
+
+      // The same phone restarted: old and new token overlap for a moment.
+      await confirm(tester, ble, [
+        '2222222222222222',
+        '3333333333333333',
+      ], advance);
+      expect(seen, ['하린']);
+      expect(a.confirmedCount, 1);
+      expect(a.recognized, hasLength(1));
+
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.paused);
+      await waitForTransition(
+        tester,
+        () => a.phase == ClubActivityPhase.paused,
+      );
+      expect(a.recognized.single.near, isFalse);
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+      await waitForTransition(tester, () => a.active);
+      now = now.add(const Duration(minutes: 1));
+      await confirm(tester, ble, [
+        '3333333333333333',
+        '4444444444444444',
+      ], advance);
+      expect(seen, ['하린', '유나']);
+      expect(a.recognized, hasLength(2));
+      expect(
+        a.recognized.firstWhere((m) => m.peer.key == 'm1').total,
+        lessThan(const Duration(minutes: 1)),
+        reason: 'the gap while the signal was lost is not exercise time',
+      );
+
+      // Logging out ends it, and nothing of the member stays visible.
+      AuthService.currentUser = {'id': 'someone-else'};
+      expect(a.recognized, isEmpty);
+      await waitForTransition(tester, () {
+        if (a.active) {
+          tester.binding.handleAppLifecycleStateChanged(
+            AppLifecycleState.paused,
+          );
+        }
+        return !a.active && !a.busy;
+      });
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+      await tester.pump(const Duration(seconds: 2));
+      expect(a.enabled, isFalse);
+      ClubProximityController.confirmations.removeListener(listen);
+      await tester.pump();
+      await ble.signals.close();
+      await ble.statuses.close();
+      AuthService.currentUser = null;
+    },
+  );
+
+  testWidgets('the switch asks for consent before anything is sent', (
+    tester,
+  ) async {
+    AuthService.currentUser = {'id': 'switch-test'};
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+    final api = TestApi(34);
+    var opened = 0;
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: ClubProximityEntry(api: api, onOpen: () => opened++),
+        ),
+      ),
+    );
+    await tester.tap(find.byType(Switch));
+    await tester.pumpAndSettle();
+    expect(find.text('근접 인식을 켤까요?'), findsOneWidget);
+    await tester.tap(find.text('돌아가기'));
+    await tester.pumpAndSettle();
+    expect(api.starts, 0);
+    expect(opened, 0);
+    expect(tester.widget<Switch>(find.byType(Switch)).value, isFalse);
+
+    final ble = TestBle();
+    final a = await enable(
+      tester,
+      api,
+      ble: ble,
+      openStore: () async => MemoryStore(),
+      trackerNow: DateTime.now,
+    );
+    await tester.pump();
+    expect(tester.widget<Switch>(find.byType(Switch)).value, isTrue);
+    await tester.tap(find.byType(Switch));
+    await waitForTransition(tester, () => a.phase == ClubActivityPhase.idle);
+    expect(api.stops, 1);
+    expect(tester.widget<Switch>(find.byType(Switch)).value, isFalse);
+    await tester.pumpWidget(const SizedBox.shrink());
+    await tester.pump();
+    await ble.signals.close();
+    await ble.statuses.close();
+    AuthService.currentUser = null;
+  });
+
+  testWidgets(
+    'several members at once share one label and never block the screen',
+    (tester) async {
+      AuthService.currentUser = {'id': 'overlay-test'};
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+      final api = TestApi(32);
+      for (var i = 2; i <= 6; i++) {
+        api.members['$i' * 16] = ClubPeer('m$i', '회원$i', level: 'C');
+      }
+      final ble = TestBle();
+      var now = DateTime(2026, 1, 1);
+      var taps = 0;
+      await tester.pumpWidget(
+        MaterialApp(
+          builder: (_, child) => ProximityCelebrationLayer(child: child!),
+          home: Scaffold(
+            body: SizedBox.expand(
+              child: TextButton(
+                onPressed: () => taps++,
+                child: const Text('다른 화면'),
+              ),
+            ),
+          ),
+        ),
+      );
+      final a = await enable(
+        tester,
+        api,
+        ble: ble,
+        openStore: () async => MemoryStore(),
+        trackerNow: () => now,
+      );
+      await confirm(tester, ble, [
+        for (var i = 2; i <= 6; i++) '$i' * 16,
+      ], (by) => now = now.add(by));
+      await tester.pump(const Duration(milliseconds: 300));
+      expect(find.text('회원2님 외 4명을 만났어요'), findsOneWidget);
+      expect(tester.takeException(), isNull);
+      // On the star, on the label and in a corner: the page below gets every tap.
+      await tester.tapAt(tester.getCenter(find.text('회원2님 외 4명을 만났어요')));
+      await tester.tapAt(const Offset(400, 215));
+      await tester.tapAt(const Offset(20, 580));
+      expect(taps, 3);
+      expect(find.text('다른 화면'), findsOneWidget);
+      await tester.pump(const Duration(milliseconds: 3300));
+      expect(find.textContaining('만났어요'), findsNothing);
+      // Times out if the star keeps drawing after it has gone.
+      await tester.pumpAndSettle();
+      await tester.runAsync(a.stop);
+      await tester.pumpWidget(const SizedBox.shrink());
+      await tester.pump();
+      await ble.signals.close();
+      await ble.statuses.close();
+      AuthService.currentUser = null;
+    },
+  );
+
+  testWidgets('the fake radio is off by default and never reaches the server', (
+    tester,
+  ) async {
+    expect(clubProximityMock, isFalse);
+    AuthService.currentUser = {'id': 'mock-test'};
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+    final requests = <String>[];
+    final api = MockClubApi(
+      ClubProximityApi(
+        GroupClient(
+          baseUrl: 'http://test.invalid/api',
+          client: MockClient((request) async {
+            requests.add(request.method);
+            return http.Response('{}', 500);
+          }),
+        ),
+        33,
+      ),
+    );
+    final ble = TestBle();
+    var now = DateTime(2026, 1, 1);
+    final events = <ClubProximityConfirmation?>[];
+    void listen() => events.add(ClubProximityController.confirmations.value);
+    ClubProximityController.confirmations.addListener(listen);
+    final a = await enable(
+      tester,
+      api,
+      ble: ble,
+      openStore: MemoryClubOutboxStore.open,
+      trackerNow: () => now,
+    );
+    expect(a.mock, isTrue);
+    for (var second = 0; second < 80; second++) {
+      MockClubBle.signalsAt(second).forEach(ble.signals.add);
+      await tester.pump();
+      now = now.add(const Duration(seconds: 1));
+    }
+    // Returned with another token, passed by, or stayed far away: no new name.
+    expect(events.map((e) => e?.peer?.name), [
+      '모의 회원 1',
+      '모의 회원 2',
+      '모의 회원 3',
+      '모의 회원 4',
+    ]);
+    expect(events.every((e) => e!.mock), isTrue);
+    await tester.runAsync(a.stop);
+    expect(requests.toSet().difference({'GET'}), isEmpty);
+    ClubProximityController.confirmations.removeListener(listen);
+    await tester.pump();
+    await ble.signals.close();
+    await ble.statuses.close();
+    AuthService.currentUser = null;
+  });
 
   // 두 번째로 종료하는 휴대전화는 상대의 신호가 이미 끊긴 상태입니다.
   for (final frozen in [false, true]) {

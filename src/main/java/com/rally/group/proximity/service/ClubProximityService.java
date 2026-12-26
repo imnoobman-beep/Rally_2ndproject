@@ -73,7 +73,8 @@ public class ClubProximityService {
     // 외부 동호회 신호나 알 수 없는 토큰은 이름/회원 정보 없이 거절한다.
     public Eligibility checkPeer(long clubId, String actor, TokenInput input) {
         if (input == null) throw invalid("식별 토큰이 필요합니다.");
-        return transactions.execute(tx -> {
+        String[] found = new String[1];
+        Eligibility result = transactions.execute(tx -> {
             lockMember(clubId, actor);
             long now = clock.millis();
             LeaseRow own = ownLease(clubId, actor, input.ownToken);
@@ -83,8 +84,12 @@ public class ClubProximityService {
                     || !peer.active(now) || !isMember(clubId, peer.actor)) {
                 return new Eligibility(false, 0);
             }
+            found[0] = peer.actor;
             return new Eligibility(true, Math.min(own.activeUntil(), peer.activeUntil()));
         });
+        // Read after the club lock is released: everyone nearby asks at the same time.
+        if (result.allowed) result.peer = dao.peer(actor, found[0]);
+        return result;
     }
 
     public void requireActive(long clubId, String actor, String token) {

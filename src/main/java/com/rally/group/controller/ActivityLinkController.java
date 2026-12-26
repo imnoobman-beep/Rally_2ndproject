@@ -3,10 +3,12 @@ package com.rally.group.controller;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.rally.group.dto.ActivityHistory;
 import com.rally.group.dto.ActivityLinks.*;
+import com.rally.group.dto.JointActivity;
 import com.rally.group.dto.VenueInfo;
 import com.rally.group.security.GroupActor;
 import com.rally.group.service.ActivityHistoryService;
 import com.rally.group.service.ActivityLinkService;
+import com.rally.group.service.JointActivityService;
 import com.rally.group.service.VenuePlaceService;
 import com.rally.match.dto.MatchDto;
 import java.util.List;
@@ -22,13 +24,15 @@ public class ActivityLinkController {
     private final ActivityLinkService links;
     private final ActivityHistoryService history;
     private final VenuePlaceService venues;
+    private final JointActivityService joint;
     private final GroupActor actors;
 
     public ActivityLinkController(ActivityLinkService links, ActivityHistoryService history,
-            VenuePlaceService venues, GroupActor actors) {
+            VenuePlaceService venues, JointActivityService joint, GroupActor actors) {
         this.links = links;
         this.history = history;
         this.venues = venues;
+        this.joint = joint;
         this.actors = actors;
     }
 
@@ -112,6 +116,16 @@ public class ActivityLinkController {
     @GetMapping("/activities/EVENT/{id}/nearby-participants")
     public List<String> nearby(@PathVariable("id") long id, HttpServletRequest request) {
         return links.nearbyParticipants(id, actors.require(request));
+    }
+
+    @GetMapping("/activities/EVENT/{id}/joint-records")
+    public List<JointActivity.Person> eventRecords(@PathVariable("id") long id, HttpServletRequest request) {
+        return links.eventRecords(id, actors.require(request));
+    }
+
+    @GetMapping("/mine/joint-activity")
+    public JointActivity joint(@RequestParam(name = "clubId", required = false) Long clubId, HttpServletRequest request) {
+        return joint.view(actors.require(request), clubId);
     }
 
     @GetMapping("/mine/match-links")

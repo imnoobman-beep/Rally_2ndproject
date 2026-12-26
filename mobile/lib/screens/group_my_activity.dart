@@ -13,6 +13,7 @@ import '../widgets/home_calendar.dart';
 import 'club_detail.dart';
 import 'group_schedule.dart';
 import 'group_widgets.dart';
+import 'joint_activity_section.dart';
 import 'recruitment_activity.dart';
 import 'recruitment_form.dart';
 
@@ -117,12 +118,19 @@ class _GroupMyActivityState extends State<GroupMyActivity> {
             final ownPosts = data.posts.where((item) => item.owner);
             final applications = data.posts.where((item) => !item.owner);
             final now = DateTime.now();
-            final upcoming = data.events.where(
-              (item) => [
-                ClubEventStatus.upcoming,
-                ClubEventStatus.inProgress,
-              ].contains(item.event.statusAt(now)),
-            );
+            // 서버는 최근 순으로 보내므로 곧 다가올 일정을 앞에 둡니다.
+            final upcoming =
+                data.events
+                    .where(
+                      (item) => [
+                        ClubEventStatus.upcoming,
+                        ClubEventStatus.inProgress,
+                      ].contains(item.event.statusAt(now)),
+                    )
+                    .toList()
+                  ..sort(
+                    (a, b) => a.event.startsAt.compareTo(b.event.startsAt),
+                  );
             final past = data.events.where(
               (item) => ![
                 ClubEventStatus.upcoming,
@@ -155,11 +163,20 @@ class _GroupMyActivityState extends State<GroupMyActivity> {
                   ),
                   const SizedBox(height: 18),
                 ],
-                ..._section('내가 작성한 모집', ownPosts.map(_postTile)),
                 ..._section(
                   '참가 예정·진행 중 일정',
                   upcoming.map((item) => _eventTile(item, data.joined)),
                 ),
+                JointActivitySection(
+                  key: ValueKey(data),
+                  transport: widget.api.transport,
+                  recruitmentApi: widget.api,
+                  people: 0,
+                  sessions: 2,
+                  stats: true,
+                ),
+                const SizedBox(height: 14),
+                ..._section('내가 작성한 모집', ownPosts.map(_postTile)),
                 ..._section(
                   '지난 일정',
                   past.map((item) => _eventTile(item, data.joined)),

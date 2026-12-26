@@ -39,6 +39,14 @@ public class PartnerController {
         return Map.of("ok", true);
     }
 
+    @PostMapping("/companions/{key}/invite")
+    public Map<String, Boolean> inviteCompanion(@PathVariable("key") String key, @RequestBody Invitation input,
+            HttpServletRequest request) {
+        if (input.recruitmentId == null) throw new GroupActionException(HttpStatus.BAD_REQUEST, "새 파트너 모집을 선택해 주세요.");
+        partners.inviteCompanion(actors.require(request), key, input.recruitmentId);
+        return Map.of("ok", true);
+    }
+
     public static class Invitation {
         public Long recruitmentId;
     }

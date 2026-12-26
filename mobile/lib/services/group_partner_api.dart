@@ -1,3 +1,4 @@
+import 'activity_link_api.dart';
 import 'group_client.dart';
 import 'recruitment_api.dart';
 
@@ -31,13 +32,19 @@ class PartnerMatch {
   PartnerMatch._(Map<String, dynamic> data)
     : post = Recruitment.fromJson(data['post']),
       partner = data['partner'] as String,
-      daysTogether = data['daysTogether'] as int? ?? 0;
+      daysTogether = data['daysTogether'] as int? ?? 0,
+      record = data['record'] == null
+          ? null
+          : Companion.fromJson(data['record']);
 
   final Recruitment post;
   final String partner;
 
   /// 블루투스로 함께 활동한 기록이 있는 날 수.
   final int daysTogether;
+
+  /// 급수와 함께한 경기 기록.
+  final Companion? record;
 }
 
 class PartnerHome {
@@ -48,11 +55,18 @@ class PartnerHome {
         data['suggestions'],
         PartnerSuggestion.fromJson,
       ),
-      matches = GroupClient.listOf(data['matches'], PartnerMatch.fromJson);
+      matches = GroupClient.listOf(data['matches'], PartnerMatch.fromJson),
+      companions = GroupClient.listOf(
+        data['companions'] ?? const [],
+        Companion.fromJson,
+      );
 
   final PartnerPreference preference;
   final List<PartnerSuggestion> suggestions;
   final List<PartnerMatch> matches;
+
+  /// 자주, 최근에 함께 운동한 회원 순서입니다.
+  final List<Companion> companions;
 }
 
 class GroupPartnerApi {
@@ -67,6 +81,15 @@ class GroupPartnerApi {
       transport.request<void>(
         'POST',
         ['partners', 'matches', '$previousId', 'invite'],
+        (_) {},
+        body: {'recruitmentId': recruitmentId},
+      );
+
+  /// 함께 운동한 기록이 있는 회원에게 새 모집을 알립니다.
+  Future<void> inviteCompanion(String key, int recruitmentId) =>
+      transport.request<void>(
+        'POST',
+        ['partners', 'companions', key, 'invite'],
         (_) {},
         body: {'recruitmentId': recruitmentId},
       );

@@ -22,6 +22,7 @@ import 'club_profile.dart';
 import 'club_proximity_screen.dart';
 import 'club_proximity_widgets.dart';
 import 'group_widgets.dart';
+import 'joint_activity_section.dart';
 import 'recruitment_activity.dart';
 import 'recruitment_form.dart';
 
@@ -450,6 +451,7 @@ class _ClubCommunityPanelState extends State<ClubCommunityPanel> {
                 defaultTargetPlatform == TargetPlatform.android)
               ClubProximityEntry(
                 api: ClubProximityApi(widget.api.transport, widget.api.clubId),
+                clubName: club?.name,
                 onlyRunning: data.closed || activeSection != _ClubSection.home,
                 margin: const EdgeInsets.only(bottom: 16),
                 onOpen: () => _open(
@@ -542,12 +544,21 @@ class _ClubCommunityPanelState extends State<ClubCommunityPanel> {
           contentPadding: EdgeInsets.zero,
           title: Text(event.title),
           subtitle: Text(
-            '${groupDate(context, event.startsAt)} · ${event.venue}',
+            '${groupDate(context, event.startsAt)} · ${event.venue}\n'
+            '${clubEventAttendance(event, now)} · ${clubEventCount(event)}',
           ),
           trailing: const Icon(Icons.chevron_right),
           onTap: () => _openEvent(event, club),
         ),
       if (widget.recruitmentApi != null) ...[
+        const Divider(),
+        JointActivitySection(
+          transport: widget.api.transport,
+          recruitmentApi: widget.recruitmentApi,
+          clubId: widget.api.clubId,
+          title: '함께 운동한 회원',
+          sessions: 0,
+        ),
         const Divider(),
         ClubHomeSummary(
           transport: widget.api.transport,

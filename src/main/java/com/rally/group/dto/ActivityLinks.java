@@ -18,6 +18,8 @@ public final class ActivityLinks {
         public List<Person> people = List.of();
         public List<LinkedMatch> matches = List.of();
         public List<Analysis> analyses = List.of();
+        /** The viewer's own videos that already belong to an activity. A video is linked only once. */
+        public List<String> linkedVideos = List.of();
         /** Only for club events. */
         public ReviewState review;
     }

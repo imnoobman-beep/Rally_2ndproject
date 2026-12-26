@@ -41,6 +41,9 @@ assert "SET @group_seed_login_id = NULL;" in seed
 assert "IF @group_seed_login_id IS NULL OR NOT EXISTS" in seed
 assert not re.search(r"\b(?:DELETE FROM|TRUNCATE TABLE|DROP TABLE|DROP DATABASE)\b", seed, re.I)
 assert set(re.findall(r"INSERT INTO (group_\w+)", seed)) <= set(tables)
+demo = (resources / "group-demo-seed.sql").read_text(encoding="utf-8")
+assert not re.search(r"\b(?:DELETE|TRUNCATE|ALTER|DROP TABLE|DROP DATABASE)\b", demo, re.I)
+assert set(re.findall(r"INSERT INTO (group_\w+)", demo)) <= set(tables)
 print("PASS: 36 tables, 2 views, reset dependency order, migration parity, safe seed defaults")
 
 common = (resources / "rally.sql").read_text(encoding="utf-8")

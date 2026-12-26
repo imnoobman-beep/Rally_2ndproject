@@ -34,6 +34,70 @@ Route<void> linkedResultRoute(GroupClient transport, LinkedAnalysis item) =>
       ),
     );
 
+Future<T?> _showSheet<T>(BuildContext context, Widget child) =>
+    showModalBottomSheet<T>(
+      context: context,
+      isScrollControlled: true,
+      useSafeArea: true,
+      showDragHandle: true,
+      backgroundColor: RallyDesign.background,
+      builder: (_) => child,
+    );
+
+/// 항목 하나를 고르는 시트. 닫으면 null입니다.
+Future<T?> pickFromSheet<T>(
+  BuildContext context, {
+  required String title,
+  required String note,
+  required List<({T value, String title, String subtitle})> items,
+}) => _showSheet<T>(
+  context,
+  _PickList(title: title, note: note, children: items),
+);
+
+/// 영상 속 인물은 사용자가 직접 고릅니다. 연결했으면 true, 도중에 닫으면 false입니다.
+Future<bool> linkVideo(
+  BuildContext context,
+  ActivityLinkApi api,
+  ActivityLinks links,
+  String videoId,
+) async {
+  // 빈 값은 나를 뜻합니다.
+  final subject = links.people.length < 2
+      ? ''
+      : await pickFromSheet<String>(
+          context,
+          title: '누구를 분석한 영상인가요?',
+          note:
+              '${links.target == ActivityTarget.match ? '경기' : '모임'} 참가자 가운데 영상에서 분석한 사람을 직접 골라 주세요. '
+              '블루투스 기록으로는 영상 속 인물을 알 수 없습니다. '
+              '다른 참가자를 고르면 그 참가자가 동의해야 함께 볼 수 있습니다.',
+          items: [
+            for (final person in links.people)
+              (
+                value: person.me ? '' : person.key,
+                title: person.me ? '나' : person.name,
+                subtitle: person.level ?? '',
+              ),
+          ],
+        );
+  if (subject == null || !context.mounted) return false;
+  await api.addAnalysis(
+    links.target,
+    links.id,
+    videoId,
+    subject.isEmpty ? null : subject,
+  );
+  return true;
+}
+
+/// 분석 목록의 등록 시각. 서버는 밀리초로 보냅니다.
+DateTime? _uploadedAt(Object? value) => switch (value) {
+  final int ms => DateTime.fromMillisecondsSinceEpoch(ms),
+  final String text => DateTime.tryParse(text)?.toLocal(),
+  _ => null,
+};
+
 /// 경기를 등록할 때 미리 채울 모임 정보.
 class ActivityPlan {
   const ActivityPlan({
@@ -131,14 +195,7 @@ class _ActivityLinksSectionState extends State<ActivityLinksSection> {
     }
   }
 
-  Future<T?> _sheet<T>(Widget child) => showModalBottomSheet<T>(
-    context: context,
-    isScrollControlled: true,
-    useSafeArea: true,
-    showDragHandle: true,
-    backgroundColor: RallyDesign.background,
-    builder: (_) => child,
-  );
+  Future<T?> _sheet<T>(Widget child) => _showSheet<T>(context, child);
 
   Future<void> _push(Widget page) async {
     await Navigator.of(context)
@@ -293,18 +350,22 @@ class _ActivityLinksSectionState extends State<ActivityLinksSection> {
     final picked = await _sheet<String>(
       _PickList(
         title: '연결할 영상 분석',
-        note: '서버에서 분석한 내 영상만 연결할 수 있습니다. 연결해도 공유하기 전에는 다른 참가자가 결과를 볼 수 없습니다.',
+        note:
+            '서버에서 분석한 내 영상 가운데 아직 연결하지 않은 것입니다. '
+            '연결해도 공유하기 전에는 다른 참가자가 결과를 볼 수 없습니다.',
         children: [
           for (final video in videos)
-            if (video['videoId'] case final String id)
+            if (video['videoId'] case final String id
+                when !links.linkedVideos.contains(id) &&
+                    video['status'] != 'FAILED')
               (
                 value: id,
                 title: '${video['title'] ?? '영상 분석'}',
-                subtitle: switch (video['status']) {
-                  'COMPLETED' => '분석 완료',
-                  'FAILED' => '분석 실패',
-                  _ => '분석 중',
-                },
+                subtitle: [
+                  if (_uploadedAt(video['createdAt']) case final day?)
+                    '${groupDay(day)} 업로드',
+                  video['status'] == 'COMPLETED' ? '분석 완료' : '분석 중',
+                ].join(' · '),
               ),
           (value: '', title: '새 영상 분석하기', subtitle: '분석을 요청한 뒤 다시 연결해 주세요.'),
         ],
@@ -316,32 +377,11 @@ class _ActivityLinksSectionState extends State<ActivityLinksSection> {
       if (mounted) await _addAnalysis(links);
       return;
     }
-    // 빈 값은 나를 뜻합니다.
-    final subject = links.people.length < 2
-        ? ''
-        : await _sheet<String>(
-            _PickList(
-              title: '누구를 분석한 영상인가요?',
-              note: '다른 참가자를 고르면 그 참가자가 동의해야 함께 볼 수 있습니다.',
-              children: [
-                for (final person in links.people)
-                  (
-                    value: person.me ? '' : person.key,
-                    title: person.me ? '나' : person.name,
-                    subtitle: person.level ?? '',
-                  ),
-              ],
-            ),
-          );
-    if (subject == null || !mounted) return;
-    await _run(
-      () => _api.addAnalysis(
-        links.target,
-        links.id,
-        picked,
-        subject.isEmpty ? null : subject,
-      ),
-    );
+    await _run(() async {
+      if (await linkVideo(context, _api, links, picked) && mounted) {
+        _notice('영상을 연결했습니다. 공유하기 전에는 나만 볼 수 있습니다.');
+      }
+    });
   }
 
   Future<void> _newAnalysis() => Navigator.of(context).push<void>(

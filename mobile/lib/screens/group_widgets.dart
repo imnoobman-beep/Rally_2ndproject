@@ -184,3 +184,21 @@ class GroupEmpty extends StatelessWidget {
     ),
   );
 }
+
+/// 이름처럼 짧은 정보를 나란히 보여 주는 표시. 누를 수 없습니다.
+class GroupTag extends StatelessWidget {
+  const GroupTag(this.text, {super.key});
+  final String text;
+
+  @override
+  Widget build(BuildContext context) => DecoratedBox(
+    decoration: BoxDecoration(
+      color: Theme.of(context).colorScheme.surfaceContainerHighest,
+      borderRadius: BorderRadius.circular(10),
+    ),
+    child: Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+      child: Text(text),
+    ),
+  );
+}
