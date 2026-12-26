@@ -15,6 +15,8 @@ import javax.sql.DataSource;
 import org.springframework.stereotype.Repository;
 
 import com.rally.match.dto.MatchDto;
+import com.rally.match.dto.MatchJournalDto;
+import com.rally.match.dto.MatchScoreDto;
 import com.rally.match.dto.VenueReviewDto;
 
 @Repository
@@ -35,20 +37,23 @@ public class MatchDao {
         String sql = "SELECT m.*, "
                 + "(SELECT COUNT(*) FROM match_participant mp WHERE mp.match_id = m.id) AS participant_count, "
                 + "(SELECT COUNT(*) FROM match_participant mp WHERE mp.match_id = m.id AND mp.member_id = ?) AS is_joined, "
-                + "(SELECT COUNT(*) FROM venue_review vr WHERE vr.match_id = m.id AND vr.member_id = ?) AS is_reviewed "
+                + "(SELECT COUNT(*) FROM venue_review vr WHERE vr.match_id = m.id AND vr.member_id = ?) AS is_reviewed, "
+                + "(SELECT COUNT(*) FROM match_journal mj WHERE mj.match_id = m.id AND mj.member_id = ? AND mj.kind = 'ACTIVITY') AS is_activity_written, "
+                + "(SELECT COUNT(*) FROM match_journal mj WHERE mj.match_id = m.id AND mj.member_id = ? AND mj.kind = 'SELF') AS is_self_reviewed "
                 + "FROM match_entry m ORDER BY m.match_date DESC, m.id DESC";
 
         try (Connection conn = getConnection();
              PreparedStatement ps = conn.prepareStatement(sql)) {
             ps.setString(1, memberId);
-            ps.setString(2, memberId);
+            for (int i = 2; i <= 4; i++) ps.setString(i, memberId);
             try (ResultSet rs = ps.executeQuery()) {
                 while (rs.next()) {
                     list.add(mapRow(rs));
                 }
             }
         } catch (Exception e) {
-            e.printStackTrace();
+            // 빈 목록으로 숨기면 '경기 없음'처럼 보이므로 오류로 알립니다.
+            throw new IllegalStateException("경기 목록 조회 실패 (match-score-journal.sql 적용 여부 확인)", e);
         }
         return list;
     }
@@ -57,14 +62,16 @@ public class MatchDao {
         String sql = "SELECT m.*, "
                 + "(SELECT COUNT(*) FROM match_participant mp WHERE mp.match_id = m.id) AS participant_count, "
                 + "(SELECT COUNT(*) FROM match_participant mp WHERE mp.match_id = m.id AND mp.member_id = ?) AS is_joined, "
-                + "(SELECT COUNT(*) FROM venue_review vr WHERE vr.match_id = m.id AND vr.member_id = ?) AS is_reviewed "
+                + "(SELECT COUNT(*) FROM venue_review vr WHERE vr.match_id = m.id AND vr.member_id = ?) AS is_reviewed, "
+                + "(SELECT COUNT(*) FROM match_journal mj WHERE mj.match_id = m.id AND mj.member_id = ? AND mj.kind = 'ACTIVITY') AS is_activity_written, "
+                + "(SELECT COUNT(*) FROM match_journal mj WHERE mj.match_id = m.id AND mj.member_id = ? AND mj.kind = 'SELF') AS is_self_reviewed "
                 + "FROM match_entry m WHERE m.id = ?";
 
         try (Connection conn = getConnection();
              PreparedStatement ps = conn.prepareStatement(sql)) {
             ps.setString(1, memberId);
-            ps.setString(2, memberId);
-            ps.setLong(3, id);
+            for (int i = 2; i <= 4; i++) ps.setString(i, memberId);
+            ps.setLong(5, id);
             try (ResultSet rs = ps.executeQuery()) {
                 if (rs.next()) {
                     return mapRow(rs);
@@ -115,17 +122,77 @@ public class MatchDao {
         }
     }
 
-    public void updateResult(Long id, int myScore, int opponentScore) {
-        String sql = "UPDATE match_entry SET status = 'COMPLETED', my_score = ?, opponent_score = ? WHERE id = ?";
+    /** 화면을 연 뒤 다른 참여자가 먼저 저장했다면 아무것도 바꾸지 않고 false를 돌려줍니다. */
+    public boolean updateScore(Long id, MatchScoreDto score) {
+        String sql = "UPDATE match_entry SET my_score = ?, opponent_score = ?, set_scores = ?, "
+                + "score_version = score_version + 1, status = IF(?, 'COMPLETED', status) "
+                + "WHERE id = ? AND score_version = ?";
         try (Connection conn = getConnection();
              PreparedStatement ps = conn.prepareStatement(sql)) {
-            ps.setInt(1, myScore);
-            ps.setInt(2, opponentScore);
-            ps.setLong(3, id);
-            ps.executeUpdate();
-        } catch (Exception e) {
-            e.printStackTrace();
+            ps.setInt(1, score.getMyScore());
+            ps.setInt(2, score.getOpponentScore());
+            ps.setString(3, score.getSetScores());
+            ps.setBoolean(4, score.isFinish());
+            ps.setLong(5, id);
+            ps.setInt(6, score.getVersion());
+            return ps.executeUpdate() == 1;
+        } catch (SQLException e) {
+            throw new IllegalStateException("Failed to save score", e);
         }
+    }
+
+    public void saveJournal(Long matchId, String memberId, String kind, Integer rating, String content) {
+        String sql = "INSERT INTO match_journal (match_id, member_id, kind, rating, content) VALUES (?, ?, ?, ?, ?) "
+                + "ON DUPLICATE KEY UPDATE rating = VALUES(rating), content = VALUES(content)";
+        try (Connection conn = getConnection();
+             PreparedStatement ps = conn.prepareStatement(sql)) {
+            ps.setLong(1, matchId);
+            ps.setString(2, memberId);
+            ps.setString(3, kind);
+            ps.setObject(4, rating, Types.INTEGER);
+            ps.setString(5, content);
+            ps.executeUpdate();
+        } catch (SQLException e) {
+            throw new IllegalStateException("Failed to save match journal", e);
+        }
+    }
+
+    /** 한 경기의 모든 참여자가 쓴 활동 기록. */
+    public List<MatchJournalDto> findActivities(Long matchId, String viewerId) {
+        return findJournals("mj.match_id = ? AND mj.kind = 'ACTIVITY'", matchId, viewerId);
+    }
+
+    /** 본인이 쓴 자기 리뷰 전체. */
+    public List<MatchJournalDto> findSelfReviews(String memberId) {
+        return findJournals("mj.member_id = ? AND mj.kind = 'SELF'", memberId, memberId);
+    }
+
+    private List<MatchJournalDto> findJournals(String where, Object key, String viewerId) {
+        String sql = "SELECT mj.*, COALESCE(NULLIF(m.nickname, ''), m.name, '랠리 회원') AS author_name "
+                + "FROM match_journal mj LEFT JOIN member m ON mj.member_id = m.id WHERE " + where
+                + " ORDER BY mj.created_at, mj.id";
+        List<MatchJournalDto> list = new ArrayList<>();
+        try (Connection conn = getConnection();
+             PreparedStatement ps = conn.prepareStatement(sql)) {
+            ps.setObject(1, key);
+            try (ResultSet rs = ps.executeQuery()) {
+                while (rs.next()) {
+                    MatchJournalDto dto = new MatchJournalDto();
+                    dto.setMatchId(rs.getLong("match_id"));
+                    dto.setAuthorName(rs.getString("author_name"));
+                    dto.setMine(viewerId.equalsIgnoreCase(rs.getString("member_id")));
+                    int rating = rs.getInt("rating");
+                    dto.setRating(rs.wasNull() ? null : rating);
+                    dto.setContent(rs.getString("content"));
+                    Timestamp ts = rs.getTimestamp("updated_at");
+                    dto.setUpdatedAt(ts != null ? ts.toString().substring(0, 16) : "");
+                    list.add(dto);
+                }
+            }
+        } catch (SQLException e) {
+            throw new IllegalStateException("Failed to read match journal", e);
+        }
+        return list;
     }
 
     public void markCompleted(Long id) {
@@ -268,6 +335,10 @@ public class MatchDao {
         dto.setParticipantCount(rs.getInt("participant_count"));
         dto.setJoined(rs.getInt("is_joined") > 0);
         dto.setReviewed(rs.getInt("is_reviewed") > 0);
+        dto.setSetScores(rs.getString("set_scores"));
+        dto.setScoreVersion(rs.getInt("score_version"));
+        dto.setActivityWritten(rs.getInt("is_activity_written") > 0);
+        dto.setSelfReviewed(rs.getInt("is_self_reviewed") > 0);
         return dto;
     }
 }

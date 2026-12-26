@@ -2,6 +2,8 @@ import 'dart:math';
 
 import 'package:material_ui/material_ui.dart';
 
+import '../widgets/glass_popup.dart';
+
 import '../services/club_finance_api.dart';
 import '../services/group_client.dart';
 import 'group_widgets.dart';
@@ -50,7 +52,8 @@ class _ClubFinanceScreenState extends State<ClubFinanceScreen> {
 
   Future<void> _openForm(_FinanceEntry type, {int? fee}) async {
     await Navigator.of(context).push<bool>(
-      MaterialPageRoute(
+      glassPopupRoute(
+        context,
         builder: (_) => _FinanceEditor(
           api: _api,
           type: type,

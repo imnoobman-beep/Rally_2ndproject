@@ -4,6 +4,9 @@ import java.util.Collections;
 import java.util.List;
 import java.util.Map;
 
+import javax.servlet.http.HttpServletRequest;
+import javax.servlet.http.HttpSession;
+
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.web.bind.annotation.CrossOrigin;
 import org.springframework.web.bind.annotation.DeleteMapping;
@@ -15,14 +18,18 @@ import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
+import org.springframework.web.server.ResponseStatusException;
+import org.springframework.http.HttpStatus;
 
 import com.rally.match.dto.MatchDto;
+import com.rally.match.dto.MatchJournalDto;
+import com.rally.match.dto.MatchScoreDto;
 import com.rally.match.dto.VenueReviewDto;
 import com.rally.match.service.MatchService;
 
 @RestController
 @RequestMapping("/api/matches")
-@CrossOrigin(origins = "*")
+@CrossOrigin(originPatterns = {"http://localhost:[*]", "http://127.0.0.1:[*]"}, allowCredentials = "true")
 public class MatchController {
 
     @Autowired
@@ -40,11 +47,46 @@ public class MatchController {
     }
 
     @PutMapping("/{id}/result")
-    public Map<String, Object> completeMatch(@PathVariable("id") Long id, @RequestBody Map<String, Integer> body) {
-        int myScore = body.containsKey("myScore") ? body.get("myScore") : 0;
-        int opponentScore = body.containsKey("opponentScore") ? body.get("opponentScore") : 0;
-        matchService.completeMatch(id, myScore, opponentScore);
+    public Map<String, Object> saveScore(@PathVariable("id") Long id, @RequestBody MatchScoreDto score,
+            HttpServletRequest request) {
+        int version = matchService.saveScore(id, loginId(request), score);
+        return Map.of("ok", true, "version", version);
+    }
+
+    // 참여자들이 함께 보는 경기 활동 기록
+    @GetMapping("/{id}/activities")
+    public List<MatchJournalDto> activities(@PathVariable("id") Long id, HttpServletRequest request) {
+        return matchService.getActivities(id, loginId(request));
+    }
+
+    @PutMapping("/{id}/activities")
+    public Map<String, Object> saveActivity(@PathVariable("id") Long id, @RequestBody MatchJournalDto entry,
+            HttpServletRequest request) {
+        matchService.saveActivity(id, loginId(request), entry);
         return Collections.singletonMap("ok", true);
+    }
+
+    // 본인만 보는 경기 후 자기 리뷰
+    @GetMapping("/self-reviews")
+    public List<MatchJournalDto> selfReviews(HttpServletRequest request) {
+        return matchService.getSelfReviews(loginId(request));
+    }
+
+    @PutMapping("/{id}/self-review")
+    public Map<String, Object> saveSelfReview(@PathVariable("id") Long id, @RequestBody MatchJournalDto entry,
+            HttpServletRequest request) {
+        matchService.saveSelfReview(id, loginId(request), entry);
+        return Collections.singletonMap("ok", true);
+    }
+
+    // 앱이 보낸 아이디가 아니라 서버의 로그인 정보로 작성자를 확인합니다.
+    private String loginId(HttpServletRequest request) {
+        HttpSession session = request.getSession(false);
+        Object id = session == null ? null : session.getAttribute("loginId");
+        if (!(id instanceof String) || ((String) id).isBlank()) {
+            throw new ResponseStatusException(HttpStatus.UNAUTHORIZED, "Login required");
+        }
+        return (String) id;
     }
 
     @DeleteMapping("/{id}")
@@ -86,7 +128,8 @@ public class MatchController {
     }
 
     @PostMapping("/{id}/reviews")
-    public Map<String, Object> submitReview(@PathVariable("id") Long id, @RequestBody VenueReviewDto review) {
-        return matchService.submitReview(id, review);
+    public Map<String, Object> submitReview(@PathVariable("id") Long id, @RequestBody VenueReviewDto review,
+            HttpServletRequest request) {
+        return matchService.submitReview(id, loginId(request), review);
     }
 }

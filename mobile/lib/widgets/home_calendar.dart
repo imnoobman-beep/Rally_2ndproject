@@ -4,6 +4,7 @@ import 'package:hive_flutter/hive_flutter.dart';
 import '../services/mypage_store.dart';
 
 import '../services/rally_calendar.dart';
+import 'glass_popup.dart';
 import 'rally_date_calendar.dart';
 
 const _forest = Color(0xff123e2c);
@@ -169,6 +170,9 @@ class HomeCalendar extends StatefulWidget {
     required this.attendance,
     required this.onAttend,
     this.practice = const [],
+    this.linkedEntries = const [],
+    this.onLinkedEntryTap,
+    this.onAddEntry,
     this.showAttendance = true,
     this.kinds,
     this.newKind = CalendarKind.memo,
@@ -177,6 +181,9 @@ class HomeCalendar extends StatefulWidget {
   final RallyCalendar calendar;
   final Set<String> attendance;
   final List<CalendarEntry> practice;
+  final List<CalendarEntry> linkedEntries;
+  final ValueChanged<CalendarEntry>? onLinkedEntryTap;
+  final ValueChanged<DateTime>? onAddEntry;
   final bool showAttendance;
   final Set<CalendarKind>? kinds;
   final CalendarKind? newKind;
@@ -194,15 +201,12 @@ class _HomeCalendarState extends State<HomeCalendar> {
   void _select(DateTime date) => setState(() => _selected = date);
 
   Future<void> _edit([CalendarEntry? entry]) async {
-    final saved = await showDialog<DateTime>(
-      context: context,
-      barrierDismissible: false,
-      builder: (_) => _CalendarEditor(
-        calendar: widget.calendar,
-        day: _selected,
-        entry: entry,
-        kind: widget.newKind ?? CalendarKind.memo,
-      ),
+    final saved = await showCalendarEditor(
+      context,
+      calendar: widget.calendar,
+      day: _selected,
+      entry: entry,
+      kind: widget.newKind ?? CalendarKind.memo,
     );
     if (saved != null && mounted) _select(saved);
   }
@@ -277,7 +281,14 @@ class _HomeCalendarState extends State<HomeCalendar> {
                 ),
                 if (widget.newKind case final kind?)
                   TextButton.icon(
-                    onPressed: () => _edit(),
+                    onPressed: () {
+                      final add = widget.onAddEntry;
+                      if (add == null) {
+                        _edit();
+                      } else {
+                        add(_selected);
+                      }
+                    },
                     icon: const Icon(Icons.add),
                     label: Text('${kind.label} 추가'),
                   ),
@@ -321,7 +332,11 @@ class _HomeCalendarState extends State<HomeCalendar> {
                     trailing: entry.kind.isMyPageEntry
                         ? null
                         : const Icon(Icons.chevron_right),
-                    onTap: entry.kind.isMyPageEntry ? null : () => _edit(entry),
+                    onTap: widget.linkedEntries.contains(entry)
+                        ? () => widget.onLinkedEntryTap?.call(entry)
+                        : entry.kind.isMyPageEntry
+                        ? null
+                        : () => _edit(entry),
                   ),
                 ),
               ),
@@ -352,6 +367,7 @@ class _HomeCalendarState extends State<HomeCalendar> {
           for (final entry in [
             ...widget.calendar.entries,
             ...widget.practice,
+            ...widget.linkedEntries,
           ]) {
             if (widget.kinds != null && !widget.kinds!.contains(entry.kind)) {
               continue;
@@ -401,6 +417,19 @@ class _HomeCalendarState extends State<HomeCalendar> {
     },
   );
 }
+
+Future<DateTime?> showCalendarEditor(
+  BuildContext context, {
+  required RallyCalendar calendar,
+  required DateTime day,
+  CalendarEntry? entry,
+  CalendarKind kind = CalendarKind.memo,
+}) => showGlassPopupDialog<DateTime>(
+  context: context,
+  barrierDismissible: false,
+  builder: (_) =>
+      _CalendarEditor(calendar: calendar, day: day, entry: entry, kind: kind),
+);
 
 class _CalendarEditor extends StatefulWidget {
   const _CalendarEditor({
@@ -480,7 +509,7 @@ class _CalendarEditorState extends State<_CalendarEditor> {
 
   Future<void> _delete() async {
     final entry = widget.entry!;
-    final confirmed = await showDialog<bool>(
+    final confirmed = await showGlassPopupDialog<bool>(
       context: context,
       builder: (context) => AlertDialog(
         title: const Text('달력에서 삭제할까요?'),

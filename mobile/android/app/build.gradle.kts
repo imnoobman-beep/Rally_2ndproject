@@ -87,6 +87,7 @@ kotlin {
 }
 
 dependencies {
+    implementation("com.google.mlkit:text-recognition:16.0.1")
     implementation("com.microsoft.onnxruntime:onnxruntime-android:1.20.0")
     implementation("com.navercorp.nid:oauth:6.0.0")
 }

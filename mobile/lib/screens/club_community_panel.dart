@@ -1,6 +1,8 @@
 import 'package:flutter/foundation.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../widgets/glass_popup.dart';
+
 import '../services/club_api.dart';
 import '../services/club_board_api.dart';
 import '../services/club_community_api.dart';
@@ -122,7 +124,7 @@ class _ClubCommunityPanelState extends State<ClubCommunityPanel> {
 
   Future<void> _open(Widget page, {bool refresh = false}) async {
     await Navigator.of(context)
-        .push<void>(MaterialPageRoute(builder: (_) => page));
+        .push<void>(glassPopupRoute(context, builder: (_) => page));
     if (refresh && mounted) _reload();
   }
 
@@ -168,7 +170,8 @@ class _ClubCommunityPanelState extends State<ClubCommunityPanel> {
 
   Future<void> _edit(ClubEntry entry, {Club? club, ClubNotice? notice}) async {
     await Navigator.of(context).push<bool>(
-      MaterialPageRoute(
+      glassPopupRoute(
+        context,
         builder: (_) => ClubEditor(
           entry: entry,
           club: club,
@@ -201,7 +204,8 @@ class _ClubCommunityPanelState extends State<ClubCommunityPanel> {
     final api = widget.recruitmentApi;
     if (api == null) return;
     await Navigator.of(context).push<Recruitment>(
-      MaterialPageRoute(
+      glassPopupRoute(
+        context,
         builder: (_) => RecruitmentForm(api: api, club: club),
       ),
     );

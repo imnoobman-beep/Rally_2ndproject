@@ -45,6 +45,9 @@ print("PASS: 33 tables, 2 views, reset dependency order, migration parity, safe 
 
 common = (resources / "rally.sql").read_text(encoding="utf-8")
 assert not re.search(r"\b(?:DROP DATABASE|DROP TABLE|TRUNCATE TABLE|DELETE FROM)\b", common, re.I)
-assert common.count("FROM information_schema.columns") == 3
+assert common.count("FROM information_schema.columns") == 5
+match_upgrade = (resources / "match-score-journal.sql").read_text(encoding="utf-8")
+assert not re.search(r"\b(?:DROP DATABASE|DROP TABLE|TRUNCATE TABLE|DELETE FROM)\b", match_upgrade, re.I)
+assert match_upgrade.split("USE rally;", 1)[1].strip() in common
 assert "WHERE @rally_member_new" in common
 print("PASS common SQL non-destructive policy")

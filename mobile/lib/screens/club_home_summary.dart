@@ -1,5 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 
+import '../widgets/glass_popup.dart';
+
 import '../services/club_board_api.dart';
 import '../services/club_finance_api.dart';
 import '../services/group_client.dart';
@@ -43,7 +45,8 @@ class _ClubHomeSummaryState extends State<ClubHomeSummary> {
 
   Future<void> _open(int id) async {
     await Navigator.of(context).push<void>(
-      MaterialPageRoute(
+      glassPopupRoute(
+        context,
         builder: (_) =>
             ClubBoardPostScreen(api: _board, id: id, readOnly: widget.readOnly),
       ),

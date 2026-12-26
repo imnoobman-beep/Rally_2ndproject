@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../services/club_api.dart';
+import '../services/rally_calendar.dart';
 import '../services/group_personal_api.dart';
 import '../services/recruitment_api.dart';
 import 'club_directory.dart';
@@ -19,9 +20,11 @@ class GroupTab extends StatefulWidget {
     super.key,
     required this.forest,
     required this.sand,
+    this.calendar,
     this.api = const RecruitmentApi(),
   });
   final Color forest, sand;
+  final RallyCalendar? calendar;
   final RecruitmentApi api;
 
   @override
@@ -160,6 +163,7 @@ class _GroupTabState extends State<GroupTab> {
                 : ClubDirectory(
                     recruitmentApi: widget.api,
                     mine: index == 0,
+                    calendar: widget.calendar,
                     active: _tab == index,
                     refresh: _refresh,
                   ),

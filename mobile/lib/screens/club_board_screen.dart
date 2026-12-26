@@ -3,6 +3,8 @@ import 'dart:typed_data';
 import 'package:image_picker/image_picker.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../widgets/glass_popup.dart';
+
 import '../services/club_board_api.dart';
 import '../services/club_community_api.dart';
 import '../services/group_client.dart';
@@ -93,7 +95,8 @@ class _ClubBoardPanelState extends State<ClubBoardPanel> {
     }
     if (!mounted || _category != category) return;
     await Navigator.of(context).push<BoardDetail>(
-      MaterialPageRoute(
+      glassPopupRoute(
+        context,
         builder: (_) => _PostEditor(api: widget.api, category: category),
       ),
     );
@@ -102,7 +105,8 @@ class _ClubBoardPanelState extends State<ClubBoardPanel> {
 
   Future<void> _open(int id) async {
     await Navigator.of(context).push<void>(
-      MaterialPageRoute(
+      glassPopupRoute(
+        context,
         builder: (_) => ClubBoardPostScreen(
           api: widget.api,
           id: id,
@@ -293,7 +297,8 @@ class _PostDetailsState extends State<ClubBoardPostScreen> {
 
   Future<void> _edit(BoardPost post) async {
     final result = await Navigator.of(context).push<BoardDetail>(
-      MaterialPageRoute(
+      glassPopupRoute(
+        context,
         builder: (_) => _PostEditor(
           api: widget.api,
           category: post.category,
