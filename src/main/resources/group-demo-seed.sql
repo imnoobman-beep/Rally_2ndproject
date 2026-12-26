@@ -1,18 +1,18 @@
--- 모임 탭 개발·테스트용 연결 더미 데이터 (MySQL 8.4). 운영 DB에서 실행하지 않는다.
--- 실행 순서: rally.sql(신규 환경만) → group-schema.sql → 이 파일. 전체 복사 후 그대로 실행한다.
--- 다시 실행해도 중복되지 않는다. 이미 들어 있으면 아무것도 바꾸지 않는다.
--- 날짜는 실행한 날을 기준으로 만든다. 새 날짜로 바꾸려면 group-demo-cleanup.sql 실행 후 다시 실행한다.
--- 구분 기준: 계정 ID는 demo_로 시작하고 이메일은 @rally.test, 동호회·모집·경기·영상 제목은 [TEST]로 시작한다.
--- 기존 회원, 동호회, 경기, 영상은 읽거나 바꾸지 않는다. 모든 테스트 계정의 비밀번호는 rally.sql의 test 계정과 같다.
+-- RALLY 모임 탭 개발용 공통 더미데이터 최초 설치 (MySQL 8.4).
+-- group-schema.sql 실행 후 개발 DB에 최초 한 번만 적용한다.
+-- 팀 공통 초기 기준 시각(한국 시간). 팀 공유 전에 변경 가능하다.
+-- 이미 초기화했거나 이전 더미데이터가 있으면 데이터를 건드리지 않고 종료한다.
+-- 이후 추가·수정·삭제한 테스트 데이터는 유지되며, 자동 재생성하지 않는다.
 USE rally;
+SET @rally_demo_reference_kst = COALESCE(@rally_demo_reference_kst, CAST('2026-12-26 21:00:00' AS DATETIME));
 
 DROP PROCEDURE IF EXISTS rally_seed_group_demo;
 DELIMITER $$
-CREATE PROCEDURE rally_seed_group_demo()
+CREATE PROCEDURE rally_seed_group_demo(IN reference_kst DATETIME)
 SQL SECURITY INVOKER
 seed: BEGIN
-    DECLARE now_utc DATETIME(3) DEFAULT UTC_TIMESTAMP(3);
-    DECLARE today DATE DEFAULT DATE(UTC_TIMESTAMP(3) + INTERVAL 9 HOUR);
+    DECLARE now_utc DATETIME(3);
+    DECLARE today DATE;
     DECLARE wed, sat, tue, next_wed, next_sat, next_tue DATE;
     DECLARE live_start DATETIME(3);
     DECLARE i INT;
@@ -22,16 +22,51 @@ seed: BEGIN
         RESIGNAL;
     END;
 
-    IF EXISTS (SELECT 1 FROM member WHERE id LIKE 'demo\_%' AND email NOT LIKE '%@rally.test') THEN
-        SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'A real account uses a demo_ ID; seed aborted';
+    IF reference_kst IS NULL THEN
+        SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'A valid shared reference time is required';
     END IF;
-    IF EXISTS (SELECT 1 FROM group_club WHERE name LIKE '[TEST]%' AND owner LIKE 'user:demo\_%')
-            OR EXISTS (SELECT 1 FROM match_entry WHERE title LIKE '[TEST]%' AND host_id LIKE 'demo\_%') THEN
-        SELECT '이미 테스트 데이터가 있어 변경하지 않았습니다. 새로 만들려면 group-demo-cleanup.sql을 먼저 실행하세요.' AS result;
+    SET today = DATE(reference_kst);
+    SET now_utc = reference_kst - INTERVAL 9 HOUR;
+    START TRANSACTION;
+    -- PK를 사용해 동시에 실행해도 최초 한 번만 데이터를 생성한다.
+    INSERT IGNORE INTO group_demo_initialization (seed_key, reference_kst, initialized_at_utc, origin)
+    VALUES ('group-demo-v1', reference_kst, UTC_TIMESTAMP(3), 'INITIAL');
+    IF ROW_COUNT() = 0 THEN
+        COMMIT;
+        SELECT 'Demo already initialized; existing data preserved' AS result;
         LEAVE seed;
     END IF;
 
-    -- 가장 최근의 지난 수·토·화요일과 다음 수·토·화요일 (한국 날짜)
+    -- 구버전에서 이미 설치한 데이터는 건드리지 않고 최초 설치 이력만 등록한다.
+    IF EXISTS (SELECT 1 FROM member WHERE id IN (
+                'demo_owner', 'demo_staff', 'demo_member', 'demo_multi',
+                'demo_noclub', 'demo_apply', 'demo_active', 'demo_new',
+                'demo_repeat', 'demo_bucheon', 'demo_bundang', 'demo_busan',
+                'demo_13', 'demo_14', 'demo_15', 'demo_16',
+                'demo_17', 'demo_18', 'demo_19', 'demo_20',
+                'demo_21', 'demo_22', 'demo_23', 'demo_24',
+                'demo_25', 'demo_26', 'demo_27', 'demo_28'
+            ) AND COALESCE(email, '') <> CONCAT(id, '@rally.test')) THEN
+        SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'A real account uses a reserved demo ID; seed aborted';
+    END IF;
+    IF EXISTS (SELECT 1 FROM member WHERE id IN (
+                'demo_owner', 'demo_staff', 'demo_member', 'demo_multi',
+                'demo_noclub', 'demo_apply', 'demo_active', 'demo_new',
+                'demo_repeat', 'demo_bucheon', 'demo_bundang', 'demo_busan',
+                'demo_13', 'demo_14', 'demo_15', 'demo_16',
+                'demo_17', 'demo_18', 'demo_19', 'demo_20',
+                'demo_21', 'demo_22', 'demo_23', 'demo_24',
+                'demo_25', 'demo_26', 'demo_27', 'demo_28'
+            ) AND email = CONCAT(id, '@rally.test'))
+       OR EXISTS (SELECT 1 FROM group_club WHERE name LIKE '[TEST]%' AND owner LIKE 'user:demo\_%')
+       OR EXISTS (SELECT 1 FROM match_entry WHERE title LIKE '[TEST]%' AND host_id LIKE 'demo\_%') THEN
+        UPDATE group_demo_initialization SET origin = 'LEGACY', reference_kst = NULL
+        WHERE seed_key = 'group-demo-v1';
+        COMMIT;
+        SELECT 'Existing demo data adopted; every existing row preserved' AS result;
+        LEAVE seed;
+    END IF;
+
     SET wed = today - INTERVAL (MOD(WEEKDAY(today) - 2 + 6, 7) + 1) DAY;
     SET sat = today - INTERVAL (MOD(WEEKDAY(today) - 5 + 6, 7) + 1) DAY;
     SET tue = today - INTERVAL (MOD(WEEKDAY(today) - 1 + 6, 7) + 1) DAY;
@@ -69,13 +104,12 @@ seed: BEGIN
     CREATE TEMPORARY TABLE demo_fee (k INT PRIMARY KEY, id BIGINT, club INT, batch_key VARCHAR(24), event INT,
         title VARCHAR(180), due DATE, amount INT, unpaid VARCHAR(600)) DEFAULT CHARACTER SET utf8mb4;
 
-    START TRANSACTION;
 
     -- 2. 테스트 계정 28명
     INSERT INTO member (id, pw, nickname, name, email, address, interests, intro, role, provider,
-            local_grade, national_grade, playing_since)
+            local_grade, national_grade, playing_since, join_date)
     SELECT v.id, '1234', v.nickname, v.name, CONCAT(v.id, '@rally.test'), v.address, '배드민턴',
-        '[TEST] 모임 탭 테스트 계정', 'USER', 'LOCAL', v.local_grade, v.national_grade, YEAR(today) - v.years
+        '[TEST] 모임 탭 테스트 계정', 'USER', 'LOCAL', v.local_grade, v.national_grade, YEAR(today) - v.years, now_utc
     FROM (
         SELECT 'demo_owner' AS id, '한결' AS nickname, '김한결' AS name, '서울 송파구' AS address,
                'B' AS local_grade, 'C' AS national_grade, 9 AS years
@@ -475,5 +509,6 @@ seed: BEGIN
         demo_session, demo_seg, demo_peer, demo_fee;
 END seed$$
 DELIMITER ;
-CALL rally_seed_group_demo();
+CALL rally_seed_group_demo(@rally_demo_reference_kst);
 DROP PROCEDURE rally_seed_group_demo;
+SET @rally_demo_reference_kst = NULL;

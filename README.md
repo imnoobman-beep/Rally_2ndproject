@@ -6,8 +6,8 @@ File → Import → Maven → Existing Maven Projects에서 pom.xml이 있는 �
 기본 컨텍스트 경로는 /rally-mvc 입니다. 루트 주소에 접속하면 API 목록이 표시됩니다.
 
 ## MySQL 설정
-1. 공용 `src/main/resources/rally.sql`은 새 환경에서만 실행합니다. 현재 `DROP DATABASE IF EXISTS rally`가 포함되어 기존 데이터가 삭제됩니다. 모임 탭은 [group-schema.sql](src/main/resources/group-schema.sql)을 별도로 실행해 테이블과 뷰를 준비합니다. 장소 데이터 통합 이후 기존 DB에서도 이 파일을 다시 실행해야 합니다(기존 동호회·일정·모집에 nullable venue_info JSON 열을 추가하며 이름과 데이터는 유지). 기존 DB에 rally.sql 또는 group-reset.sql을 실행하지 마세요.
-   - 모임 DB 갱신은 `group-schema.sql` 전체 실행만 사용하며, 테스트 더미 데이터는 선택적으로 `group-seed.sql`, 변경 이력은 `migrations/`로 관리합니다. `group-reset.sql`은 개발 데이터 삭제 전용입니다.
+1. 신규 개발 환경은 공용 `src/main/resources/rally.sql`을 먼저 실행합니다. 기존 팀원의 모임 탭 DB 변경은 [group-schema.sql](src/main/resources/group-schema.sql) 전체 실행만으로 적용됩니다. 기존 데이터를 삭제하지 않으며 반복 실행할 수 있습니다.
+   - 개발용 공통 더미데이터가 필요하면 각 신규 DB에서 최초 한 번만 `group-demo-seed.sql`을 실행합니다. 이후 재실행하더라도 기존 테스트 데이터를 변경하지 않습니다. 별도 초기화·마이그레이션 SQL을 실행하지 않습니다.
 2. MySQL에서 `rally`에 접근할 수 있는 개발 계정을 준비합니다. 앱의 조회·등록·수정·삭제에는 `SELECT`, `INSERT`, `UPDATE`, `DELETE` 권한이 필요합니다.
 3. STS의 Servers 탭에서 Tomcat을 더블클릭하고 Open launch configuration → Environment에서 RALLY_DB_USER와 RALLY_DB_PASSWORD를 설정합니다. 기본 주소는 jdbc:mysql://127.0.0.1:3306/rally 입니다. 서버 주소가 다르면 RALLY_DB_URL도 설정합니다.
 4. Tomcat을 재시작하고 `http://localhost:8080/rally-mvc/api/groups`에서 목록을 확인합니다. 비밀번호는 Git에 커밋하지 않습니다.
